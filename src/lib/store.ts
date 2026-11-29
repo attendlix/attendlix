@@ -212,7 +212,7 @@ const SEED_USERS: User[] = [
     name: "Ms. Sadia Tariq",
     identifier: "TCH-101",
     phone: "0321-7654321",
-    email: "sadia.tariq@gmail.com",
+    email: "sadia.tariq@beacon.edu.pk",
     role: "TEACHER",
     status: "ACTIVE",
     tempPassword: "pass-teacher",
@@ -243,6 +243,42 @@ const SEED_USERS: User[] = [
     created_at: new Date().toISOString(),
   },
   {
+    id: "usr-teacher-04",
+    school_id: SEED_SCHOOL_ID,
+    name: "Sir Bilal",
+    identifier: "TCH-104",
+    phone: "0345-6677889",
+    email: "bilal.physics@beacon.edu.pk",
+    role: "TEACHER",
+    status: "ACTIVE",
+    tempPassword: "pass-teacher",
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "usr-teacher-05",
+    school_id: SEED_SCHOOL_ID,
+    name: "Ms. Zainab Qureshi",
+    identifier: "TCH-105",
+    phone: "0313-5566778",
+    email: "zainab.primary@beacon.edu.pk",
+    role: "TEACHER",
+    status: "ACTIVE",
+    tempPassword: "pass-teacher",
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "usr-teacher-06",
+    school_id: SEED_SCHOOL_ID,
+    name: "Sir Usman Ghani",
+    identifier: "TCH-106",
+    phone: "0305-9988112",
+    email: "usman.social@beacon.edu.pk",
+    role: "TEACHER",
+    status: "ACTIVE",
+    tempPassword: "pass-teacher",
+    created_at: new Date().toISOString(),
+  },
+  {
     id: "usr-accountant-01",
     school_id: SEED_SCHOOL_ID,
     name: "Tariq Mahmood",
@@ -266,6 +302,18 @@ const SEED_USERS: User[] = [
     tempPassword: "pass-parent",
     created_at: new Date().toISOString(),
   },
+  {
+    id: "usr-parent-02",
+    school_id: SEED_SCHOOL_ID,
+    name: "Noor Mohammad (Parent)",
+    identifier: "STD-2026-002",
+    phone: "0322-9988776",
+    email: "noor.parent@gmail.com",
+    role: "STUDENT_PARENT",
+    status: "ACTIVE",
+    tempPassword: "pass-parent",
+    created_at: new Date().toISOString(),
+  },
 ];
 
 // Seed Classes
@@ -274,10 +322,13 @@ const SEED_CLASSES: SchoolClass[] = [
   { id: "cls-02", school_id: SEED_SCHOOL_ID, name: "Grade 8", section: "B", student_count: 34, class_teacher_name: "Sir Kamran", created_at: new Date().toISOString() },
   { id: "cls-03", school_id: SEED_SCHOOL_ID, name: "Grade 9 (Science)", section: "A", student_count: 40, class_teacher_name: "Ms. Nida", created_at: new Date().toISOString() },
   { id: "cls-04", school_id: SEED_SCHOOL_ID, name: "Matric Part 2", section: "Green", student_count: 38, class_teacher_name: "Sir Bilal", created_at: new Date().toISOString() },
+  { id: "cls-05", school_id: SEED_SCHOOL_ID, name: "Grade 1", section: "A", student_count: 28, class_teacher_name: "Ms. Zainab Qureshi", created_at: new Date().toISOString() },
+  { id: "cls-06", school_id: SEED_SCHOOL_ID, name: "Grade 5", section: "A", student_count: 32, class_teacher_name: "Sir Usman Ghani", created_at: new Date().toISOString() },
 ];
 
-// Seed Students
+// Seed Students (28 Realistic Pakistani Students across 6 Classes)
 const SEED_STUDENTS: Student[] = [
+  // Class cls-01: Grade 8 - A (Class Teacher: Ms. Sadia Tariq)
   {
     id: "std-01",
     school_id: SEED_SCHOOL_ID,
@@ -303,7 +354,7 @@ const SEED_STUDENTS: Student[] = [
     roll_no: "02",
     parent_whatsapp: "0322-9988776",
     student_id: "STD-2026-002",
-    temp_password: "std-pass-02",
+    temp_password: "pass-parent",
     status: "ACTIVE",
     monthly_fee: 3800,
     created_at: new Date().toISOString(),
@@ -318,7 +369,7 @@ const SEED_STUDENTS: Student[] = [
     roll_no: "03",
     parent_whatsapp: "0345-5544332",
     student_id: "STD-2026-003",
-    temp_password: "std-pass-03",
+    temp_password: "pass-parent",
     status: "ACTIVE",
     monthly_fee: 5000,
     created_at: new Date().toISOString(),
@@ -326,16 +377,386 @@ const SEED_STUDENTS: Student[] = [
   {
     id: "std-04",
     school_id: SEED_SCHOOL_ID,
+    class_id: "cls-01",
+    class_name: "Grade 8",
+    section: "A",
+    name: "Maryam Khan",
+    roll_no: "04",
+    parent_whatsapp: "0301-7788991",
+    student_id: "STD-2026-004",
+    temp_password: "pass-parent",
+    status: "ACTIVE",
+    monthly_fee: 4500,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "std-05",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-01",
+    class_name: "Grade 8",
+    section: "A",
+    name: "Daniyal Tariq",
+    roll_no: "05",
+    parent_whatsapp: "0333-4455661",
+    student_id: "STD-2026-005",
+    temp_password: "pass-parent",
+    status: "ACTIVE",
+    monthly_fee: 4500,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "std-06",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-01",
+    class_name: "Grade 8",
+    section: "A",
+    name: "Hania Faisal",
+    roll_no: "06",
+    parent_whatsapp: "0321-8899002",
+    student_id: "STD-2026-006",
+    temp_password: "pass-parent",
+    status: "ACTIVE",
+    monthly_fee: 4200,
+    created_at: new Date().toISOString(),
+  },
+
+  // Class cls-02: Grade 8 - B (Class Teacher: Sir Kamran)
+  {
+    id: "std-07",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-02",
+    class_name: "Grade 8",
+    section: "B",
+    name: "Saad Farooq",
+    roll_no: "01",
+    parent_whatsapp: "0302-3344556",
+    student_id: "STD-2026-007",
+    temp_password: "pass-parent",
+    status: "ACTIVE",
+    monthly_fee: 4500,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "std-08",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-02",
+    class_name: "Grade 8",
+    section: "B",
+    name: "Zoya Rehman",
+    roll_no: "02",
+    parent_whatsapp: "0315-6677889",
+    student_id: "STD-2026-008",
+    temp_password: "pass-parent",
+    status: "ACTIVE",
+    monthly_fee: 4500,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "std-09",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-02",
+    class_name: "Grade 8",
+    section: "B",
+    name: "Abdullah Shafiq",
+    roll_no: "03",
+    parent_whatsapp: "0346-7788990",
+    student_id: "STD-2026-009",
+    temp_password: "pass-parent",
+    status: "ACTIVE",
+    monthly_fee: 4000,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "std-10",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-02",
+    class_name: "Grade 8",
+    section: "B",
+    name: "Fatima Zahra",
+    roll_no: "04",
+    parent_whatsapp: "0334-1122335",
+    student_id: "STD-2026-010",
+    temp_password: "pass-parent",
+    status: "ACTIVE",
+    monthly_fee: 4500,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "std-11",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-02",
+    class_name: "Grade 8",
+    section: "B",
+    name: "Umar Daraz",
+    roll_no: "05",
+    parent_whatsapp: "0307-5544331",
+    student_id: "STD-2026-011",
+    temp_password: "pass-parent",
+    status: "ACTIVE",
+    monthly_fee: 4500,
+    created_at: new Date().toISOString(),
+  },
+
+  // Class cls-03: Grade 9 (Science) - A (Class Teacher: Ms. Nida)
+  {
+    id: "std-12",
+    school_id: SEED_SCHOOL_ID,
     class_id: "cls-03",
     class_name: "Grade 9 (Science)",
     section: "A",
     name: "Zainab Fatima",
-    roll_no: "12",
+    roll_no: "01",
     parent_whatsapp: "0312-3344556",
     student_id: "STD-2026-012",
-    temp_password: "std-pass-12",
+    temp_password: "pass-parent",
     status: "ACTIVE",
     monthly_fee: 3200,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "std-13",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-03",
+    class_name: "Grade 9 (Science)",
+    section: "A",
+    name: "Ali Raza",
+    roll_no: "02",
+    parent_whatsapp: "0303-9988771",
+    student_id: "STD-2026-013",
+    temp_password: "pass-parent",
+    status: "ACTIVE",
+    monthly_fee: 5500,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "std-14",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-03",
+    class_name: "Grade 9 (Science)",
+    section: "A",
+    name: "Mahnoor Aslam",
+    roll_no: "03",
+    parent_whatsapp: "0323-4455667",
+    student_id: "STD-2026-014",
+    temp_password: "pass-parent",
+    status: "ACTIVE",
+    monthly_fee: 5500,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "std-15",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-03",
+    class_name: "Grade 9 (Science)",
+    section: "A",
+    name: "Shahzaib Hassan",
+    roll_no: "04",
+    parent_whatsapp: "0344-1122338",
+    student_id: "STD-2026-015",
+    temp_password: "pass-parent",
+    status: "ACTIVE",
+    monthly_fee: 5000,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "std-16",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-03",
+    class_name: "Grade 9 (Science)",
+    section: "A",
+    name: "Eshal Waqas",
+    roll_no: "05",
+    parent_whatsapp: "0331-8899003",
+    student_id: "STD-2026-016",
+    temp_password: "pass-parent",
+    status: "ACTIVE",
+    monthly_fee: 5500,
+    created_at: new Date().toISOString(),
+  },
+
+  // Class cls-04: Matric Part 2 - Green (Class Teacher: Sir Bilal)
+  {
+    id: "std-17",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-04",
+    class_name: "Matric Part 2",
+    section: "Green",
+    name: "Usman Khalid",
+    roll_no: "01",
+    parent_whatsapp: "0308-2233445",
+    student_id: "STD-2026-017",
+    temp_password: "pass-parent",
+    status: "ACTIVE",
+    monthly_fee: 6000,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "std-18",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-04",
+    class_name: "Matric Part 2",
+    section: "Green",
+    name: "Khadija Bibi",
+    roll_no: "02",
+    parent_whatsapp: "0320-5566778",
+    student_id: "STD-2026-018",
+    temp_password: "pass-parent",
+    status: "ACTIVE",
+    monthly_fee: 6000,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "std-19",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-04",
+    class_name: "Matric Part 2",
+    section: "Green",
+    name: "Mohsin Javed",
+    roll_no: "03",
+    parent_whatsapp: "0340-9988112",
+    student_id: "STD-2026-019",
+    temp_password: "pass-parent",
+    status: "ACTIVE",
+    monthly_fee: 5500,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "std-20",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-04",
+    class_name: "Matric Part 2",
+    section: "Green",
+    name: "Alishba Naeem",
+    roll_no: "04",
+    parent_whatsapp: "0316-7788993",
+    student_id: "STD-2026-020",
+    temp_password: "pass-parent",
+    status: "ACTIVE",
+    monthly_fee: 6000,
+    created_at: new Date().toISOString(),
+  },
+
+  // Class cls-05: Grade 1 - A (Class Teacher: Ms. Zainab Qureshi)
+  {
+    id: "std-21",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-05",
+    class_name: "Grade 1",
+    section: "A",
+    name: "Rayan Ahmed",
+    roll_no: "01",
+    parent_whatsapp: "0300-9876541",
+    student_id: "STD-2026-021",
+    temp_password: "pass-parent",
+    status: "ACTIVE",
+    monthly_fee: 3500,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "std-22",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-05",
+    class_name: "Grade 1",
+    section: "A",
+    name: "Anaya Imran",
+    roll_no: "02",
+    parent_whatsapp: "0324-1122339",
+    student_id: "STD-2026-022",
+    temp_password: "pass-parent",
+    status: "ACTIVE",
+    monthly_fee: 3500,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "std-23",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-05",
+    class_name: "Grade 1",
+    section: "A",
+    name: "Musa Bilal",
+    roll_no: "03",
+    parent_whatsapp: "0347-8899004",
+    student_id: "STD-2026-023",
+    temp_password: "pass-parent",
+    status: "ACTIVE",
+    monthly_fee: 3500,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "std-24",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-05",
+    class_name: "Grade 1",
+    section: "A",
+    name: "Meerab Shah",
+    roll_no: "04",
+    parent_whatsapp: "0335-4455662",
+    student_id: "STD-2026-024",
+    temp_password: "pass-parent",
+    status: "ACTIVE",
+    monthly_fee: 3200,
+    created_at: new Date().toISOString(),
+  },
+
+  // Class cls-06: Grade 5 - A (Class Teacher: Sir Usman Ghani)
+  {
+    id: "std-25",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-06",
+    class_name: "Grade 5",
+    section: "A",
+    name: "Huzaifa Nadeem",
+    roll_no: "01",
+    parent_whatsapp: "0306-6677881",
+    student_id: "STD-2026-025",
+    temp_password: "pass-parent",
+    status: "ACTIVE",
+    monthly_fee: 4000,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "std-26",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-06",
+    class_name: "Grade 5",
+    section: "A",
+    name: "Rameen Kashif",
+    roll_no: "02",
+    parent_whatsapp: "0325-3344557",
+    student_id: "STD-2026-026",
+    temp_password: "pass-parent",
+    status: "ACTIVE",
+    monthly_fee: 4000,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "std-27",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-06",
+    class_name: "Grade 5",
+    section: "A",
+    name: "Azan Munir",
+    roll_no: "03",
+    parent_whatsapp: "0341-7788994",
+    student_id: "STD-2026-027",
+    temp_password: "pass-parent",
+    status: "ACTIVE",
+    monthly_fee: 4000,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "std-28",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-06",
+    class_name: "Grade 5",
+    section: "A",
+    name: "Dua Fatima",
+    roll_no: "04",
+    parent_whatsapp: "0317-5566779",
+    student_id: "STD-2026-028",
+    temp_password: "pass-parent",
+    status: "ACTIVE",
+    monthly_fee: 3800,
     created_at: new Date().toISOString(),
   },
 ];
@@ -429,11 +850,37 @@ const SEED_TIMETABLES: TimetableSlot[] = [
   // cls-02 (Grade 8 - B)
   { id: "tt-25", school_id: SEED_SCHOOL_ID, class_id: "cls-02", class_name: "Grade 8", section: "B", teacher_id: "usr-teacher-02", teacher_name: "Sir Kamran", day_of_week: "MON", start_time: "08:00", end_time: "08:45", subject: "General Science" },
   { id: "tt-26", school_id: SEED_SCHOOL_ID, class_id: "cls-02", class_name: "Grade 8", section: "B", teacher_id: "usr-teacher-01", teacher_name: "Ms. Sadia Tariq", day_of_week: "MON", start_time: "08:45", end_time: "09:30", subject: "Mathematics" },
+  { id: "tt-27", school_id: SEED_SCHOOL_ID, class_id: "cls-02", class_name: "Grade 8", section: "B", teacher_id: "usr-teacher-03", teacher_name: "Ms. Nida", day_of_week: "MON", start_time: "09:30", end_time: "10:15", subject: "English" },
+
+  // cls-03 (Grade 9 Science - A)
+  { id: "tt-28", school_id: SEED_SCHOOL_ID, class_id: "cls-03", class_name: "Grade 9 (Science)", section: "A", teacher_id: "usr-teacher-04", teacher_name: "Sir Bilal", day_of_week: "MON", start_time: "08:00", end_time: "08:45", subject: "Physics" },
+  { id: "tt-29", school_id: SEED_SCHOOL_ID, class_id: "cls-03", class_name: "Grade 9 (Science)", section: "A", teacher_id: "usr-teacher-04", teacher_name: "Sir Bilal", day_of_week: "MON", start_time: "08:45", end_time: "09:30", subject: "Chemistry" },
+  { id: "tt-30", school_id: SEED_SCHOOL_ID, class_id: "cls-03", class_name: "Grade 9 (Science)", section: "A", teacher_id: "usr-teacher-03", teacher_name: "Ms. Nida", day_of_week: "MON", start_time: "09:30", end_time: "10:15", subject: "English" },
+  { id: "tt-31", school_id: SEED_SCHOOL_ID, class_id: "cls-03", class_name: "Grade 9 (Science)", section: "A", teacher_id: "usr-teacher-01", teacher_name: "Ms. Sadia Tariq", day_of_week: "MON", start_time: "10:45", end_time: "11:30", subject: "Mathematics" },
+
+  // cls-04 (Matric Part 2 - Green)
+  { id: "tt-32", school_id: SEED_SCHOOL_ID, class_id: "cls-04", class_name: "Matric Part 2", section: "Green", teacher_id: "usr-teacher-04", teacher_name: "Sir Bilal", day_of_week: "MON", start_time: "08:00", end_time: "08:45", subject: "Physics" },
+  { id: "tt-33", school_id: SEED_SCHOOL_ID, class_id: "cls-04", class_name: "Matric Part 2", section: "Green", teacher_id: "usr-teacher-02", teacher_name: "Sir Kamran", day_of_week: "MON", start_time: "08:45", end_time: "09:30", subject: "Biology" },
+  { id: "tt-34", school_id: SEED_SCHOOL_ID, class_id: "cls-04", class_name: "Matric Part 2", section: "Green", teacher_id: "usr-teacher-03", teacher_name: "Ms. Nida", day_of_week: "MON", start_time: "09:30", end_time: "10:15", subject: "English" },
+
+  // cls-05 (Grade 1 - A)
+  { id: "tt-35", school_id: SEED_SCHOOL_ID, class_id: "cls-05", class_name: "Grade 1", section: "A", teacher_id: "usr-teacher-05", teacher_name: "Ms. Zainab Qureshi", day_of_week: "MON", start_time: "08:00", end_time: "08:45", subject: "English" },
+  { id: "tt-36", school_id: SEED_SCHOOL_ID, class_id: "cls-05", class_name: "Grade 1", section: "A", teacher_id: "usr-teacher-05", teacher_name: "Ms. Zainab Qureshi", day_of_week: "MON", start_time: "08:45", end_time: "09:30", subject: "Urdu" },
+  { id: "tt-37", school_id: SEED_SCHOOL_ID, class_id: "cls-05", class_name: "Grade 1", section: "A", teacher_id: "usr-teacher-05", teacher_name: "Ms. Zainab Qureshi", day_of_week: "MON", start_time: "09:30", end_time: "10:15", subject: "Mathematics" },
+
+  // cls-06 (Grade 5 - A)
+  { id: "tt-38", school_id: SEED_SCHOOL_ID, class_id: "cls-06", class_name: "Grade 5", section: "A", teacher_id: "usr-teacher-06", teacher_name: "Sir Usman Ghani", day_of_week: "MON", start_time: "08:00", end_time: "08:45", subject: "Social Studies" },
+  { id: "tt-39", school_id: SEED_SCHOOL_ID, class_id: "cls-06", class_name: "Grade 5", section: "A", teacher_id: "usr-teacher-06", teacher_name: "Sir Usman Ghani", day_of_week: "MON", start_time: "08:45", end_time: "09:30", subject: "Islamiyat" },
+  { id: "tt-40", school_id: SEED_SCHOOL_ID, class_id: "cls-06", class_name: "Grade 5", section: "A", teacher_id: "usr-teacher-02", teacher_name: "Sir Kamran", day_of_week: "MON", start_time: "09:30", end_time: "10:15", subject: "General Science" },
 ];
 
 // Helper to get formatted today date (YYYY-MM-DD)
 export function getTodayDateStr(): string {
   return new Date().toISOString().split("T")[0];
+}
+
+export function getPastDateStr(daysAgo: number): string {
+  return new Date(Date.now() - 86400000 * daysAgo).toISOString().split("T")[0];
 }
 
 // Seed Staff Attendance Records (Today's date and comprehensive history)
@@ -496,6 +943,21 @@ const SEED_STAFF_ATTENDANCE: StaffAttendanceRecord[] = [
     check_out_time: null,
     status: "PRESENT",
     notes: "Fee desk & accounts reporting",
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "sa-seed-05",
+    school_id: SEED_SCHOOL_ID,
+    user_id: "usr-teacher-06",
+    user_name: "Sir Usman Ghani",
+    user_role: "TEACHER",
+    user_identifier: "TCH-106",
+    user_phone: "0305-9988112",
+    date: getTodayDateStr(),
+    check_in_time: "08:05 AM",
+    check_out_time: null,
+    status: "PRESENT",
+    notes: "Morning primary wing supervision",
     created_at: new Date().toISOString(),
   },
   // November 2026 Historical Records for Ms. Sadia Tariq
@@ -1142,34 +1604,34 @@ const SEED_STUDENT_REPORTS: StudentReport[] = [
   {
     id: "rep-001",
     school_id: SEED_SCHOOL_ID,
-    student_id: "std-1",
-    student_name: "Muhammad Ahmed",
+    student_id: "std-01",
+    student_name: "Hamza Naveed",
     teacher_id: "usr-teacher-01",
     teacher_name: "Ms. Sadia Tariq",
     category: "ACADEMIC",
-    rating: "NEEDS_PRACTICE",
-    remarks: "Good grasp of fundamental concepts in Mathematics, but needs consistent practice in Algebra quadratic equations. Homework submitted on time.",
-    created_at: new Date(Date.now() - 1000 * 60 * 60 * 48).toISOString(),
+    rating: "EXCELLENT",
+    remarks: "Good grasp of fundamental concepts in Mathematics. Algebra quadratic equations mastered nicely. Homework submitted consistently on time.",
+    created_at: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(),
   },
   {
     id: "rep-002",
     school_id: SEED_SCHOOL_ID,
-    student_id: "std-1",
-    student_name: "Muhammad Ahmed",
-    teacher_id: "usr-teacher-01",
-    teacher_name: "Ms. Sadia Tariq",
+    student_id: "std-01",
+    student_name: "Hamza Naveed",
+    teacher_id: "usr-teacher-02",
+    teacher_name: "Sir Kamran",
     category: "PARTICIPATION",
     rating: "EXCELLENT",
-    remarks: "Very active and attentive during science experiments. Demonstrates curiosity and collaborates well with classmates during group assignments.",
-    created_at: new Date(Date.now() - 1000 * 60 * 60 * 120).toISOString(),
+    remarks: "Very active and attentive during Science practicals. Demonstrates keen curiosity and collaborates well with lab partners.",
+    created_at: new Date(Date.now() - 1000 * 60 * 60 * 48).toISOString(),
   },
   {
     id: "rep-003",
     school_id: SEED_SCHOOL_ID,
-    student_id: "std-2",
-    student_name: "Fatima Noor",
-    teacher_id: "usr-teacher-01",
-    teacher_name: "Ms. Sadia Tariq",
+    student_id: "std-02",
+    student_name: "Ayesha Noor",
+    teacher_id: "usr-teacher-03",
+    teacher_name: "Ms. Nida",
     category: "BEHAVIOUR",
     rating: "EXCELLENT",
     remarks: "Polite, disciplined, and very helpful to peers. Excellent classroom conduct and always punctual.",
@@ -1178,14 +1640,26 @@ const SEED_STUDENT_REPORTS: StudentReport[] = [
   {
     id: "rep-004",
     school_id: SEED_SCHOOL_ID,
-    student_id: "std-3",
-    student_name: "Zainab Ali",
+    student_id: "std-03",
+    student_name: "Bilal Zubair",
     teacher_id: "usr-teacher-01",
     teacher_name: "Ms. Sadia Tariq",
+    category: "ACADEMIC",
+    rating: "NEEDS_PRACTICE",
+    remarks: "Needs extra practice with linear equations and word problems. Recommended for 20 minutes daily remedial revision.",
+    created_at: new Date(Date.now() - 1000 * 60 * 60 * 96).toISOString(),
+  },
+  {
+    id: "rep-005",
+    school_id: SEED_SCHOOL_ID,
+    student_id: "std-01",
+    student_name: "Hamza Naveed",
+    teacher_id: "usr-teacher-03",
+    teacher_name: "Ms. Nida",
     category: "GENERAL",
     rating: "GOOD",
-    remarks: "Steady improvement in English reading comprehension. Encouraged to read library storybooks over the weekend.",
-    created_at: new Date(Date.now() - 1000 * 60 * 60 * 96).toISOString(),
+    remarks: "Steady improvement in English reading comprehension and essay writing. Encouraged to read library books over the weekend.",
+    created_at: new Date(Date.now() - 1000 * 60 * 60 * 120).toISOString(),
   },
 ];
 
@@ -1198,7 +1672,7 @@ export function initializeStore() {
   if (!window.localStorage.getItem(KEY_USERS)) {
     setStorage(KEY_USERS, SEED_USERS);
   } else {
-    // Ensure Super Admin & all seed principals exist in existing stored users
+    // Ensure Super Admin & all seed principals/teachers/students exist in existing stored users
     const currentUsers = getStorage<User[]>(KEY_USERS, []);
     const missingSeedUsers = SEED_USERS.filter(
       (su) =>
@@ -1213,32 +1687,123 @@ export function initializeStore() {
       setStorage(KEY_USERS, [...currentUsers, ...missingSeedUsers]);
     }
   }
+
+  // Smart Sync: Ensure all classes exist
   if (!window.localStorage.getItem(KEY_CLASSES)) {
     setStorage(KEY_CLASSES, SEED_CLASSES);
+  } else {
+    const cur = getStorage<SchoolClass[]>(KEY_CLASSES, []);
+    const missing = SEED_CLASSES.filter((sc) => !cur.some((c) => c.id === sc.id));
+    if (missing.length > 0) {
+      setStorage(KEY_CLASSES, [...cur, ...missing]);
+    }
   }
+
+  // Smart Sync: Ensure all students exist
   if (!window.localStorage.getItem(KEY_STUDENTS)) {
     setStorage(KEY_STUDENTS, SEED_STUDENTS);
+  } else {
+    const cur = getStorage<Student[]>(KEY_STUDENTS, []);
+    const missing = SEED_STUDENTS.filter((ss) => !cur.some((s) => s.id === ss.id));
+    if (missing.length > 0) {
+      setStorage(KEY_STUDENTS, [...cur, ...missing]);
+    }
   }
+
   if (!window.localStorage.getItem(KEY_ANNOUNCEMENTS)) {
     setStorage(KEY_ANNOUNCEMENTS, SEED_ANNOUNCEMENTS);
   }
+
+  // Smart Sync: Timetables
   if (!window.localStorage.getItem(KEY_TIMETABLES)) {
     setStorage(KEY_TIMETABLES, SEED_TIMETABLES);
+  } else {
+    const cur = getStorage<TimetableSlot[]>(KEY_TIMETABLES, []);
+    const missing = SEED_TIMETABLES.filter((st) => !cur.some((t) => t.id === st.id));
+    if (missing.length > 0) {
+      setStorage(KEY_TIMETABLES, [...cur, ...missing]);
+    }
   }
+
+  // Smart Sync: Staff Attendance
   if (!window.localStorage.getItem(KEY_STAFF_ATTENDANCE)) {
     setStorage(KEY_STAFF_ATTENDANCE, SEED_STAFF_ATTENDANCE);
+  } else {
+    const cur = getStorage<StaffAttendanceRecord[]>(KEY_STAFF_ATTENDANCE, []);
+    const missing = SEED_STAFF_ATTENDANCE.filter((sa) => !cur.some((a) => a.id === sa.id));
+    if (missing.length > 0) {
+      setStorage(KEY_STAFF_ATTENDANCE, [...cur, ...missing]);
+    }
   }
+
+  // Smart Sync: Exam Marks
   if (!window.localStorage.getItem(KEY_EXAM_MARKS)) {
     setStorage(KEY_EXAM_MARKS, SEED_EXAM_MARKS);
+  } else {
+    const cur = getStorage<ExamMark[]>(KEY_EXAM_MARKS, []);
+    const missing = SEED_EXAM_MARKS.filter((sm) => !cur.some((m) => m.id === sm.id));
+    if (missing.length > 0) {
+      setStorage(KEY_EXAM_MARKS, [...cur, ...missing]);
+    }
   }
+
+  // Smart Sync: Attendance Records
   if (!window.localStorage.getItem(KEY_ATTENDANCE)) {
     setStorage(KEY_ATTENDANCE, SEED_ATTENDANCE);
+  } else {
+    const cur = getStorage<AttendanceRecord[]>(KEY_ATTENDANCE, []);
+    const missing = SEED_ATTENDANCE.filter((sa) => !cur.some((a) => a.id === sa.id));
+    if (missing.length > 0) {
+      setStorage(KEY_ATTENDANCE, [...cur, ...missing]);
+    }
   }
+
+  // Smart Sync: Homework
+  if (!window.localStorage.getItem(KEY_HOMEWORK)) {
+    setStorage(KEY_HOMEWORK, SEED_HOMEWORK);
+  } else {
+    const cur = getStorage<Homework[]>(KEY_HOMEWORK, []);
+    const missing = SEED_HOMEWORK.filter((sh) => !cur.some((h) => h.id === sh.id));
+    if (missing.length > 0) {
+      setStorage(KEY_HOMEWORK, [...cur, ...missing]);
+    }
+  }
+
+  // Smart Sync: Messages
+  if (!window.localStorage.getItem(KEY_MESSAGES)) {
+    setStorage(KEY_MESSAGES, SEED_MESSAGES);
+  } else {
+    const cur = getStorage<ChatMessage[]>(KEY_MESSAGES, []);
+    const missing = SEED_MESSAGES.filter((sm) => !cur.some((m) => m.id === sm.id));
+    if (missing.length > 0) {
+      setStorage(KEY_MESSAGES, [...cur, ...missing]);
+    }
+  }
+
+  // Smart Sync: Fee Records
+  if (!window.localStorage.getItem(KEY_FEE_RECORDS)) {
+    setStorage(KEY_FEE_RECORDS, SEED_FEE_RECORDS);
+  } else {
+    const cur = getStorage<FeeRecord[]>(KEY_FEE_RECORDS, []);
+    const missing = SEED_FEE_RECORDS.filter((sf) => !cur.some((f) => f.id === sf.id));
+    if (missing.length > 0) {
+      setStorage(KEY_FEE_RECORDS, [...cur, ...missing]);
+    }
+  }
+
   if (!window.localStorage.getItem(KEY_NOTIFICATIONS)) {
     setStorage(KEY_NOTIFICATIONS, SEED_NOTIFICATIONS);
   }
+
+  // Smart Sync: Student Reports & Teacher Remarks
   if (!window.localStorage.getItem(KEY_STUDENT_REPORTS)) {
     setStorage(KEY_STUDENT_REPORTS, SEED_STUDENT_REPORTS);
+  } else {
+    const cur = getStorage<StudentReport[]>(KEY_STUDENT_REPORTS, []);
+    const missing = SEED_STUDENT_REPORTS.filter((sr) => !cur.some((r) => r.id === sr.id));
+    if (missing.length > 0) {
+      setStorage(KEY_STUDENT_REPORTS, [...cur, ...missing]);
+    }
   }
 }
 
@@ -2116,6 +2681,41 @@ export const SEED_ATTENDANCE: AttendanceRecord[] = [
   { id: "att-seed-34", school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-01", student_name: "Hamza Naveed", roll_no: "01", date: "2026-10-16", status: "PRESENT", remarks: "On time (08:08 AM)", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
   { id: "att-seed-35", school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-01", student_name: "Hamza Naveed", roll_no: "01", date: "2026-10-15", status: "LEAVE", remarks: "Family wedding leave approved", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
   { id: "att-seed-36", school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-01", student_name: "Hamza Naveed", roll_no: "01", date: "2026-10-14", status: "PRESENT", remarks: "On time (08:02 AM)", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
+
+  // --- Today's Class Attendance for cls-01 (Grade 8 - A) ---
+  { id: "att-cls01-today-02", school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-02", student_name: "Ayesha Noor", roll_no: "02", date: getTodayDateStr(), status: "PRESENT", remarks: "On time (08:02 AM)", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
+  { id: "att-cls01-today-03", school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-03", student_name: "Bilal Zubair", roll_no: "03", date: getTodayDateStr(), status: "ABSENT", remarks: "Unexcused absence - Follow-up requested", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
+  { id: "att-cls01-today-04", school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-04", student_name: "Maryam Khan", roll_no: "04", date: getTodayDateStr(), status: "PRESENT", remarks: "On time (08:07 AM)", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
+  { id: "att-cls01-today-05", school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-05", student_name: "Daniyal Tariq", roll_no: "05", date: getTodayDateStr(), status: "LEAVE", remarks: "Medical absence note submitted by parent", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
+  { id: "att-cls01-today-06", school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-06", student_name: "Hania Faisal", roll_no: "06", date: getTodayDateStr(), status: "PRESENT", remarks: "On time (08:00 AM)", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
+
+  // --- Yesterday's Class Attendance for cls-01 (Grade 8 - A) ---
+  { id: "att-cls01-yest-02", school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-02", student_name: "Ayesha Noor", roll_no: "02", date: getPastDateStr(1), status: "PRESENT", remarks: "On time (08:05 AM)", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
+  { id: "att-cls01-yest-03", school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-03", student_name: "Bilal Zubair", roll_no: "03", date: getPastDateStr(1), status: "PRESENT", remarks: "On time (08:06 AM)", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
+  { id: "att-cls01-yest-04", school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-04", student_name: "Maryam Khan", roll_no: "04", date: getPastDateStr(1), status: "PRESENT", remarks: "On time (08:03 AM)", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
+  { id: "att-cls01-yest-05", school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-05", student_name: "Daniyal Tariq", roll_no: "05", date: getPastDateStr(1), status: "PRESENT", remarks: "On time (08:04 AM)", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
+  { id: "att-cls01-yest-06", school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-06", student_name: "Hania Faisal", roll_no: "06", date: getPastDateStr(1), status: "LATE", remarks: "Arrived at 08:22 AM (Traffic)", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
+
+  // --- Today's Attendance for cls-02 (Grade 8 - B) ---
+  { id: "att-cls02-today-07", school_id: SEED_SCHOOL_ID, class_id: "cls-02", student_id: "std-07", student_name: "Saad Farooq", roll_no: "01", date: getTodayDateStr(), status: "PRESENT", remarks: "On time (08:04 AM)", marked_by: "Sir Kamran", synced_at: new Date().toISOString() },
+  { id: "att-cls02-today-08", school_id: SEED_SCHOOL_ID, class_id: "cls-02", student_id: "std-08", student_name: "Zoya Rehman", roll_no: "02", date: getTodayDateStr(), status: "PRESENT", remarks: "On time (08:06 AM)", marked_by: "Sir Kamran", synced_at: new Date().toISOString() },
+  { id: "att-cls02-today-09", school_id: SEED_SCHOOL_ID, class_id: "cls-02", student_id: "std-09", student_name: "Abdullah Shafiq", roll_no: "03", date: getTodayDateStr(), status: "ABSENT", remarks: "Fever reported on parent chat", marked_by: "Sir Kamran", synced_at: new Date().toISOString() },
+  { id: "att-cls02-today-10", school_id: SEED_SCHOOL_ID, class_id: "cls-02", student_id: "std-10", student_name: "Fatima Zahra", roll_no: "04", date: getTodayDateStr(), status: "PRESENT", remarks: "On time (08:03 AM)", marked_by: "Sir Kamran", synced_at: new Date().toISOString() },
+  { id: "att-cls02-today-11", school_id: SEED_SCHOOL_ID, class_id: "cls-02", student_id: "std-11", student_name: "Umar Daraz", roll_no: "05", date: getTodayDateStr(), status: "PRESENT", remarks: "On time (08:05 AM)", marked_by: "Sir Kamran", synced_at: new Date().toISOString() },
+
+  // --- Today's Attendance for cls-03 (Grade 9 Science - A) ---
+  { id: "att-cls03-today-12", school_id: SEED_SCHOOL_ID, class_id: "cls-03", student_id: "std-12", student_name: "Zainab Fatima", roll_no: "01", date: getTodayDateStr(), status: "LEAVE", remarks: "Family wedding leave approved", marked_by: "Ms. Nida", synced_at: new Date().toISOString() },
+  { id: "att-cls03-today-13", school_id: SEED_SCHOOL_ID, class_id: "cls-03", student_id: "std-13", student_name: "Ali Raza", roll_no: "02", date: getTodayDateStr(), status: "PRESENT", remarks: "On time (08:02 AM)", marked_by: "Ms. Nida", synced_at: new Date().toISOString() },
+  { id: "att-cls03-today-14", school_id: SEED_SCHOOL_ID, class_id: "cls-03", student_id: "std-14", student_name: "Mahnoor Aslam", roll_no: "03", date: getTodayDateStr(), status: "PRESENT", remarks: "On time (08:05 AM)", marked_by: "Ms. Nida", synced_at: new Date().toISOString() },
+  { id: "att-cls03-today-15", school_id: SEED_SCHOOL_ID, class_id: "cls-03", student_id: "std-15", student_name: "Shahzaib Hassan", roll_no: "04", date: getTodayDateStr(), status: "PRESENT", remarks: "On time (08:08 AM)", marked_by: "Ms. Nida", synced_at: new Date().toISOString() },
+  { id: "att-cls03-today-16", school_id: SEED_SCHOOL_ID, class_id: "cls-03", student_id: "std-16", student_name: "Eshal Waqas", roll_no: "05", date: getTodayDateStr(), status: "PRESENT", remarks: "On time (08:00 AM)", marked_by: "Ms. Nida", synced_at: new Date().toISOString() },
+
+  // --- Today's Attendance for cls-05 (Grade 1 - A) ---
+  { id: "att-cls05-today-21", school_id: SEED_SCHOOL_ID, class_id: "cls-05", student_id: "std-21", student_name: "Rayan Ahmed", roll_no: "01", date: getTodayDateStr(), status: "PRESENT", remarks: "On time (08:10 AM)", marked_by: "Ms. Zainab Qureshi", synced_at: new Date().toISOString() },
+  { id: "att-cls05-today-22", school_id: SEED_SCHOOL_ID, class_id: "cls-05", student_id: "std-22", student_name: "Anaya Imran", roll_no: "02", date: getTodayDateStr(), status: "PRESENT", remarks: "On time (08:08 AM)", marked_by: "Ms. Zainab Qureshi", synced_at: new Date().toISOString() },
+  { id: "att-cls05-today-23", school_id: SEED_SCHOOL_ID, class_id: "cls-05", student_id: "std-23", student_name: "Musa Bilal", roll_no: "03", date: getTodayDateStr(), status: "ABSENT", remarks: "No advance notice received", marked_by: "Ms. Zainab Qureshi", synced_at: new Date().toISOString() },
+  { id: "att-cls05-today-24", school_id: SEED_SCHOOL_ID, class_id: "cls-05", student_id: "std-24", student_name: "Meerab Shah", roll_no: "04", date: getTodayDateStr(), status: "PRESENT", remarks: "On time (08:05 AM)", marked_by: "Ms. Zainab Qureshi", synced_at: new Date().toISOString() },
+  // Note: cls-04 (Matric Part 2) & cls-06 (Grade 5 - A) intentionally have NO records today to test Principal Pending Roll-Calls alert!
 ];
 
 // Seed Homework
@@ -2127,8 +2727,8 @@ const SEED_HOMEWORK: Homework[] = [
     subject: "Mathematics",
     title: "Exercise 4.2 - Algebraic Equations",
     description: "Complete Questions 1 through 6 in your neat notebooks. Show all rough work.",
-    assigned_date: new Date().toISOString().split("T")[0],
-    due_date: new Date().toISOString().split("T")[0],
+    assigned_date: getTodayDateStr(),
+    due_date: getTodayDateStr(),
     created_at: new Date().toISOString(),
   },
   {
@@ -2138,8 +2738,8 @@ const SEED_HOMEWORK: Homework[] = [
     subject: "Urdu",
     title: "سبق 'قائد اعظم رحمتہ اللہ علیہ' کے سوالات",
     description: "کتاب کے صفحہ نمبر 45 پر دیے گئے سوال نمبر 1 تا 4 کے جوابات تحریر کریں۔",
-    assigned_date: new Date().toISOString().split("T")[0],
-    due_date: new Date().toISOString().split("T")[0],
+    assigned_date: getTodayDateStr(),
+    due_date: getTodayDateStr(),
     created_at: new Date().toISOString(),
   },
   {
@@ -2149,8 +2749,8 @@ const SEED_HOMEWORK: Homework[] = [
     subject: "Science",
     title: "Photosynthesis Diagram & Definitions",
     description: "Draw the labeled diagram of plant cell photosynthesis and memorize definitions.",
-    assigned_date: new Date(Date.now() - 86400000).toISOString().split("T")[0],
-    due_date: new Date(Date.now() - 86400000).toISOString().split("T")[0],
+    assigned_date: getPastDateStr(1),
+    due_date: getPastDateStr(1),
     created_at: new Date(Date.now() - 86400000).toISOString(),
   },
   {
@@ -2160,9 +2760,53 @@ const SEED_HOMEWORK: Homework[] = [
     subject: "English",
     title: "Unit 3 Comprehension & Vocabulary",
     description: "Read Chapter 3 carefully and solve vocabulary exercises A & B on Page 32.",
-    assigned_date: new Date(Date.now() - 86400000 * 2).toISOString().split("T")[0],
-    due_date: new Date(Date.now() - 86400000 * 2).toISOString().split("T")[0],
+    assigned_date: getPastDateStr(2),
+    due_date: getPastDateStr(2),
     created_at: new Date(Date.now() - 86400000 * 2).toISOString(),
+  },
+  {
+    id: "hw-05",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-01",
+    subject: "Islamiyat",
+    title: "حفظ سورۃ الفلق مع ترجمہ",
+    description: "سورۃ الفلق زبانی ترجمہ کے ساتھ یاد کریں۔ صبح اسمبلی میں جائزہ لیا جائے گا۔",
+    assigned_date: getPastDateStr(3),
+    due_date: getPastDateStr(3),
+    created_at: new Date(Date.now() - 86400000 * 3).toISOString(),
+  },
+  {
+    id: "hw-06",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-01",
+    subject: "Computer Science",
+    title: "Chapter 2: Algorithms & Flowcharts",
+    description: "Draw flowchart for finding the largest of three numbers in homework copy.",
+    assigned_date: getPastDateStr(4),
+    due_date: getPastDateStr(4),
+    created_at: new Date(Date.now() - 86400000 * 4).toISOString(),
+  },
+  {
+    id: "hw-07",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-03",
+    subject: "Physics",
+    title: "Newton's Laws Numerical Problems (Chapter 3)",
+    description: "Solve problems 3.1 to 3.5 from textbook page 74. Show formula and units.",
+    assigned_date: getTodayDateStr(),
+    due_date: getTodayDateStr(),
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "hw-08",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-03",
+    subject: "Chemistry",
+    title: "Electronic Configuration (Bohr Model)",
+    description: "Draw electronic configuration for first 20 elements in neat homework copy.",
+    assigned_date: getTodayDateStr(),
+    due_date: getTodayDateStr(),
+    created_at: new Date().toISOString(),
   },
 ];
 
@@ -2369,7 +3013,7 @@ const SEED_EXAM_MARKS: ExamMark[] = [
     created_at: new Date(Date.now() - 86400000 * 1).toISOString(),
   },
 
-  // --- Other students seed marks ---
+  // --- Other students seed marks for cls-01 (Grade 8 - A) ---
   {
     id: "exm-02",
     school_id: SEED_SCHOOL_ID,
@@ -2382,7 +3026,7 @@ const SEED_EXAM_MARKS: ExamMark[] = [
     subject: "Mathematics",
     total_marks: 50,
     obtained_marks: 49,
-    remarks: "Flawless score in mental math.",
+    remarks: "Flawless score in mental math & algebra.",
     created_at: new Date().toISOString(),
   },
   {
@@ -2396,8 +3040,130 @@ const SEED_EXAM_MARKS: ExamMark[] = [
     exam_type: "MONTHLY_TEST",
     subject: "Mathematics",
     total_marks: 50,
+    obtained_marks: 18,
+    remarks: "Low score (36%). Needs urgent reinforcement in algebraic factorization.",
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "exm-04",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-01",
+    student_id: "std-04",
+    student_name: "Maryam Khan",
+    roll_no: "04",
+    exam_name: "Monthly Test (October)",
+    exam_type: "MONTHLY_TEST",
+    subject: "Mathematics",
+    total_marks: 50,
+    obtained_marks: 35,
+    remarks: "Satisfactory performance. Practice word problems.",
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "exm-05",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-01",
+    student_id: "std-05",
+    student_name: "Daniyal Tariq",
+    roll_no: "05",
+    exam_name: "Monthly Test (October)",
+    exam_type: "MONTHLY_TEST",
+    subject: "Mathematics",
+    total_marks: 50,
+    obtained_marks: 19,
+    remarks: "Needs practice (38%). Revision needed for linear equations.",
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "exm-06",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-01",
+    student_id: "std-06",
+    student_name: "Hania Faisal",
+    roll_no: "06",
+    exam_name: "Monthly Test (October)",
+    exam_type: "MONTHLY_TEST",
+    subject: "Mathematics",
+    total_marks: 50,
+    obtained_marks: 42,
+    remarks: "Commendable effort and neat presentation.",
+    created_at: new Date().toISOString(),
+  },
+
+  // --- Grade 9 Science - A Physics Test ---
+  {
+    id: "exm-07",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-03",
+    student_id: "std-12",
+    student_name: "Zainab Fatima",
+    roll_no: "01",
+    exam_name: "Monthly Test (October)",
+    exam_type: "MONTHLY_TEST",
+    subject: "Physics",
+    total_marks: 50,
+    obtained_marks: 47,
+    remarks: "Excellent grasp of kinematics numericals.",
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "exm-08",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-03",
+    student_id: "std-13",
+    student_name: "Ali Raza",
+    roll_no: "02",
+    exam_name: "Monthly Test (October)",
+    exam_type: "MONTHLY_TEST",
+    subject: "Physics",
+    total_marks: 50,
+    obtained_marks: 17,
+    remarks: "Needs practice (34%). Formula application needs tutoring.",
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "exm-09",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-03",
+    student_id: "std-14",
+    student_name: "Mahnoor Aslam",
+    roll_no: "03",
+    exam_name: "Monthly Test (October)",
+    exam_type: "MONTHLY_TEST",
+    subject: "Physics",
+    total_marks: 50,
+    obtained_marks: 41,
+    remarks: "Good conceptual understanding.",
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "exm-10",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-03",
+    student_id: "std-15",
+    student_name: "Shahzaib Hassan",
+    roll_no: "04",
+    exam_name: "Monthly Test (October)",
+    exam_type: "MONTHLY_TEST",
+    subject: "Physics",
+    total_marks: 50,
     obtained_marks: 38,
-    remarks: "Good effort. Review chapter 3 exercises.",
+    remarks: "Satisfactory test score.",
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "exm-11",
+    school_id: SEED_SCHOOL_ID,
+    class_id: "cls-03",
+    student_id: "std-16",
+    student_name: "Eshal Waqas",
+    roll_no: "05",
+    exam_name: "Monthly Test (October)",
+    exam_type: "MONTHLY_TEST",
+    subject: "Physics",
+    total_marks: 50,
+    obtained_marks: 45,
+    remarks: "Strong reasoning and clean derivation.",
     created_at: new Date().toISOString(),
   },
 ];
@@ -2426,6 +3192,46 @@ const SEED_MESSAGES: ChatMessage[] = [
   },
   {
     id: "msg-03",
+    school_id: SEED_SCHOOL_ID,
+    student_id: "std-01",
+    student_name: "Hamza Naveed",
+    sender_role: "PARENT",
+    content: `📋 [LEAVE / ABSENCE NOTE]\n📅 Date: ${getTodayDateStr()}\n📌 Reason: Sick / Medical\n📝 Details: "Doctor advised 1 day bed rest due to seasonal viral flu. Prescription slip attached."\n👤 Student: Hamza Naveed (Roll #01)\n✉️ Submitted by: Mohammad Naveed (Parent)`,
+    is_quiet_hours_delayed: false,
+    created_at: new Date(Date.now() - 3600000 * 1).toISOString(),
+  },
+  {
+    id: "msg-04",
+    school_id: SEED_SCHOOL_ID,
+    student_id: "std-01",
+    student_name: "Hamza Naveed",
+    sender_role: "TEACHER",
+    content: "Walaikum Assalam. Leave noted and approved in register. Praying for Hamza's swift recovery!",
+    is_quiet_hours_delayed: false,
+    created_at: new Date(Date.now() - 1800000).toISOString(),
+  },
+  {
+    id: "msg-05",
+    school_id: SEED_SCHOOL_ID,
+    student_id: "std-03",
+    student_name: "Bilal Zubair",
+    sender_role: "TEACHER",
+    content: "Assalam-o-Alaikum, Bilal Zubair was marked absent today. Please confirm if everything is alright.",
+    is_quiet_hours_delayed: false,
+    created_at: new Date(Date.now() - 7200000).toISOString(),
+  },
+  {
+    id: "msg-06",
+    school_id: SEED_SCHOOL_ID,
+    student_id: "std-03",
+    student_name: "Bilal Zubair",
+    sender_role: "PARENT",
+    content: "Walaikum Assalam Sir. Bilal woke up with a headache. We will send him tomorrow insha'Allah.",
+    is_quiet_hours_delayed: false,
+    created_at: new Date(Date.now() - 5400000).toISOString(),
+  },
+  {
+    id: "msg-07",
     school_id: SEED_SCHOOL_ID,
     student_id: "std-03",
     student_name: "Bilal Zubair",
@@ -2736,7 +3542,7 @@ const SEED_FEE_RECORDS: FeeRecord[] = [
     status: "PAID",
     payment_method: "EASYPAISA",
     transaction_id: "EP-9824021",
-    paid_at: new Date(Date.now() - 86400000 * 3).toISOString(),
+    paid_at: new Date().toISOString(),
     created_at: new Date().toISOString(),
   },
   {
@@ -2755,7 +3561,7 @@ const SEED_FEE_RECORDS: FeeRecord[] = [
     status: "PAID",
     payment_method: "JAZZCASH",
     transaction_id: "JC-4192003",
-    paid_at: new Date(Date.now() - 86400000 * 5).toISOString(),
+    paid_at: new Date().toISOString(),
     created_at: new Date().toISOString(),
   },
   {
@@ -2778,8 +3584,96 @@ const SEED_FEE_RECORDS: FeeRecord[] = [
     id: "fee-04",
     school_id: SEED_SCHOOL_ID,
     student_id: "std-04",
+    student_name: "Maryam Khan",
+    roll_no: "04",
+    class_id: "cls-01",
+    class_name: "Grade 8",
+    section: "A",
+    parent_whatsapp: "0301-7788991",
+    month: "November",
+    year: 2026,
+    amount: 4500,
+    status: "PAID",
+    payment_method: "CASH",
+    paid_at: getPastDateStr(2),
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "fee-05",
+    school_id: SEED_SCHOOL_ID,
+    student_id: "std-05",
+    student_name: "Daniyal Tariq",
+    roll_no: "05",
+    class_id: "cls-01",
+    class_name: "Grade 8",
+    section: "A",
+    parent_whatsapp: "0333-4455661",
+    month: "November",
+    year: 2026,
+    amount: 4500,
+    status: "UNPAID",
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "fee-06",
+    school_id: SEED_SCHOOL_ID,
+    student_id: "std-06",
+    student_name: "Hania Faisal",
+    roll_no: "06",
+    class_id: "cls-01",
+    class_name: "Grade 8",
+    section: "A",
+    parent_whatsapp: "0321-8899002",
+    month: "November",
+    year: 2026,
+    amount: 4200,
+    status: "PAID",
+    payment_method: "BANK_TRANSFER",
+    transaction_id: "MEZN-7711223",
+    paid_at: getPastDateStr(3),
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "fee-07",
+    school_id: SEED_SCHOOL_ID,
+    student_id: "std-07",
+    student_name: "Saad Farooq",
+    roll_no: "01",
+    class_id: "cls-02",
+    class_name: "Grade 8",
+    section: "B",
+    parent_whatsapp: "0302-3344556",
+    month: "November",
+    year: 2026,
+    amount: 4500,
+    status: "PAID",
+    payment_method: "EASYPAISA",
+    transaction_id: "EP-1122334",
+    paid_at: new Date().toISOString(),
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "fee-08",
+    school_id: SEED_SCHOOL_ID,
+    student_id: "std-08",
+    student_name: "Zoya Rehman",
+    roll_no: "02",
+    class_id: "cls-02",
+    class_name: "Grade 8",
+    section: "B",
+    parent_whatsapp: "0315-6677889",
+    month: "November",
+    year: 2026,
+    amount: 4500,
+    status: "UNPAID",
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "fee-09",
+    school_id: SEED_SCHOOL_ID,
+    student_id: "std-12",
     student_name: "Zainab Fatima",
-    roll_no: "12",
+    roll_no: "01",
     class_id: "cls-03",
     class_name: "Grade 9 (Science)",
     section: "A",
@@ -2791,7 +3685,60 @@ const SEED_FEE_RECORDS: FeeRecord[] = [
     created_at: new Date().toISOString(),
   },
   {
-    id: "fee-05",
+    id: "fee-10",
+    school_id: SEED_SCHOOL_ID,
+    student_id: "std-13",
+    student_name: "Ali Raza",
+    roll_no: "02",
+    class_id: "cls-03",
+    class_name: "Grade 9 (Science)",
+    section: "A",
+    parent_whatsapp: "0303-9988771",
+    month: "November",
+    year: 2026,
+    amount: 5500,
+    status: "PAID",
+    payment_method: "JAZZCASH",
+    transaction_id: "JC-8822331",
+    paid_at: getPastDateStr(4),
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "fee-11",
+    school_id: SEED_SCHOOL_ID,
+    student_id: "std-21",
+    student_name: "Rayan Ahmed",
+    roll_no: "01",
+    class_id: "cls-05",
+    class_name: "Grade 1",
+    section: "A",
+    parent_whatsapp: "0300-9876541",
+    month: "November",
+    year: 2026,
+    amount: 3500,
+    status: "UNPAID",
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "fee-12",
+    school_id: SEED_SCHOOL_ID,
+    student_id: "std-25",
+    student_name: "Huzaifa Nadeem",
+    roll_no: "01",
+    class_id: "cls-06",
+    class_name: "Grade 5",
+    section: "A",
+    parent_whatsapp: "0306-6677881",
+    month: "November",
+    year: 2026,
+    amount: 4000,
+    status: "PAID",
+    payment_method: "CASH",
+    paid_at: getPastDateStr(5),
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "fee-hist-01",
     school_id: SEED_SCHOOL_ID,
     student_id: "std-01",
     student_name: "Hamza Naveed",
@@ -2805,7 +3752,26 @@ const SEED_FEE_RECORDS: FeeRecord[] = [
     amount: 4500,
     status: "PAID",
     payment_method: "CASH",
-    paid_at: new Date(Date.now() - 86400000 * 35).toISOString(),
+    paid_at: getPastDateStr(35),
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: "fee-hist-02",
+    school_id: SEED_SCHOOL_ID,
+    student_id: "std-02",
+    student_name: "Ayesha Noor",
+    roll_no: "02",
+    class_id: "cls-01",
+    class_name: "Grade 8",
+    section: "A",
+    parent_whatsapp: "0322-9988776",
+    month: "October",
+    year: 2026,
+    amount: 3800,
+    status: "PAID",
+    payment_method: "EASYPAISA",
+    transaction_id: "EP-4411223",
+    paid_at: getPastDateStr(34),
     created_at: new Date().toISOString(),
   },
 ];
