@@ -39,6 +39,7 @@ import {
   Star,
   Megaphone,
   Search,
+  Printer,
 } from "lucide-react";
 import {
   getCurrentUser,
@@ -82,6 +83,7 @@ import { LanguageToggle, useLanguage } from "@/context/LanguageContext";
 import { useNotifications } from "@/context/NotificationContext";
 import DashboardShell from "@/components/DashboardShell";
 import UserSettingsTab from "@/components/UserSettingsTab";
+import FeeReceiptModal from "@/components/FeeReceiptModal";
 import { SparklineGreenWave, SparklineAmberWave, MiniBarChart, SparklineBluePulse } from "@/components/MiniCharts";
 
 export default function StudentDashboard() {
@@ -124,6 +126,7 @@ export default function StudentDashboard() {
 
   // Payment Modal State
   const [paymentModal, setPaymentModal] = useState<{ record: FeeRecord; method: PaymentMethod; txnId: string } | null>(null);
+  const [selectedFeeForReceipt, setSelectedFeeForReceipt] = useState<FeeRecord | null>(null);
   const [paymentSuccessToast, setPaymentSuccessToast] = useState<string | null>(null);
   const [copiedText, setCopiedText] = useState<string | null>(null);
 
@@ -2366,17 +2369,27 @@ export default function StudentDashboard() {
                       </div>
                     </div>
 
-                    <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedFeeForReceipt(fee)}
+                        className="w-full sm:w-auto px-3.5 py-2 min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center justify-center gap-1.5 shadow-2xs transition-all cursor-pointer"
+                        title={isPaid ? "Print / View Paid Receipt" : "Print / View Fee Challan Slip"}
+                      >
+                        <Printer className="w-4 h-4 text-slate-600" />
+                        <span>{isPaid ? "Print Receipt" : "Print Slip"}</span>
+                      </button>
+
                       {!isPaid ? (
                         <button
                           onClick={() => setPaymentModal({ record: fee, method: "JAZZCASH", txnId: "" })}
-                          className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 transition-all"
+                          className="w-full sm:w-auto px-4 py-2 min-h-[44px] rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                         >
                           <CreditCard className="w-4 h-4" />
-                          <span>Pay via JazzCash / Easypaisa</span>
+                          <span>Pay Online</span>
                         </button>
                       ) : (
-                        <span className="text-xs text-emerald-700 font-semibold flex items-center gap-1">
+                        <span className="text-xs text-emerald-700 font-semibold flex items-center gap-1 px-2 py-1">
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>Payment Settled</span>
                         </span>
@@ -2651,6 +2664,18 @@ export default function StudentDashboard() {
           />
         )}
       </div>
+
+      {/* ========================================================================= */}
+      {/* MODAL: PRINTABLE FEE RECEIPT / CHALLAN */}
+      {/* ========================================================================= */}
+      {selectedFeeForReceipt && (
+        <FeeReceiptModal
+          record={selectedFeeForReceipt}
+          school={schoolData}
+          onClose={() => setSelectedFeeForReceipt(null)}
+          isRtl={isRtl}
+        />
+      )}
 
       {/* ========================================================================= */}
       {/* MODAL: PAY VIA JAZZCASH / EASYPAISA */}

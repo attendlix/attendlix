@@ -19,8 +19,12 @@ export interface FeeReminderParams {
   parentPhone: string;
   schoolName: string;
   month: string;
+  year?: number | string;
   amount: number;
+  className?: string;
+  rollNo?: string;
   paymentPhone?: string;
+  bankInfo?: string;
 }
 
 export interface AnnouncementBroadcastParams {
@@ -72,8 +76,17 @@ export function getAbsentAlertWhatsAppUrl(params: AbsentAlertParams): string {
 export function getFeeReminderWhatsAppUrl(params: FeeReminderParams): string {
   const phone = normalizePakistaniPhone(params.parentPhone);
   const formattedAmount = params.amount.toLocaleString();
+  const yearStr = params.year || new Date().getFullYear();
+  const classText = params.className
+    ? ` (Class: ${params.className}${params.rollNo ? `, Roll #${params.rollNo}` : ""})`
+    : params.rollNo
+    ? ` (Roll #${params.rollNo})`
+    : "";
 
-  const text = `Assalam-o-Alaikum,\n\nMohtaram Parent of *${params.studentName}*,\n*${params.schoolName}* ki taraf se ittila hai ke *${params.month} 2026* ki fee *Rs. ${formattedAmount}* abhi tak pending hai.\n\nBaraye meharbani fee jald az jald school counter par ya online ada karein:\n📱 JazzCash / Easypaisa: *${params.paymentPhone || "0300-4567890"}*\n\nShukriya,\n*${params.schoolName} Accounts Desk*`;
+  const paymentDetails = params.paymentPhone ? `\n📱 JazzCash / Easypaisa: *${params.paymentPhone}*` : "";
+  const bankDetails = params.bankInfo ? `\n🏦 Bank Account: *${params.bankInfo}*` : "";
+
+  const text = `Assalam-o-Alaikum,\n\nMohtaram Parent of *${params.studentName}*${classText},\n*${params.schoolName}* ki taraf se ittila di jati hai ke *${params.month} ${yearStr}* ki monthly school fee *PKR ${formattedAmount}* abhi tak pending / ada talab hai.\n\nBaraye meharbani fee jald az jald school accounts office ya online ada farmayein:${paymentDetails}${bankDetails}\n\nAgar aap pehle hi ada kar chukay hain to baraye meharbani is paigham ko nazar-andaz farmayein ya receipt slip share karein.\n\nShukriya,\n*${params.schoolName} Accounts Office*`;
 
   return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
 }

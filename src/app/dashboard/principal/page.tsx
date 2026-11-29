@@ -58,6 +58,7 @@ import {
   ArrowUpRight,
   CheckSquare,
   Square,
+  Printer,
 } from "lucide-react";
 import {
   getCurrentUser,
@@ -115,6 +116,7 @@ import { useNotifications } from "@/context/NotificationContext";
 import DashboardShell from "@/components/DashboardShell";
 import UserSettingsTab from "@/components/UserSettingsTab";
 import StudentProfileModal from "@/components/StudentProfileModal";
+import FeeReceiptModal from "@/components/FeeReceiptModal";
 import { SparklineGreenWave, SparklineBluePulse, MiniBarChart, SparklineAmberWave } from "@/components/MiniCharts";
 import {
   getFeeReminderWhatsAppUrl,
@@ -193,6 +195,7 @@ export default function PrincipalDashboard() {
 
   // Modals & Action States
   const [markPaidModal, setMarkPaidModal] = useState<{ record: FeeRecord; method: PaymentMethod; txnId: string } | null>(null);
+  const [receiptModalRecord, setReceiptModalRecord] = useState<FeeRecord | null>(null);
   const [feeActionNotice, setFeeActionNotice] = useState<string | null>(null);
 
   const [showClassModal, setShowClassModal] = useState(false);
@@ -762,6 +765,51 @@ export default function PrincipalDashboard() {
       refreshFees(currentUser.school_id, feeMonth, feeYear, feeClassFilter, feeStatusFilter);
     }
     setTimeout(() => setFeeActionNotice(null), 4000);
+  };
+
+  const handleSendWhatsAppReminder = (rec: FeeRecord) => {
+    const rawPhone = rec.parent_whatsapp || "";
+    const cleanPhone = normalizePakistaniPhone(rawPhone);
+
+    if (!cleanPhone || cleanPhone.length < 10) {
+      notify({
+        title: "Missing WhatsApp Number",
+        title_ur: "واٹس ایپ نمبر درج نہیں",
+        message: `No valid parent WhatsApp number found for ${rec.student_name}. Please update contact in Student Admissions.`,
+        message_ur: `${rec.student_name} کے والدین کا درست واٹس ایپ نمبر محفوظ نہیں ہے۔ براہ کرم داخلہ ریکارڈ میں فون درج کریں۔`,
+        type: "WARNING",
+        category: "FEE",
+        target_role: "PRINCIPAL",
+      });
+      return;
+    }
+
+    const url = getFeeReminderWhatsAppUrl({
+      studentName: rec.student_name || "Student",
+      parentPhone: cleanPhone,
+      schoolName: schoolData?.name || "School",
+      month: rec.month,
+      year: rec.year,
+      amount: rec.amount || 0,
+      className: rec.class_name ? `${rec.class_name} (${rec.section || "A"})` : undefined,
+      rollNo: rec.roll_no,
+      paymentPhone: schoolData?.jazzcash_number || schoolData?.easypaisa_number || schoolData?.phone,
+      bankInfo: schoolData?.bank_account_number
+        ? `${schoolData?.bank_name || "Bank"}: ${schoolData.bank_account_number}`
+        : undefined,
+    });
+
+    window.open(url, "_blank", "noopener,noreferrer");
+
+    notify({
+      title: "Fee Reminder Sent",
+      title_ur: "فیس یاد دہانی بھیجی گئی",
+      message: `WhatsApp fee reminder link opened for ${rec.student_name}'s parents.`,
+      message_ur: `${rec.student_name} کے والدین کو فیس کا پیغام تیار کر دیا گیا۔`,
+      type: "SUCCESS",
+      category: "FEE",
+      target_role: "PRINCIPAL",
+    });
   };
 
   // Form Handlers
@@ -1631,7 +1679,18 @@ export default function PrincipalDashboard() {
                         </div>
                       )}
 
-                      <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
+                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+                        {/* Print Receipt / Slip Button */}
+                        <button
+                          type="button"
+                          onClick={() => setReceiptModalRecord(rec)}
+                          className="py-2.5 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-all flex items-center justify-center gap-1.5 min-h-[44px]"
+                          title={isPaid ? "Print Fee Receipt" : "Print Fee Slip / Challan"}
+                        >
+                          <Printer className="w-4 h-4 text-slate-600" />
+                          <span>{isPaid ? "Receipt" : "Print Slip"}</span>
+                        </button>
+
                         {!isPaid ? (
                           <>
                             <button
@@ -1643,27 +1702,18 @@ export default function PrincipalDashboard() {
                               <span>Mark Paid</span>
                             </button>
 
-                            {rec.parent_whatsapp && (
-                              <a
-                                href={getFeeReminderWhatsAppUrl({
-                                  studentName: rec.student_name || "Student",
-                                  parentPhone: rec.parent_whatsapp || "",
-                                  schoolName: schoolData?.name || "School",
-                                  month: rec.month,
-                                  amount: rec.amount,
-                                  paymentPhone: schoolData?.phone,
-                                })}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="flex-1 py-2.5 px-3 rounded-xl bg-green-50 hover:bg-green-100 text-green-800 border border-green-200 font-bold text-xs shadow-2xs transition-all flex items-center justify-center gap-1.5 min-h-[44px]"
-                              >
-                                <MessageSquare className="w-4 h-4 text-green-600" />
-                                <span>WhatsApp</span>
-                              </a>
-                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleSendWhatsAppReminder(rec)}
+                              className="py-2.5 px-3 rounded-xl bg-green-50 hover:bg-green-100 text-green-800 border border-green-200 font-bold text-xs shadow-2xs transition-all flex items-center justify-center gap-1.5 min-h-[44px]"
+                              title="Send 1-Tap WhatsApp Fee Reminder"
+                            >
+                              <MessageSquare className="w-4 h-4 text-green-600" />
+                              <span>WhatsApp</span>
+                            </button>
                           </>
                         ) : (
-                          <div className="w-full flex items-center justify-between">
+                          <div className="flex-1 flex items-center justify-between pl-1">
                             <span className="text-xs text-emerald-700 font-semibold">
                               ✓ Paid on {rec.paid_at ? new Date(rec.paid_at).toLocaleDateString() : "This Month"}
                             </span>
@@ -1775,7 +1825,18 @@ export default function PrincipalDashboard() {
                             )}
                           </td>
                           <td className="py-3.5 px-4 text-right">
-                            <div className="flex items-center justify-end gap-2">
+                            <div className="flex items-center justify-end gap-1.5">
+                              {/* Print Slip / Receipt Button */}
+                              <button
+                                type="button"
+                                onClick={() => setReceiptModalRecord(rec)}
+                                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center gap-1 shadow-2xs transition-all min-h-[36px]"
+                                title={isPaid ? "Print Fee Receipt" : "Print Fee Slip / Challan"}
+                              >
+                                <Printer className="w-3.5 h-3.5 text-slate-500" />
+                                <span className="hidden sm:inline">{isPaid ? "Receipt" : "Print Slip"}</span>
+                              </button>
+
                               {!isPaid ? (
                                 <>
                                   {/* 1-Click Mark as Paid */}
@@ -1788,30 +1849,21 @@ export default function PrincipalDashboard() {
                                     Mark Paid
                                   </button>
 
-                                  {/* Send WhatsApp Reminder */}
-                                  {rec.parent_whatsapp && (
-                                    <a
-                                      href={getFeeReminderWhatsAppUrl({
-                                        studentName: rec.student_name || "Student",
-                                        parentPhone: rec.parent_whatsapp || "",
-                                        schoolName: schoolData?.name || "School",
-                                        month: rec.month,
-                                        amount: rec.amount,
-                                        paymentPhone: schoolData?.phone,
-                                      })}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="px-3 py-1.5 rounded-lg bg-green-600 hover:bg-green-700 text-white font-semibold text-xs flex items-center gap-1 shadow-2xs transition-all min-h-[36px]"
-                                    >
-                                      <MessageSquare className="w-3.5 h-3.5" />
-                                      <span className="hidden sm:inline">WhatsApp Nudge</span>
-                                    </a>
-                                  )}
+                                  {/* 1-Tap Send WhatsApp Reminder */}
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSendWhatsAppReminder(rec)}
+                                    className="px-3 py-1.5 rounded-lg bg-green-600 hover:bg-green-700 text-white font-semibold text-xs flex items-center gap-1 shadow-2xs transition-all min-h-[36px]"
+                                    title="Send 1-Tap WhatsApp Fee Reminder to Parent"
+                                  >
+                                    <MessageSquare className="w-3.5 h-3.5" />
+                                    <span className="hidden sm:inline">WhatsApp</span>
+                                  </button>
                                 </>
                               ) : (
                                 <button
                                   onClick={() => handleRevertFeeToUnpaid(rec.id)}
-                                  className="text-xs text-slate-400 hover:text-rose-600 underline"
+                                  className="text-xs text-slate-400 hover:text-rose-600 underline px-2 py-1"
                                 >
                                   Revert
                                 </button>
@@ -4135,6 +4187,18 @@ export default function PrincipalDashboard() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL: PRINTABLE FEE RECEIPT / CHALLAN */}
+      {/* ========================================================================= */}
+      {receiptModalRecord && (
+        <FeeReceiptModal
+          record={receiptModalRecord}
+          school={schoolData}
+          onClose={() => setReceiptModalRecord(null)}
+          isRtl={isRtl}
+        />
       )}
 
       {/* MODAL: ADD CLASS */}
