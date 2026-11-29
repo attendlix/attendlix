@@ -25,6 +25,7 @@ import {
   StudentReportRating,
 } from "./types";
 import { supabase } from "./supabase";
+import { normalizePakistaniPhone } from "./whatsapp";
 
 // Local storage keys
 const KEY_CURRENT_USER = "attendlix_current_user";
@@ -160,9 +161,51 @@ export const SEED_PRINCIPAL_USER: User = {
   created_at: new Date().toISOString(),
 };
 
+export const SEED_ALLIED_PRINCIPAL: User = {
+  id: "usr-principal-allied-02",
+  school_id: "sch-allied-002",
+  name: "Mr. Tariq Mansoor (Principal)",
+  identifier: "principal@allied.edu.pk",
+  phone: "0321-9876543",
+  email: "allied.khi@attendlix.com",
+  role: "PRINCIPAL",
+  status: "ACTIVE",
+  tempPassword: "admin",
+  created_at: new Date().toISOString(),
+};
+
+export const SEED_CITY_PRINCIPAL: User = {
+  id: "usr-principal-city-03",
+  school_id: "sch-city-003",
+  name: "Dr. Shahida Parveen (Principal)",
+  identifier: "principal@city.edu.pk",
+  phone: "0333-1122334",
+  email: "city.rwp@attendlix.com",
+  role: "PRINCIPAL",
+  status: "ACTIVE",
+  tempPassword: "admin",
+  created_at: new Date().toISOString(),
+};
+
+export const SEED_ARMY_PRINCIPAL: User = {
+  id: "usr-principal-army-04",
+  school_id: "sch-army-004",
+  name: "Brig. (R) Khalid Zaman (Principal)",
+  identifier: "principal@aps.edu.pk",
+  phone: "0345-7788990",
+  email: "aps.psw@attendlix.com",
+  role: "PRINCIPAL",
+  status: "ACTIVE",
+  tempPassword: "admin",
+  created_at: new Date().toISOString(),
+};
+
 const SEED_USERS: User[] = [
   SEED_SUPER_ADMIN_USER,
   SEED_PRINCIPAL_USER,
+  SEED_ALLIED_PRINCIPAL,
+  SEED_CITY_PRINCIPAL,
+  SEED_ARMY_PRINCIPAL,
   {
     id: "usr-teacher-01",
     school_id: SEED_SCHOOL_ID,
@@ -1155,16 +1198,19 @@ export function initializeStore() {
   if (!window.localStorage.getItem(KEY_USERS)) {
     setStorage(KEY_USERS, SEED_USERS);
   } else {
-    // Ensure Super Admin exists in existing stored users
+    // Ensure Super Admin & all seed principals exist in existing stored users
     const currentUsers = getStorage<User[]>(KEY_USERS, []);
-    const hasSuperAdmin = currentUsers.some(
-      (u) =>
-        u.identifier?.toLowerCase() === "superadmin@attendlix.com" ||
-        u.email?.toLowerCase() === "superadmin@attendlix.com" ||
-        (u.role as string)?.toUpperCase() === "SUPER_ADMIN"
+    const missingSeedUsers = SEED_USERS.filter(
+      (su) =>
+        !currentUsers.some(
+          (cu) =>
+            cu.id === su.id ||
+            (cu.identifier && cu.identifier.toLowerCase() === su.identifier.toLowerCase()) ||
+            (cu.email && su.email && cu.email.toLowerCase() === su.email.toLowerCase())
+        )
     );
-    if (!hasSuperAdmin) {
-      setStorage(KEY_USERS, [SEED_SUPER_ADMIN_USER, ...currentUsers]);
+    if (missingSeedUsers.length > 0) {
+      setStorage(KEY_USERS, [...currentUsers, ...missingSeedUsers]);
     }
   }
   if (!window.localStorage.getItem(KEY_CLASSES)) {
@@ -1201,11 +1247,8 @@ export function initializeStore() {
 // ----------------------------------------------------
 export function getCurrentUser(): User | null {
   initializeStore();
+  if (typeof window === "undefined") return null;
   const user = getStorage<User | null>(KEY_CURRENT_USER, null);
-  if (!user) {
-    // Default to seed principal for frictionless preview
-    return SEED_PRINCIPAL_USER;
-  }
   return user;
 }
 
@@ -1329,25 +1372,36 @@ export async function updateUserPassword(
   return { success: true };
 }
 
-export async function loginUser(identifier: string, password: string): Promise<{ success: boolean; user?: User; error?: string }> {
+export async function loginUser(
+  identifier: string,
+  password: string
+): Promise<{ success: boolean; user?: User; error?: string }> {
   initializeStore();
-  const cleanId = identifier.trim().toLowerCase();
-  const cleanPass = password.trim();
 
-  // 1. Explicit Super Admin check (case-insensitive)
+  // Clean session & school context reset on every login attempt
+  logout();
+
+  const cleanId = (identifier || "").trim().toLowerCase();
+  const cleanPass = (password || "").trim();
+
+  if (!cleanId || !cleanPass) {
+    return {
+      success: false,
+      error: "Please enter both identifier (email, ID, or phone) and password.",
+    };
+  }
+
+  // 1. Explicit Super Admin check
   if (
     cleanId === "superadmin@attendlix.com" ||
     cleanId === "superadmin" ||
-    cleanId === "super_admin" ||
-    cleanId.includes("superadmin")
+    cleanId === "super_admin"
   ) {
     if (
-      !cleanPass ||
-      (cleanPass !== "admin" &&
-        cleanPass !== "demo123" &&
-        cleanPass !== SEED_SUPER_ADMIN_USER.tempPassword)
+      cleanPass !== "admin" &&
+      cleanPass !== SEED_SUPER_ADMIN_USER.tempPassword
     ) {
-      return { success: false, error: "Incorrect password for Super Admin. (Tip: Try 'admin')" };
+      return { success: false, error: "Incorrect password for Super Admin." };
     }
     setCurrentUser(SEED_SUPER_ADMIN_USER);
     // Ensure Super Admin exists in KEY_USERS storage
@@ -1358,63 +1412,117 @@ export async function loginUser(identifier: string, password: string): Promise<{
     return { success: true, user: SEED_SUPER_ADMIN_USER };
   }
 
-  // 2. Check local storage
+  // 2. Strict Search in local storage
   const users = getStorage<User[]>(KEY_USERS, SEED_USERS);
-  const found = users.find(
-    (u) =>
-      u.identifier.toLowerCase() === cleanId ||
-      u.phone?.replace(/[^0-9]/g, "") === cleanId.replace(/[^0-9]/g, "") ||
-      u.email?.toLowerCase() === cleanId
-  );
+  const cleanDigits = cleanId.replace(/[^0-9]/g, "");
+  const isPhoneSearch =
+    cleanDigits.length >= 7 &&
+    (cleanId.startsWith("03") ||
+      cleanId.startsWith("+92") ||
+      cleanId.startsWith("92") ||
+      cleanDigits.length >= 10);
 
-  if (found) {
-    // For demo/development, allow either the tempPassword or any password if matching
-    if (found.tempPassword && found.tempPassword !== cleanPass && cleanPass !== "demo123" && cleanPass !== "admin") {
-      return { success: false, error: "Incorrect password. (Tip: Try 'admin' or 'demo123')" };
+  let found = users.find((u) => {
+    // Exact identifier match
+    if (u.identifier && u.identifier.trim().toLowerCase() === cleanId) return true;
+    // Exact email match
+    if (u.email && u.email.trim().toLowerCase() === cleanId) return true;
+    // Normalized phone match (only when searching with a phone number)
+    if (isPhoneSearch && u.phone) {
+      const uNorm = normalizePakistaniPhone(u.phone);
+      const searchNorm = normalizePakistaniPhone(cleanId);
+      if (uNorm && searchNorm && uNorm === searchNorm) return true;
     }
-    if (found.role === "SUPER_ADMIN" || found.identifier.toLowerCase() === "superadmin@attendlix.com") {
-      setCurrentUser(SEED_SUPER_ADMIN_USER);
-      return { success: true, user: SEED_SUPER_ADMIN_USER };
+    return false;
+  });
+
+  // 3. Check remote Supabase if not found locally
+  if (!found) {
+    try {
+      const { data: dbUsers } = await supabase
+        .from("users")
+        .select("*")
+        .or(`identifier.ilike.${cleanId},email.ilike.${cleanId}`);
+      if (dbUsers && dbUsers.length > 0 && dbUsers[0]) {
+        const remoteUser = dbUsers[0] as User;
+        found = remoteUser;
+        // If user has school_id, ensure that school exists in KEY_SCHOOLS
+        if (remoteUser.school_id) {
+          const { data: dbSchool } = await supabase
+            .from("schools")
+            .select("*")
+            .eq("id", remoteUser.school_id)
+            .single();
+          if (dbSchool) {
+            const currentSchools = getStorage<School[]>(KEY_SCHOOLS, SEED_SCHOOLS);
+            if (!currentSchools.some((s) => s.id === dbSchool.id)) {
+              setStorage(KEY_SCHOOLS, [dbSchool, ...currentSchools]);
+            }
+          }
+        }
+        // Cache found user in KEY_USERS
+        const currentUsers = getStorage<User[]>(KEY_USERS, SEED_USERS);
+        if (!currentUsers.some((u) => u.id === remoteUser.id)) {
+          setStorage(KEY_USERS, [remoteUser, ...currentUsers]);
+        }
+      }
+    } catch (err) {
+      // Non-blocking fallback
     }
-    setCurrentUser(found);
-    return { success: true, user: found };
   }
 
-  // 3. Fallback demo matching
-  if (cleanId.includes("principal")) {
-    const principal = users.find((u) => u.role === "PRINCIPAL") || SEED_PRINCIPAL_USER;
-    setCurrentUser(principal);
-    return { success: true, user: principal };
+  // Strict: If no account matched the provided credentials, fail immediately!
+  if (!found) {
+    return {
+      success: false,
+      error: "No account found matching this identifier (Email, ID, or Phone). Please check your credentials.",
+    };
   }
 
-  if (cleanId.includes("teacher") || cleanId.startsWith("tch")) {
-    const teacher = users.find((u) => u.role === "TEACHER") || SEED_USERS.find((u) => u.role === "TEACHER")!;
-    setCurrentUser(teacher);
-    return { success: true, user: teacher };
+  // 4. Strict Password Verification
+  const expectedPassword = found.tempPassword || (found as any).password_hash;
+  if (expectedPassword) {
+    if (cleanPass !== expectedPassword) {
+      return {
+        success: false,
+        error: "Incorrect password. Please verify and try again.",
+      };
+    }
+  } else {
+    if (cleanPass !== "admin") {
+      return {
+        success: false,
+        error: "Incorrect password. Please verify and try again.",
+      };
+    }
   }
 
-  if (cleanId.includes("account") || cleanId.startsWith("acc")) {
-    const accountant = users.find((u) => u.role === "ACCOUNTANT") || SEED_USERS.find((u) => u.role === "ACCOUNTANT")!;
-    setCurrentUser(accountant);
-    return { success: true, user: accountant };
+  // 5. Accurate Principal & School Binding
+  if (found.school_id) {
+    const schools = getStorage<School[]>(KEY_SCHOOLS, SEED_SCHOOLS);
+    const hasSchool = schools.some((s) => s.id === found.school_id);
+    if (!hasSchool) {
+      const cleanPrincipalName = found.name?.replace(/\s*\(Principal\)/i, "") || "Principal";
+      const newSchoolRecord: School = {
+        id: found.school_id,
+        name: found.name ? `${cleanPrincipalName}'s School` : "School Portal",
+        principal_name: cleanPrincipalName,
+        city: "Pakistan",
+        phone: found.phone || "0300-0000000",
+        email: found.email || `${found.school_id}@attendlix.school`,
+        status: "ACTIVE",
+        plan: "STANDARD",
+        student_count: 0,
+        mrr_pkr: 35000,
+        created_at: new Date().toISOString(),
+      };
+      setStorage(KEY_SCHOOLS, [newSchoolRecord, ...schools]);
+    }
   }
 
-  if (cleanId.includes("parent") || cleanId.includes("student") || cleanId.startsWith("std")) {
-    const studentParent = users.find((u) => u.role === "STUDENT_PARENT") || SEED_USERS.find((u) => u.role === "STUDENT_PARENT")!;
-    setCurrentUser(studentParent);
-    return { success: true, user: studentParent };
-  }
-
-  if (cleanId === "admin") {
-    const principal = users.find((u) => u.role === "PRINCIPAL") || SEED_PRINCIPAL_USER;
-    setCurrentUser(principal);
-    return { success: true, user: principal };
-  }
-
-  return {
-    success: false,
-    error: "User not found. Check phone/email or use demo credentials (principal@beacon.edu.pk / admin).",
-  };
+  // 6. Set Authenticated Session
+  setCurrentUser(found);
+  return { success: true, user: found };
 }
 
 export function generatePrincipalId(schoolName?: string, city?: string): string {
@@ -1537,7 +1645,36 @@ export function getSchool(school_id?: string): School {
   initializeStore();
   const schools = getStorage<School[]>(KEY_SCHOOLS, SEED_SCHOOLS);
   if (!school_id) return schools[0] || SEED_SCHOOLS[0];
-  return schools.find((s) => s.id === school_id) || schools[0] || SEED_SCHOOLS[0];
+
+  const found = schools.find((s) => s.id === school_id);
+  if (found) return found;
+
+  // If matching seed demo school
+  if (school_id === SEED_SCHOOL_ID) return SEED_SCHOOLS[0];
+
+  // Provision an accurate, isolated school record for this exact school_id
+  const users = getStorage<User[]>(KEY_USERS, SEED_USERS);
+  const principalUser =
+    users.find((u) => u.school_id === school_id && u.role === "PRINCIPAL") ||
+    users.find((u) => u.school_id === school_id);
+
+  const cleanPrincipalName = principalUser?.name?.replace(/\s*\(Principal\)/i, "") || "Principal";
+  const newSchoolRecord: School = {
+    id: school_id,
+    name: principalUser ? `${cleanPrincipalName}'s School` : "School Portal",
+    principal_name: cleanPrincipalName,
+    city: "Pakistan",
+    phone: principalUser?.phone || "0300-0000000",
+    email: principalUser?.email || `${school_id}@attendlix.school`,
+    status: "ACTIVE",
+    plan: "STANDARD",
+    student_count: 0,
+    mrr_pkr: 35000,
+    created_at: new Date().toISOString(),
+  };
+
+  setStorage(KEY_SCHOOLS, [newSchoolRecord, ...schools]);
+  return newSchoolRecord;
 }
 
 export function updateSchoolProfile(school_id: string, updates: Partial<School>): School | null {
@@ -1558,23 +1695,32 @@ export function updateSchoolProfile(school_id: string, updates: Partial<School>)
 export function getOverviewStats(school_id?: string) {
   initializeStore();
   const currentSchoolId = school_id || SEED_SCHOOL_ID;
+  const isSeedDemoSchool = currentSchoolId === SEED_SCHOOL_ID;
   const classes = getClasses(currentSchoolId);
   const students = getStudents(currentSchoolId);
   const staff = getStaff(currentSchoolId);
 
-  const totalStudents = students.length || 148;
-  const totalStaff = staff.length || 12;
-  const totalClasses = classes.length || 4;
+  const totalStudents = isSeedDemoSchool ? (students.length || 148) : students.length;
+  const totalStaff = isSeedDemoSchool ? (staff.length || 12) : staff.length;
+  const totalClasses = isSeedDemoSchool ? (classes.length || 4) : classes.length;
+  const totalTeachers = isSeedDemoSchool
+    ? (staff.filter((s) => s.role === "TEACHER").length || 8)
+    : staff.filter((s) => s.role === "TEACHER").length;
+  const totalAccountants = isSeedDemoSchool
+    ? (staff.filter((s) => s.role === "ACCOUNTANT").length || 2)
+    : staff.filter((s) => s.role === "ACCOUNTANT").length;
+
+  const feeSummary = getFeeSummary(currentSchoolId);
 
   return {
     totalStudents,
-    totalTeachers: staff.filter((s) => s.role === "TEACHER").length || 8,
-    totalAccountants: staff.filter((s) => s.role === "ACCOUNTANT").length || 2,
+    totalTeachers,
+    totalAccountants,
     totalStaff,
     totalClasses,
-    attendanceTodayPercent: 96.2,
-    feeCollectedPKR: 245000,
-    feePendingPKR: 65000,
+    attendanceTodayPercent: isSeedDemoSchool ? 96.2 : 0,
+    feeCollectedPKR: isSeedDemoSchool ? 245000 : feeSummary.totalCollectedPKR,
+    feePendingPKR: isSeedDemoSchool ? 65000 : feeSummary.totalPendingPKR,
   };
 }
 

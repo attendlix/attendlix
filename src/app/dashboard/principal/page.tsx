@@ -294,15 +294,37 @@ export default function PrincipalDashboard() {
       router.push("/login");
       return;
     }
-    // If logged in as Super Admin, redirect cleanly to Super Admin dashboard
+    // Enforce strict role validation on principal dashboard
+    const userRole = (user.role as string)?.toUpperCase();
     if (
-      (user.role as string)?.toUpperCase() === "SUPER_ADMIN" ||
+      userRole === "SUPER_ADMIN" ||
+      userRole === "SUPERADMIN" ||
       user.identifier?.toLowerCase() === "superadmin@attendlix.com" ||
       user.email?.toLowerCase() === "superadmin@attendlix.com"
     ) {
       router.push("/dashboard/super-admin");
       return;
     }
+
+    if (userRole === "TEACHER") {
+      router.push("/dashboard/teacher");
+      return;
+    }
+
+    if (
+      userRole === "STUDENT_PARENT" ||
+      userRole === "STUDENT" ||
+      userRole === "PARENT"
+    ) {
+      router.push("/dashboard/student");
+      return;
+    }
+
+    if (userRole !== "PRINCIPAL" && userRole !== "ACCOUNTANT") {
+      router.push("/login");
+      return;
+    }
+
     setCurrentUser(user);
     const sch = getSchool(user.school_id);
     setSchoolData(sch);

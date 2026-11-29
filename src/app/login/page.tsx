@@ -16,7 +16,7 @@ import {
   Smartphone,
   Shield,
 } from "lucide-react";
-import { loginUser, setCurrentUser, SEED_SUPER_ADMIN_USER } from "@/lib/store";
+import { loginUser, setCurrentUser, logout, SEED_SUPER_ADMIN_USER } from "@/lib/store";
 import { LanguageToggle } from "@/context/LanguageContext";
 
 export default function LoginPage() {
@@ -72,20 +72,15 @@ export default function LoginPage() {
     setError(null);
     setLoading(true);
 
+    // Clean session & school context reset before authenticating
+    logout();
+
     try {
       const res = await loginUser(identifier, password);
       if (res.success && res.user) {
-        if (
-          (res.user.role as string)?.toUpperCase() === "SUPER_ADMIN" ||
-          res.user.identifier?.toLowerCase() === "superadmin@attendlix.com"
-        ) {
-          setCurrentUser(SEED_SUPER_ADMIN_USER);
-          router.push("/dashboard/super-admin");
-          return;
-        }
         performRoleRedirect(res.user);
       } else {
-        setError(res.error || "Invalid login credentials.");
+        setError(res.error || "Invalid login credentials. Please check your identifier and password.");
       }
     } catch (err: any) {
       setError(err?.message || "An unexpected error occurred during login.");
@@ -101,14 +96,10 @@ export default function LoginPage() {
     setError(null);
     setLoading(true);
 
-    try {
-      const cleanId = roleId.trim().toLowerCase();
-      if (cleanId === "superadmin@attendlix.com" || forcedRole === "SUPER_ADMIN") {
-        setCurrentUser(SEED_SUPER_ADMIN_USER);
-        router.push("/dashboard/super-admin");
-        return;
-      }
+    // Clean session & school context reset before authenticating
+    logout();
 
+    try {
       const res = await loginUser(roleId, rolePass);
       if (res.success && res.user) {
         performRoleRedirect(res.user);
