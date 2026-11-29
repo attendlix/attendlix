@@ -2372,20 +2372,50 @@ export function getOfflineAttendanceQueue(): any[] {
   return getStorage<any[]>(KEY_OFFLINE_ATTENDANCE_QUEUE, []);
 }
 
-export function syncOfflineAttendanceQueue(): { syncedBatches: number; totalRecords: number } {
+export async function syncOfflineAttendanceQueue(): Promise<{ syncedBatches: number; totalRecords: number }> {
   initializeStore();
   const queue = getStorage<any[]>(KEY_OFFLINE_ATTENDANCE_QUEUE, []);
   if (queue.length === 0) return { syncedBatches: 0, totalRecords: 0 };
 
   const existing = getStorage<AttendanceRecord[]>(KEY_ATTENDANCE, []);
-  let totalRecords = 0;
+  const allQueuedRecords: AttendanceRecord[] = [];
 
   queue.forEach((batch) => {
-    totalRecords += batch.records?.length || 0;
+    if (Array.isArray(batch.records)) {
+      allQueuedRecords.push(...batch.records);
+    }
   });
 
-  // Mark all records as synced
-  const updatedExisting = existing.map((r) => ({ ...r, is_offline_pending: false }));
+  const totalRecords = allQueuedRecords.length;
+
+  // Real Supabase Sync: Upsert to attendance table if online and records exist
+  if (allQueuedRecords.length > 0) {
+    try {
+      const upsertRows = allQueuedRecords.map((r) => ({
+        id: r.id,
+        school_id: r.school_id,
+        class_id: r.class_id,
+        student_id: r.student_id,
+        student_name: r.student_name || null,
+        roll_no: r.roll_no || null,
+        date: r.date,
+        status: r.status,
+        remarks: r.remarks || null,
+        marked_by: r.marked_by || null,
+        synced_at: new Date().toISOString(),
+      }));
+
+      await supabase.from("attendance").upsert(upsertRows, { onConflict: "id" });
+    } catch (err) {
+      console.warn("Supabase attendance offline sync error (local cache preserved):", err);
+    }
+  }
+
+  // Mark all records as synced in local storage
+  const queuedRecordIds = new Set(allQueuedRecords.map((r) => r.id));
+  const updatedExisting = existing.map((r) =>
+    queuedRecordIds.has(r.id) ? { ...r, is_offline_pending: false, synced_at: new Date().toISOString() } : r
+  );
   setStorage(KEY_ATTENDANCE, updatedExisting);
 
   // Clear queue

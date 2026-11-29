@@ -120,6 +120,7 @@ import {
   getFeeReminderWhatsAppUrl,
   getAnnouncementWhatsAppUrl,
   getCredentialsNoticeWhatsAppUrl,
+  normalizePakistaniPhone,
 } from "@/lib/whatsapp";
 
 export default function PrincipalDashboard() {
@@ -729,10 +730,7 @@ export default function PrincipalDashboard() {
   };
 
   const formatWhatsAppUrl = (phone: string, message: string) => {
-    let clean = phone.replace(/[^0-9]/g, "");
-    if (clean.startsWith("03")) {
-      clean = "92" + clean.substring(1);
-    }
+    const clean = normalizePakistaniPhone(phone);
     return `https://wa.me/${clean}?text=${encodeURIComponent(message)}`;
   };
 
@@ -1844,105 +1842,132 @@ export default function PrincipalDashboard() {
               </div>
               <button
                 onClick={() => setShowClassModal(true)}
-                className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-2xs flex items-center gap-1.5 transition-all"
+                className="px-4 py-2.5 rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-semibold text-xs shadow-2xs flex items-center gap-1.5 min-h-[44px] transition-all cursor-pointer"
               >
-                <Plus className="w-4 h-4" />
+                <Plus className="w-4 h-4 text-emerald-300" />
                 <span>Add New Class / Section</span>
               </button>
             </div>
 
-            {/* Classes (Mobile Cards on < 768px, Table on >= 768px) */}
-
-            {/* 1. Mobile Cards (< 768px) */}
-            <div className="space-y-3 block md:hidden">
-              {classesList.map((cls) => (
-                <div
-                  key={cls.id}
-                  className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-3"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 font-bold text-xs flex items-center justify-center">
-                        {cls.name.charAt(0)}
-                      </div>
-                      <span className="font-extrabold text-slate-900 text-sm">{cls.name}</span>
-                    </div>
-                    <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 text-xs font-bold border border-slate-200">
-                      Section {cls.section}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between text-xs text-slate-600 pt-1 border-t border-slate-100">
-                    <span>In-Charge Teacher:</span>
-                    <span className="font-semibold text-slate-800">{cls.class_teacher_name || "Unassigned"}</span>
-                  </div>
-
-                  <div className="flex items-center justify-between text-xs text-slate-600">
-                    <span>Enrolled Students:</span>
-                    <span className="font-extrabold text-slate-900">{cls.student_count || 0}</span>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStudentFormData((prev) => ({ ...prev, class_id: cls.id }));
-                      setShowStudentModal(true);
-                    }}
-                    className="w-full py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 min-h-[44px] transition-all"
-                  >
-                    <UserPlus className="w-4 h-4 text-emerald-400" />
-                    <span>+ Admit Student to this Class</span>
-                  </button>
+            {/* Classes (Empty State or Mobile Cards / Desktop Table) */}
+            {classesList.length === 0 ? (
+              <div className="p-8 sm:p-12 rounded-2xl bg-white border border-slate-200 text-center space-y-4 shadow-2xs">
+                <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                  <BookOpen className="w-7 h-7" />
                 </div>
-              ))}
-            </div>
-
-            {/* 2. Desktop Table (>= 768px) */}
-            <div className="hidden md:block bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
-              <table className="w-full text-left text-xs sm:text-sm">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                  <tr>
-                    <th className="py-3 px-4 sm:px-6">Class Name</th>
-                    <th className="py-3 px-4">Section</th>
-                    <th className="py-3 px-4">In-Charge Teacher</th>
-                    <th className="py-3 px-4 text-center">Enrolled Students</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
+                <div className="max-w-md mx-auto space-y-1">
+                  <h3 className="font-bold text-slate-900 text-base">
+                    {isRtl ? "ابھی تک کوئی کلاس رجسٹر نہیں ہوئی" : "No Classes Registered Yet"}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    {isRtl
+                      ? "طلباء کے داخلے اور حاضری شروع کرنے کے لیے اپنی پہلی کلاس اور سیکشن بنائیں۔"
+                      : "Create your first class and section to begin enrolling students, recording daily roll-calls, and assigning teachers."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowClassModal(true)}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-bold text-xs min-h-[44px] shadow-sm transition-all cursor-pointer"
+                >
+                  <Plus className="w-4 h-4 text-emerald-300" />
+                  <span>{isRtl ? "+ پہلی کلاس بنائیں" : "+ Add First Class"}</span>
+                </button>
+              </div>
+            ) : (
+              <>
+                {/* 1. Mobile Cards (< 768px) */}
+                <div className="space-y-3 block md:hidden">
                   {classesList.map((cls) => (
-                    <tr key={cls.id} className="hover:bg-slate-50/60 transition-colors">
-                      <td className="py-3.5 px-4 sm:px-6 font-bold text-slate-900 flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-semibold text-xs">
-                          {cls.name.charAt(0)}
+                    <div
+                      key={cls.id}
+                      className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-3"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 font-bold text-xs flex items-center justify-center">
+                            {cls.name.charAt(0)}
+                          </div>
+                          <span className="font-extrabold text-slate-900 text-sm">{cls.name}</span>
                         </div>
-                        <span>{cls.name}</span>
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-semibold text-xs">
+                        <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 text-xs font-bold border border-slate-200">
                           Section {cls.section}
                         </span>
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-600">{cls.class_teacher_name || "Unassigned"}</td>
-                      <td className="py-3.5 px-4 text-center">
-                        <span className="font-bold text-slate-900">{cls.student_count || 0}</span>
-                      </td>
-                      <td className="py-3.5 px-4 text-right">
-                        <button
-                          onClick={() => {
-                            setStudentFormData((prev) => ({ ...prev, class_id: cls.id }));
-                            setShowStudentModal(true);
-                          }}
-                          className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 underline"
-                        >
-                          + Admit to Class
-                        </button>
-                      </td>
-                    </tr>
+                      </div>
+
+                      <div className="flex items-center justify-between text-xs text-slate-600 pt-1 border-t border-slate-100">
+                        <span>In-Charge Teacher:</span>
+                        <span className="font-semibold text-slate-800">{cls.class_teacher_name || "Unassigned"}</span>
+                      </div>
+
+                      <div className="flex items-center justify-between text-xs text-slate-600">
+                        <span>Enrolled Students:</span>
+                        <span className="font-extrabold text-slate-900">{cls.student_count || 0}</span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStudentFormData((prev) => ({ ...prev, class_id: cls.id }));
+                          setShowStudentModal(true);
+                        }}
+                        className="w-full py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 min-h-[44px] transition-all cursor-pointer"
+                      >
+                        <UserPlus className="w-4 h-4 text-emerald-400" />
+                        <span>+ Admit Student to this Class</span>
+                      </button>
+                    </div>
                   ))}
-                </tbody>
-              </table>
-            </div>
+                </div>
+
+                {/* 2. Desktop Table (>= 768px) */}
+                <div className="hidden md:block bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
+                  <table className="w-full text-left text-xs sm:text-sm">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                      <tr>
+                        <th className="py-3 px-4 sm:px-6">Class Name</th>
+                        <th className="py-3 px-4">Section</th>
+                        <th className="py-3 px-4">In-Charge Teacher</th>
+                        <th className="py-3 px-4 text-center">Enrolled Students</th>
+                        <th className="py-3 px-4 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {classesList.map((cls) => (
+                        <tr key={cls.id} className="hover:bg-slate-50/60 transition-colors">
+                          <td className="py-3.5 px-4 sm:px-6 font-bold text-slate-900 flex items-center gap-2">
+                            <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-semibold text-xs">
+                              {cls.name.charAt(0)}
+                            </div>
+                            <span>{cls.name}</span>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-semibold text-xs">
+                              Section {cls.section}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-600">{cls.class_teacher_name || "Unassigned"}</td>
+                          <td className="py-3.5 px-4 text-center">
+                            <span className="font-bold text-slate-900">{cls.student_count || 0}</span>
+                          </td>
+                          <td className="py-3.5 px-4 text-right">
+                            <button
+                              onClick={() => {
+                                setStudentFormData((prev) => ({ ...prev, class_id: cls.id }));
+                                setShowStudentModal(true);
+                              }}
+                              className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 underline"
+                            >
+                              + Admit to Class
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
           </div>
         )}
 
@@ -1963,9 +1988,9 @@ export default function PrincipalDashboard() {
                   setCreatedStaffCreds(null);
                   setShowStaffModal(true);
                 }}
-                className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-2xs flex items-center gap-1.5 transition-all"
+                className="px-4 py-2.5 rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-semibold text-xs shadow-2xs flex items-center gap-1.5 min-h-[44px] transition-all cursor-pointer"
               >
-                <UserPlus className="w-4 h-4" />
+                <UserPlus className="w-4 h-4 text-emerald-300" />
                 <span>Add Teacher or Accountant</span>
               </button>
             </div>
@@ -2045,10 +2070,38 @@ export default function PrincipalDashboard() {
               </div>
             )}
 
-            {/* Staff (Mobile Cards on < 768px, Table on >= 768px) */}
-
-            {/* 1. Mobile Cards (< 768px) */}
-            <div className="space-y-3 block md:hidden">
+            {/* Staff (Empty State or Mobile Cards / Desktop Table) */}
+            {staffList.length === 0 ? (
+              <div className="p-8 sm:p-12 rounded-2xl bg-white border border-slate-200 text-center space-y-4 shadow-2xs">
+                <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                  <Users className="w-7 h-7" />
+                </div>
+                <div className="max-w-md mx-auto space-y-1">
+                  <h3 className="font-bold text-slate-900 text-base">
+                    {isRtl ? "کوئی عملہ / استاد موجود نہیں" : "No Staff Members Found"}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    {isRtl
+                      ? "اسکول فیکلٹی میں اساتذہ یا اکاؤنٹنٹس شامل کریں تاکہ وہ پورٹل لاگ ان کر سکیں۔"
+                      : "Add teachers, accountants, or administrators to your school faculty to generate login IDs and assign classes."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreatedStaffCreds(null);
+                    setShowStaffModal(true);
+                  }}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-bold text-xs min-h-[44px] shadow-sm transition-all cursor-pointer"
+                >
+                  <UserPlus className="w-4 h-4 text-emerald-300" />
+                  <span>{isRtl ? "+ عملہ شامل کریں" : "+ Add Staff Member"}</span>
+                </button>
+              </div>
+            ) : (
+              <>
+                {/* 1. Mobile Cards (< 768px) */}
+                <div className="space-y-3 block md:hidden">
               {staffList.map((st) => (
                 <div
                   key={st.id}
@@ -2201,7 +2254,9 @@ export default function PrincipalDashboard() {
                 </tbody>
               </table>
             </div>
-          </div>
+          </>
+        )}
+      </div>
         )}
 
         {/* ========================================================================= */}
@@ -2231,9 +2286,9 @@ export default function PrincipalDashboard() {
                     setCreatedStudentCreds(null);
                     setShowStudentModal(true);
                   }}
-                  className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-2xs flex items-center gap-1.5 transition-all cursor-pointer"
+                  className="px-4 py-2.5 rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-semibold text-xs shadow-2xs flex items-center gap-1.5 min-h-[44px] transition-all cursor-pointer"
                 >
-                  <UserPlus className="w-4 h-4" />
+                  <UserPlus className="w-4 h-4 text-emerald-300" />
                   <span>Admit New Student</span>
                 </button>
               </div>
@@ -2335,10 +2390,38 @@ export default function PrincipalDashboard() {
               </div>
             )}
 
-            {/* Students List (Mobile Cards on < 768px, Table on >= 768px) */}
-
-            {/* 1. Mobile Cards (< 768px) */}
-            <div className="space-y-3 block md:hidden">
+            {/* Students List (Empty State or Mobile Cards / Desktop Table) */}
+            {studentsList.length === 0 ? (
+              <div className="p-8 sm:p-12 rounded-2xl bg-white border border-slate-200 text-center space-y-4 shadow-2xs">
+                <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                  <GraduationCap className="w-7 h-7" />
+                </div>
+                <div className="max-w-md mx-auto space-y-1">
+                  <h3 className="font-bold text-slate-900 text-base">
+                    {isRtl ? "ابھی تک کوئی طالب علم داخل نہیں ہوا" : "No Students Enrolled Yet"}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    {isRtl
+                      ? "نئے طالب علم کو داخل کریں تاکہ ان کا لاگ ان آئی ڈی بنے اور والدین کے واٹس ایپ پر نوٹس بھیجے جا سکیں۔"
+                      : "Admit your first student to automatically generate credentials, link parent WhatsApp numbers, and track academic records."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreatedStudentCreds(null);
+                    setShowStudentModal(true);
+                  }}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-bold text-xs min-h-[44px] shadow-sm transition-all cursor-pointer"
+                >
+                  <UserPlus className="w-4 h-4 text-emerald-300" />
+                  <span>{isRtl ? "+ پہلا طالب علم داخل کریں" : "+ Admit First Student"}</span>
+                </button>
+              </div>
+            ) : (
+              <>
+                {/* 1. Mobile Cards (< 768px) */}
+                <div className="space-y-3 block md:hidden">
               {studentsList.map((std) => (
                 <div
                   key={std.id}
@@ -2487,7 +2570,9 @@ export default function PrincipalDashboard() {
                 </tbody>
               </table>
             </div>
-          </div>
+          </>
+        )}
+      </div>
         )}
 
         {/* ========================================================================= */}
@@ -3177,19 +3262,19 @@ export default function PrincipalDashboard() {
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                 {/* Search Input */}
                 <div className="relative flex-1 max-w-md">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 rtl:left-auto rtl:right-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={staffSearchQuery}
                     onChange={(e) => setStaffSearchQuery(e.target.value)}
                     placeholder="Search staff by name, identifier, or phone..."
-                    className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 min-h-[40px]"
+                    className="w-full pl-9 pr-4 rtl:pl-4 rtl:pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 min-h-[44px]"
                   />
                   {staffSearchQuery && (
                     <button
                       type="button"
                       onClick={() => setStaffSearchQuery("")}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600 font-bold"
+                      className="absolute right-3 rtl:right-auto rtl:left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600 font-bold"
                     >
                       ✕
                     </button>
@@ -3973,8 +4058,8 @@ export default function PrincipalDashboard() {
       {/* MODAL: 1-CLICK MARK AS PAID */}
       {/* ========================================================================= */}
       {markPaidModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-          <div className="w-full max-w-md max-h-[85vh] overflow-y-auto m-2 p-5 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-xl space-y-4 animate-scaleUp">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overscroll-contain">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain m-2 p-5 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-xl space-y-4 animate-scaleUp">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="font-bold text-slate-900 text-base">Record Fee Payment</h3>
               <button
@@ -4032,18 +4117,18 @@ export default function PrincipalDashboard() {
               )}
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+            <div className="sticky bottom-0 bg-white flex items-center justify-end gap-2 pt-3 border-t border-slate-100 z-10">
               <button
                 type="button"
                 onClick={() => setMarkPaidModal(null)}
-                className="px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50"
+                className="px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleConfirmPayment}
-                className="px-5 py-2.5 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs"
+                className="px-5 py-2.5 min-h-[44px] rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white text-xs font-bold shadow-2xs cursor-pointer"
               >
                 Confirm Paid
               </button>
@@ -4054,8 +4139,8 @@ export default function PrincipalDashboard() {
 
       {/* MODAL: ADD CLASS */}
       {showClassModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-          <div className="w-full max-w-md max-h-[85vh] overflow-y-auto m-2 p-5 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-xl space-y-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overscroll-contain">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain m-2 p-5 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="font-bold text-slate-900 text-base">Add New Class / Section</h3>
               <button
@@ -4098,17 +4183,17 @@ export default function PrincipalDashboard() {
                   className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <div className="sticky bottom-0 bg-white flex justify-end gap-2 pt-2 border-t border-slate-100 z-10">
                 <button
                   type="button"
                   onClick={() => setShowClassModal(false)}
-                  className="px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50"
+                  className="px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 shadow-2xs"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs"
+                  className="px-5 py-2.5 min-h-[44px] rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white text-xs font-bold shadow-2xs cursor-pointer"
                 >
                   Save Class
                 </button>
@@ -4120,8 +4205,8 @@ export default function PrincipalDashboard() {
 
       {/* MODAL: ADD STAFF */}
       {showStaffModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-          <div className="w-full max-w-md max-h-[85vh] overflow-y-auto m-2 p-5 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-xl space-y-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overscroll-contain">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain m-2 p-5 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="font-bold text-slate-900 text-base">Add Teacher / Accountant</h3>
               <button
@@ -4171,17 +4256,17 @@ export default function PrincipalDashboard() {
                   className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <div className="sticky bottom-0 bg-white flex justify-end gap-2 pt-2 border-t border-slate-100 z-10">
                 <button
                   type="button"
                   onClick={() => setShowStaffModal(false)}
-                  className="px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50"
+                  className="px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 shadow-2xs"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs"
+                  className="px-5 py-2.5 min-h-[44px] rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white text-xs font-bold shadow-2xs cursor-pointer"
                 >
                   Generate Credentials
                 </button>
@@ -4193,8 +4278,8 @@ export default function PrincipalDashboard() {
 
       {/* MODAL: BULK STUDENT CLASS PROMOTION */}
       {showPromoteModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto p-4 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-2xl space-y-5">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overscroll-contain">
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto overscroll-contain p-4 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-2xl space-y-5">
             {/* Header */}
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2.5">
@@ -4402,11 +4487,11 @@ export default function PrincipalDashboard() {
             </div>
 
             {/* Actions */}
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+            <div className="sticky bottom-0 bg-white flex items-center justify-end gap-2 pt-2 border-t border-slate-100 z-10">
               <button
                 type="button"
                 onClick={() => setShowPromoteModal(false)}
-                className="px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-all cursor-pointer"
+                className="px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-all cursor-pointer shadow-2xs"
               >
                 {isRtl ? "منسوخ کریں" : "Cancel"}
               </button>
@@ -4419,9 +4504,9 @@ export default function PrincipalDashboard() {
                   !promoteTargetClassId ||
                   promoteSourceClassId === promoteTargetClassId
                 }
-                className="px-5 py-2.5 rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs shadow-sm flex items-center gap-2 transition-all cursor-pointer"
+                className="px-5 py-2.5 min-h-[44px] rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs shadow-sm flex items-center gap-2 transition-all cursor-pointer"
               >
-                <TrendingUp className="w-3.5 h-3.5 text-emerald-300" />
+                <TrendingUp className="w-3.5 h-3.5 text-white" />
                 <span>
                   {isPromoting
                     ? (isRtl ? "پروموٹ ہو رہے ہیں..." : "Promoting...")
@@ -4437,8 +4522,8 @@ export default function PrincipalDashboard() {
 
       {/* MODAL: ADMIT STUDENT */}
       {showStudentModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-          <div className="w-full max-w-md max-h-[85vh] overflow-y-auto m-2 p-5 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-xl space-y-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overscroll-contain">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain m-2 p-5 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="font-bold text-slate-900 text-base">Admit Student & Link Parent</h3>
               <button
@@ -4526,17 +4611,17 @@ export default function PrincipalDashboard() {
                   Tailored monthly fee. Sibling discounts or scholarships can also be adjusted later in the Fees tab.
                 </p>
               </div>
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <div className="sticky bottom-0 bg-white flex justify-end gap-2 pt-2 border-t border-slate-100 z-10">
                 <button
                   type="button"
                   onClick={() => setShowStudentModal(false)}
-                  className="px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50"
+                  className="px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 shadow-2xs"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs"
+                  className="px-5 py-2.5 min-h-[44px] rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white text-xs font-bold shadow-2xs cursor-pointer"
                 >
                   Admit & Generate Pass
                 </button>
@@ -4712,8 +4797,8 @@ export default function PrincipalDashboard() {
       {/* MODAL: EDIT STAFF ATTENDANCE TIMES & NOTES */}
       {/* ========================================================================= */}
       {showStaffAttendanceModal && editingStaffRecord && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-          <div className="w-full max-w-md max-h-[85vh] overflow-y-auto m-2 p-5 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-xl space-y-4 animate-scaleUp">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overscroll-contain">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain m-2 p-5 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-xl space-y-4 animate-scaleUp">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="font-bold text-slate-900 text-base">{t.editTimes || "Edit Staff Attendance"}</h3>
@@ -4801,20 +4886,20 @@ export default function PrincipalDashboard() {
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <div className="sticky bottom-0 bg-white flex items-center justify-end gap-2 pt-2 border-t border-slate-100 z-10">
                 <button
                   type="button"
                   onClick={() => {
                     setShowStaffAttendanceModal(false);
                     setEditingStaffRecord(null);
                   }}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 border border-slate-200 min-h-[40px]"
+                  className="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 min-h-[44px] shadow-2xs"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs min-h-[40px]"
+                  className="px-5 py-2.5 rounded-xl text-xs font-bold bg-[#0B3B2E] hover:bg-[#082C22] text-white shadow-2xs min-h-[44px] cursor-pointer"
                 >
                   Save Attendance
                 </button>
@@ -4828,8 +4913,8 @@ export default function PrincipalDashboard() {
       {/* MODAL: CUSTOM FEE ADJUSTMENT (Scholarship / Sibling Discount) */}
       {/* ========================================================================= */}
       {adjustFeeModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-          <div className="w-full max-w-sm max-h-[85vh] overflow-y-auto m-2 p-5 bg-white rounded-2xl border border-slate-200 shadow-xl space-y-4 animate-scaleUp">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overscroll-contain">
+          <div className="w-full max-w-sm max-h-[90vh] overflow-y-auto overscroll-contain m-2 p-5 bg-white rounded-2xl border border-slate-200 shadow-xl space-y-4 animate-scaleUp">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
@@ -4907,17 +4992,17 @@ export default function PrincipalDashboard() {
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <div className="sticky bottom-0 bg-white flex justify-end gap-2 pt-2 border-t border-slate-100 z-10">
                 <button
                   type="button"
                   onClick={() => setAdjustFeeModal(null)}
-                  className="px-3.5 py-2 min-h-[40px] rounded-xl border border-slate-200 text-slate-600 font-semibold hover:bg-slate-50"
+                  className="px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white text-slate-700 font-semibold hover:bg-slate-50 shadow-2xs"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 min-h-[40px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold"
+                  className="px-5 py-2.5 min-h-[44px] rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-bold shadow-2xs cursor-pointer"
                 >
                   Save Fee
                 </button>
@@ -4952,7 +5037,7 @@ export default function PrincipalDashboard() {
         const onLeaveDays = attHistory.filter((r) => r.status === "ON_LEAVE").length;
 
         return (
-          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overscroll-contain">
             <div className="w-full max-w-2xl max-h-[90vh] overflow-hidden bg-white rounded-2xl border border-slate-200 shadow-2xl flex flex-col animate-scaleUp">
               {/* Modal Top Header with Emerald Gradient Banner */}
               <div className="relative bg-gradient-to-r from-[#0B3B2E] via-[#0D4838] to-[#082C22] p-5 sm:p-6 text-white flex-shrink-0">
@@ -5032,7 +5117,7 @@ export default function PrincipalDashboard() {
               </div>
 
               {/* Modal Body - Scrollable */}
-              <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6 text-slate-800">
+              <div className="flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-6 text-slate-800">
                 {/* 1. Contact & Quick Connect Banner */}
                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="space-y-0.5">
@@ -5295,21 +5380,21 @@ export default function PrincipalDashboard() {
                       className="text-xs font-bold text-[#0B3B2E] hover:underline flex items-center gap-1"
                     >
                       <span>Full Register</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
+                      <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
                     </button>
                   </div>
                 </div>
               </div>
 
               {/* Modal Footer */}
-              <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between flex-shrink-0">
+              <div className="sticky bottom-0 bg-slate-50 border-t border-slate-100 p-3 sm:p-4 flex items-center justify-between flex-shrink-0 z-10">
                 <div className="text-[11px] text-slate-500">
                   Role: <strong className="text-slate-700">{staff.role}</strong> • Campus: <strong className="text-slate-700">{schoolData?.name}</strong>
                 </div>
                 <button
                   type="button"
                   onClick={() => setSelectedStaffForProfile(null)}
-                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs shadow-2xs transition-colors"
+                  className="px-4 py-2.5 min-h-[44px] rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-semibold text-xs shadow-2xs transition-colors cursor-pointer"
                 >
                   Close Profile
                 </button>

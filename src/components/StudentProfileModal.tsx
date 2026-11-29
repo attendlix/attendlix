@@ -259,7 +259,7 @@ export default function StudentProfileModal({
     .toUpperCase();
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-fadeIn">
+    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-fadeIn overscroll-contain">
       <div className="w-full max-w-2xl max-h-[90vh] overflow-hidden bg-white rounded-2xl border border-slate-200 shadow-2xl flex flex-col animate-scaleUp">
         {/* ========================================================================= */}
         {/* 1. TOP HEADER BANNER (FOREST EMERALD GRADIENT) */}
@@ -371,7 +371,7 @@ export default function StudentProfileModal({
         {/* ========================================================================= */}
         {/* 3. BODY CONTENT (SCROLLABLE) */}
         {/* ========================================================================= */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6 text-slate-800">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-6 text-slate-800">
           {/* Success Banner */}
           {reportSuccessNotice && (
             <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-semibold flex items-center gap-2 animate-fadeIn">
@@ -818,14 +818,14 @@ export default function StudentProfileModal({
                     <button
                       type="button"
                       onClick={() => setShowAddReportForm(false)}
-                      className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 font-semibold text-xs hover:bg-slate-50 transition-colors"
+                      className="px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white text-slate-700 font-semibold text-xs hover:bg-slate-50 transition-colors shadow-2xs"
                     >
                       {isRtl ? "منسوخ کریں" : "Cancel"}
                     </button>
                     <button
                       type="submit"
                       disabled={!reportRemarks.trim()}
-                      className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-all"
+                      className="px-4 py-2.5 min-h-[44px] rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] disabled:opacity-50 text-white font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer"
                     >
                       <Check className="w-3.5 h-3.5" />
                       <span>{isRtl ? "رپورٹ محفوظ کریں" : "Save Report"}</span>
@@ -926,8 +926,8 @@ export default function StudentProfileModal({
         {/* ========================================================================= */}
         {/* 4. MODAL FOOTER */}
         {/* ========================================================================= */}
-        <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between flex-shrink-0">
-          <div className="text-[11px] text-slate-500">
+        <div className="p-3 sm:p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between flex-shrink-0 sticky bottom-0 z-10">
+          <div className="text-[11px] text-slate-500 truncate mr-2">
             Student: <strong className="text-slate-700">{student.name}</strong> • Class:{" "}
             <strong className="text-slate-700">
               {student.class_name || "Grade"} - {student.section || "A"}
@@ -936,7 +936,7 @@ export default function StudentProfileModal({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs shadow-2xs transition-colors"
+            className="px-4 py-2.5 min-h-[44px] rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-semibold text-xs shadow-2xs transition-colors flex-shrink-0 cursor-pointer"
           >
             Close Profile
           </button>

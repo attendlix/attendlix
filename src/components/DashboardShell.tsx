@@ -114,6 +114,8 @@ export default function DashboardShell({
   const { t, isRtl } = useLanguage();
   const { setUserContext } = useNotifications();
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [drawerAvatarError, setDrawerAvatarError] = useState(false);
+  const [headerAvatarError, setHeaderAvatarError] = useState(false);
 
   // Sync active user with NotificationContext
   useEffect(() => {
@@ -182,7 +184,7 @@ export default function DashboardShell({
               <div className="font-bold text-white text-xs truncate" title={schoolName}>
                 {schoolName}
               </div>
-              <ChevronRight className="w-3.5 h-3.5 text-emerald-200/70" />
+              <ChevronRight className="w-3.5 h-3.5 text-emerald-200/70 rtl:rotate-180" />
             </div>
             <div className="flex items-center justify-between text-[10px] text-emerald-200/70">
               <span>{schoolCity}</span>
@@ -354,14 +356,15 @@ export default function DashboardShell({
 
               {/* User Profile in Drawer */}
               <div className="p-3 rounded-xl bg-white/10 border border-white/10 flex items-center gap-2.5">
-                {currentUser?.avatar_url ? (
+                {currentUser?.avatar_url && !drawerAvatarError ? (
                   <img
                     src={currentUser.avatar_url}
                     alt={currentUser.name}
+                    onError={() => setDrawerAvatarError(true)}
                     className="w-9 h-9 rounded-full object-cover flex-shrink-0 border border-emerald-400/40 shadow-2xs"
                   />
                 ) : (
-                  <div className="w-9 h-9 rounded-full bg-slate-950 text-emerald-400 flex items-center justify-center font-bold text-xs flex-shrink-0 border border-emerald-500/40">
+                  <div className="w-9 h-9 rounded-full bg-[#0B3B2E] text-emerald-300 flex items-center justify-center font-bold text-xs flex-shrink-0 border border-emerald-500/40">
                     {(currentUser?.name || "U").substring(0, 2).toUpperCase()}
                   </div>
                 )}
@@ -454,7 +457,7 @@ export default function DashboardShell({
           {/* Left: School Breadcrumb */}
           <div className="flex items-center gap-1.5 text-xs min-w-0">
             <span className="font-medium text-slate-400">{schoolName}</span>
-            <span className="text-slate-300">/</span>
+            <span className="text-slate-300 rtl:rotate-180">/</span>
             <span className="font-bold text-slate-900 truncate">{currentTitle}</span>
           </div>
 
@@ -470,16 +473,17 @@ export default function DashboardShell({
               className="relative rounded-full hover:ring-2 hover:ring-emerald-500/50 transition-all flex items-center justify-center overflow-hidden border border-slate-200/80 bg-white shadow-2xs w-8 h-8 flex-shrink-0"
               title={currentUser?.name || "Profile Settings"}
             >
-              {currentUser?.avatar_url ? (
+              {currentUser?.avatar_url && !headerAvatarError ? (
                 <img
                   src={currentUser.avatar_url}
                   alt={currentUser.name}
+                  onError={() => setHeaderAvatarError(true)}
                   className="w-full h-full object-cover rounded-full"
                 />
               ) : currentUser?.name ? (
-                <span className="text-[11px] font-bold text-slate-700">
+                <div className="w-full h-full bg-[#0B3B2E] text-emerald-300 flex items-center justify-center text-[11px] font-bold">
                   {currentUser.name.substring(0, 2).toUpperCase()}
-                </span>
+                </div>
               ) : (
                 <UserIcon className="w-4 h-4 text-slate-500" />
               )}

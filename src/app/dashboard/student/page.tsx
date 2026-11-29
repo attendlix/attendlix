@@ -90,7 +90,7 @@ export default function StudentDashboard() {
   const { notify } = useNotifications();
 
   // Navigation tab
-  const [activeTab, setActiveTab] = useState<"overview" | "announcements" | "reports" | "attendance" | "attendance_hw" | "timetable" | "exams" | "fees" | "chat" | "settings">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "announcements" | "reports" | "attendance" | "homework" | "timetable" | "exams" | "fees" | "chat" | "settings">("overview");
 
   // State
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -577,7 +577,7 @@ export default function StudentDashboard() {
     { id: "announcements", label: isRtl ? "سرکاری اعلانات" : "Announcements", icon: Megaphone, badge: announcements.length > 0 ? announcements.length : undefined },
     { id: "reports", label: isRtl ? "اساتذہ کی رپورٹس" : "Teacher Remarks", icon: FileText, badge: studentReports.length > 0 ? studentReports.length : undefined },
     { id: "attendance", label: isRtl ? "حاضری کا ریکارڈ" : "Attendance Record", icon: CalendarCheck },
-    { id: "attendance_hw", label: isRtl ? "ہوم ورک ڈائری" : "Homework Diary", icon: BookOpen },
+    { id: "homework", label: isRtl ? "ہوم ورک ڈائری" : "Homework Diary", icon: BookOpen },
     { id: "timetable", label: t.tabTimetable || "Timetable", icon: Clock },
     { id: "exams", label: t.tabExams || "Exam Marks", icon: Award },
     { id: "fees", label: t.tabFees || "Fee Status", icon: CreditCard },
@@ -714,17 +714,17 @@ export default function StudentDashboard() {
                     </span>
                     <span className="text-[11px] font-bold text-emerald-700 flex items-center gap-0.5 group-hover:translate-x-0.5 transition-all flex-shrink-0">
                       <span>{isRtl ? "ریکارڈ دیکھیں" : "View Record"}</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
+                      <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
                     </span>
                   </div>
                 </div>
 
-                {/* Card 2: Today's Homework -> switches to attendance_hw filtered to TODAY */}
+                {/* Card 2: Today's Homework -> switches to homework filtered to TODAY */}
                 <div
                   onClick={() => {
                     setHomeworkDateFilter("TODAY");
                     setCustomCalendarDate("");
-                    setActiveTab("attendance_hw");
+                    setActiveTab("homework");
                   }}
                   className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs hover:shadow-md hover:border-emerald-300 transition-all cursor-pointer group active:scale-[0.99] space-y-2 relative overflow-hidden"
                   title={isRtl ? "آج کا ہوم ورک دیکھنے کے لیے کلک کریں" : "Click to view today's homework"}
@@ -761,7 +761,7 @@ export default function StudentDashboard() {
                     </span>
                     <span className="text-[11px] font-bold text-emerald-700 flex items-center gap-0.5 group-hover:translate-x-0.5 transition-all flex-shrink-0">
                       <span>{isRtl ? "ڈائری کھولیں" : "Open Diary"}</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
+                      <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
                     </span>
                   </div>
                 </div>
@@ -800,7 +800,7 @@ export default function StudentDashboard() {
                     </span>
                     <span className="text-[11px] font-bold text-emerald-700 flex items-center gap-0.5 group-hover:translate-x-0.5 transition-all flex-shrink-0">
                       <span>{isRtl ? "فیس تفصیل" : "Fee Details"}</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
+                      <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
                     </span>
                   </div>
                 </div>
@@ -820,7 +820,7 @@ export default function StudentDashboard() {
                   className="text-xs font-bold text-emerald-700 hover:text-emerald-800 hover:underline flex items-center gap-1"
                 >
                   <span>{isRtl ? "تمام رپورٹس دیکھیں" : "View All Reports"}</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
+                  <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
                 </button>
               </div>
 
@@ -992,19 +992,19 @@ export default function StudentDashboard() {
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
                 {/* Search Input */}
                 <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 rtl:left-auto rtl:right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     value={announcementSearch}
                     onChange={(e) => setAnnouncementSearch(e.target.value)}
                     placeholder={isRtl ? "عنوان یا مواد سے تلاش کریں..." : "Search circulars by title or keyword..."}
-                    className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all"
+                    className="w-full pl-10 pr-4 rtl:pl-4 rtl:pr-10 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all"
                   />
                   {announcementSearch && (
                     <button
                       type="button"
                       onClick={() => setAnnouncementSearch("")}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-bold"
+                      className="absolute right-3 rtl:right-auto rtl:left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-bold"
                     >
                       ✕
                     </button>
@@ -1279,12 +1279,12 @@ export default function StudentDashboard() {
 
                 <button
                   type="button"
-                  onClick={() => setActiveTab("attendance_hw")}
+                  onClick={() => setActiveTab("homework")}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition-colors shadow-2xs"
                 >
                   <BookOpen className="w-3.5 h-3.5 text-emerald-700" />
                   <span>{isRtl ? "ہوم ورک ڈائری دیکھیں" : "View Homework Diary"}</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
+                  <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
                 </button>
               </div>
             </div>
@@ -1626,7 +1626,7 @@ export default function StudentDashboard() {
         {/* ========================================================================= */}
         {/* TAB 2B: HOMEWORK DIARY */}
         {/* ========================================================================= */}
-        {activeTab === "attendance_hw" && (
+        {activeTab === "homework" && (
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
@@ -1669,7 +1669,7 @@ export default function StudentDashboard() {
                 >
                   <CalendarCheck className="w-3.5 h-3.5 text-emerald-700" />
                   <span>{isRtl ? "مکمل حاضری ریکارڈ دیکھیں" : "View Attendance Log"}</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
+                  <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
                 </button>
               </div>
             </div>

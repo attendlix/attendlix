@@ -73,7 +73,7 @@ import DashboardShell from "@/components/DashboardShell";
 import UserSettingsTab from "@/components/UserSettingsTab";
 import StudentProfileModal from "@/components/StudentProfileModal";
 import { SparklineGreenWave, SparklineBluePulse, MiniBarChart, SparklineAmberWave } from "@/components/MiniCharts";
-import { getAbsentAlertWhatsAppUrl, dispatchWhatsAppWebhook } from "@/lib/whatsapp";
+import { getAbsentAlertWhatsAppUrl, dispatchWhatsAppWebhook, normalizePakistaniPhone } from "@/lib/whatsapp";
 
 export default function TeacherDashboard() {
   const router = useRouter();
@@ -239,8 +239,8 @@ export default function TeacherDashboard() {
     setOfflineQueueCount(queue.length);
   };
 
-  const handleAutoSync = () => {
-    const result = syncOfflineAttendanceQueue();
+  const handleAutoSync = async () => {
+    const result = await syncOfflineAttendanceQueue();
     updateQueueCount();
     if (result.syncedBatches > 0) {
       setSyncStatusMessage(`✓ Synced ${result.totalRecords} attendance records to cloud!`);
@@ -1289,8 +1289,7 @@ export default function TeacherDashboard() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                   {absentStudents.map((st) => {
                     const isNotified = notifiedAbsentIds.includes(st.id);
-                    const rawPhone = (st.parent_whatsapp || "").replace(/[^0-9]/g, "");
-                    const waNumber = rawPhone.startsWith("0") ? "92" + rawPhone.slice(1) : rawPhone;
+                    const waNumber = normalizePakistaniPhone(st.parent_whatsapp || "");
                     const waMessage = encodeURIComponent(
                       `Assalam-o-Alaikum, ${st.name} (Roll #${st.roll_no}) was marked absent today (${selectedDate}) at ${schoolData?.name || "School"}. Please confirm if everything is alright or submit a leave note.`
                     );
@@ -1509,19 +1508,19 @@ export default function TeacherDashboard() {
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
                 {/* Search Input */}
                 <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 rtl:left-auto rtl:right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     value={announcementSearch}
                     onChange={(e) => setAnnouncementSearch(e.target.value)}
                     placeholder={isRtl ? "عنوان یا مواد سے تلاش کریں..." : "Search circulars by title or keyword..."}
-                    className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all"
+                    className="w-full pl-10 pr-4 rtl:pl-4 rtl:pr-10 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all"
                   />
                   {announcementSearch && (
                     <button
                       type="button"
                       onClick={() => setAnnouncementSearch("")}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-bold"
+                      className="absolute right-3 rtl:right-auto rtl:left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-bold"
                     >
                       ✕
                     </button>

@@ -415,9 +415,9 @@ You can log in and begin managing classes, admissions, attendance, and fee colle
   return (
     <DashboardShell
       currentUser={currentUser}
-      schoolName="Attendlix Global"
-      schoolCity="Core Cloud"
-      tenantId="TENANT-GLOBAL"
+      schoolName="Attendlix Platform Admin"
+      schoolCity="Global"
+      tenantId="PLATFORM-GLOBAL"
       navItems={adminNavItems}
       activeTab={activeTab}
       onTabChange={(tabId) => setActiveTab(tabId as any)}
@@ -470,13 +470,13 @@ You can log in and begin managing classes, admissions, attendance, and fee colle
             {/* Filter and Search Bar */}
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
           <div className="relative flex-1 max-w-sm w-full">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Search className="w-4 h-4 absolute left-3 rtl:left-auto rtl:right-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               placeholder="Search by school name, city, or phone..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-2.5 min-h-[44px] rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs"
+              className="w-full pl-9 pr-3 rtl:pl-3 rtl:pr-9 py-2.5 min-h-[44px] rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-xs text-slate-900"
             />
           </div>
 

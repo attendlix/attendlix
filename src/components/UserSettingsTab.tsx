@@ -44,10 +44,12 @@ export default function UserSettingsTab({ currentUser, onUserUpdate }: UserSetti
   const [avatarPreview, setAvatarPreview] = useState<string>(
     currentUser?.avatar_url || ""
   );
+  const [avatarLoadError, setAvatarLoadError] = useState(false);
 
   React.useEffect(() => {
     if (currentUser?.avatar_url) {
       setAvatarPreview(currentUser.avatar_url);
+      setAvatarLoadError(false);
     }
   }, [currentUser?.avatar_url]);
   const [avatarNotice, setAvatarNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -257,14 +259,15 @@ export default function UserSettingsTab({ currentUser, onUserUpdate }: UserSetti
             {/* Avatar Preview & Upload Area */}
             <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200/80">
               <div className="relative group flex-shrink-0">
-                {avatarPreview ? (
+                {avatarPreview && !avatarLoadError ? (
                   <img
                     src={avatarPreview}
                     alt={currentUser?.name || "User Avatar"}
+                    onError={() => setAvatarLoadError(true)}
                     className="w-20 h-20 sm:w-24 sm:h-24 rounded-full object-cover border-2 border-emerald-500 shadow-md bg-white"
                   />
                 ) : (
-                  <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-slate-900 text-emerald-400 flex items-center justify-center font-extrabold text-2xl shadow-md border-2 border-slate-700">
+                  <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-[#0B3B2E] text-emerald-300 flex items-center justify-center font-extrabold text-2xl shadow-md border-2 border-[#082C22]">
                     {(currentUser?.name || "U").substring(0, 2).toUpperCase()}
                   </div>
                 )}
