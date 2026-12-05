@@ -256,7 +256,7 @@ CREATE POLICY "Messages scoped by school_id"
 -- ==============================================================================
 
 DO $$ BEGIN
-    CREATE TYPE fee_status AS ENUM ('PAID', 'UNPAID');
+    CREATE TYPE fee_status AS ENUM ('PAID', 'UNPAID', 'PENDING_VERIFICATION', 'REJECTED');
 EXCEPTION
     WHEN duplicate_object THEN null;
 END $$;
@@ -279,6 +279,13 @@ CREATE TABLE IF NOT EXISTS public.fee_records (
     payment_method payment_channel,
     transaction_id VARCHAR(100),
     paid_at TIMESTAMP WITH TIME ZONE,
+    submitted_method payment_channel,
+    submitted_reference VARCHAR(120),
+    submitted_note TEXT,
+    submitted_at TIMESTAMP WITH TIME ZONE,
+    rejection_reason TEXT,
+    rejected_at TIMESTAMP WITH TIME ZONE,
+    verified_by VARCHAR(150),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
     CONSTRAINT unique_student_monthly_fee UNIQUE (school_id, student_id, month, year)
 );

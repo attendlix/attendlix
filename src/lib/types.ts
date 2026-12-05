@@ -1,4 +1,5 @@
 export type UserRole = "SUPER_ADMIN" | "PRINCIPAL" | "TEACHER" | "ACCOUNTANT" | "STUDENT_PARENT";
+export type AccountStatus = "ACTIVE" | "SUSPENDED" | "INACTIVE";
 
 export interface School {
   id: string;
@@ -42,7 +43,7 @@ export interface User {
   phone?: string;
   email?: string;
   role: UserRole;
-  status: "ACTIVE" | "INACTIVE";
+  status: AccountStatus;
   tempPassword?: string;
   avatar_url?: string;
   created_at: string;
@@ -71,7 +72,7 @@ export interface Student {
   temp_password?: string;
   monthly_fee?: number; // Per-student custom fee (scholarships/discounts)
   avatar_url?: string;
-  status: "ACTIVE" | "INACTIVE";
+  status: AccountStatus;
   created_at: string;
 }
 
@@ -148,7 +149,7 @@ export interface ChatMessage {
   created_at: string;
 }
 
-export type FeeStatus = "PAID" | "UNPAID";
+export type FeeStatus = "PAID" | "UNPAID" | "PENDING_VERIFICATION" | "REJECTED";
 export type PaymentMethod = "CASH" | "JAZZCASH" | "EASYPAISA" | "BANK_TRANSFER";
 
 export interface FeeRecord {
@@ -168,6 +169,13 @@ export interface FeeRecord {
   payment_method?: PaymentMethod;
   transaction_id?: string;
   paid_at?: string;
+  submitted_method?: PaymentMethod;
+  submitted_reference?: string;
+  submitted_note?: string;
+  submitted_at?: string;
+  rejection_reason?: string;
+  rejected_at?: string;
+  verified_by?: string;
   created_at: string;
 }
 

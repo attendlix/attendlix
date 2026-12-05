@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import {
   Student,
+  AccountStatus,
   ExamMark,
   FeeRecord,
   AttendanceRecord,
@@ -55,6 +56,8 @@ export interface StudentProfileModalProps {
   teacherName?: string;
   teacherId?: string;
   canAddReport?: boolean;
+  canManageStatus?: boolean;
+  onChangeStatus?: (student: Student, status: AccountStatus) => void;
 }
 
 export default function StudentProfileModal({
@@ -66,6 +69,8 @@ export default function StudentProfileModal({
   teacherName,
   teacherId,
   canAddReport = true,
+  canManageStatus = false,
+  onChangeStatus,
 }: StudentProfileModalProps) {
   const { notify } = useNotifications();
   const { isRtl } = useLanguage();
@@ -288,8 +293,14 @@ export default function StudentProfileModal({
                 </div>
               )}
               <span
-                className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full border-2 border-[#0B3B2E] bg-emerald-400"
-                title="Active Student"
+                className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-full border-2 border-[#0B3B2E] ${
+                  (student.status || "ACTIVE") === "ACTIVE"
+                    ? "bg-emerald-400"
+                    : student.status === "SUSPENDED"
+                    ? "bg-rose-400"
+                    : "bg-amber-400"
+                }`}
+                title={student.status || "ACTIVE"}
               />
             </div>
 
@@ -304,6 +315,17 @@ export default function StudentProfileModal({
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/15 text-white border border-white/20">
                   {student.class_name || "Grade"} - {student.section || "A"}
+                </span>
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
+                    (student.status || "ACTIVE") === "ACTIVE"
+                      ? "bg-emerald-500/20 text-emerald-200 border-emerald-400/40"
+                      : student.status === "SUSPENDED"
+                      ? "bg-rose-500/25 text-rose-200 border-rose-400/50"
+                      : "bg-amber-500/20 text-amber-200 border-amber-400/40"
+                  }`}
+                >
+                  {student.status || "ACTIVE"}
                 </span>
               </div>
 
@@ -385,6 +407,46 @@ export default function StudentProfileModal({
           {/* ===================================================================== */}
           {activeTab === "overview" && (
             <div className="space-y-6">
+              {canManageStatus && onChangeStatus && (
+                <div className="p-3.5 rounded-xl bg-white border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                      {isRtl ? "طالب علم اکاؤنٹ اسٹیٹس" : "Student Account Status"}
+                    </span>
+                    <span className="text-xs text-slate-600">
+                      {(student.status || "ACTIVE") === "ACTIVE"
+                        ? "Enrolled & active for portal login and attendance"
+                        : student.status === "SUSPENDED"
+                        ? "Suspended — parent/student portal login blocked"
+                        : "Inactive — excluded from active roll-calls"}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {(["ACTIVE", "SUSPENDED", "INACTIVE"] as AccountStatus[]).map((stOpt) => {
+                      const isCurrent = (student.status || "ACTIVE") === stOpt;
+                      return (
+                        <button
+                          key={stOpt}
+                          type="button"
+                          onClick={() => onChangeStatus(student, stOpt)}
+                          className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-all min-h-[36px] cursor-pointer ${
+                            isCurrent
+                              ? stOpt === "ACTIVE"
+                                ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs"
+                                : stOpt === "SUSPENDED"
+                                ? "bg-rose-600 text-white border-rose-600 shadow-2xs"
+                                : "bg-amber-500 text-white border-amber-500 shadow-2xs"
+                              : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                          }`}
+                        >
+                          {stOpt === "ACTIVE" ? "Active" : stOpt === "SUSPENDED" ? "Suspended" : "Inactive"}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Parent & Contact Quick Card */}
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-0.5">

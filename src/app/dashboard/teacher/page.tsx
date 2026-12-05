@@ -63,6 +63,8 @@ import {
   teacherCheckIn,
   teacherCheckOut,
   getAnnouncementsForAudience,
+  getTodayDateStr,
+  getPastDateStr,
   DAYS_ORDER,
   logout,
 } from "@/lib/store";
@@ -105,7 +107,7 @@ export default function TeacherDashboard() {
   const [syncStatusMessage, setSyncStatusMessage] = useState<string | null>(null);
 
   // Tab 1: Attendance State (Students Roll-Call)
-  const [selectedDate, setSelectedDate] = useState<string>(() => new Date().toISOString().split("T")[0]);
+  const [selectedDate, setSelectedDate] = useState<string>(() => getTodayDateStr());
   const [attendanceMap, setAttendanceMap] = useState<Record<string, AttendanceStatus>>({});
   const [attendanceSavedNotice, setAttendanceSavedNotice] = useState<string | null>(null);
   const [notifiedAbsentIds, setNotifiedAbsentIds] = useState<string[]>([]);
@@ -114,6 +116,8 @@ export default function TeacherDashboard() {
   const [teacherStaffHistory, setTeacherStaffHistory] = useState<StaffAttendanceRecord[]>([]);
   const [teacherAttMonthFilter, setTeacherAttMonthFilter] = useState<string>("ALL");
   const [teacherAttStatusFilter, setTeacherAttStatusFilter] = useState<"ALL" | "PRESENT" | "LATE" | "ABSENT" | "ON_LEAVE">("ALL");
+  const [teacherAttDateMode, setTeacherAttDateMode] = useState<"ALL" | "TODAY" | "YESTERDAY" | "CUSTOM">("ALL");
+  const [teacherAttCalendarDate, setTeacherAttCalendarDate] = useState<string>("");
 
   // Tab 2: Homework State
   const [homeworkList, setHomeworkList] = useState<Homework[]>([]);
@@ -182,6 +186,11 @@ export default function TeacherDashboard() {
 
       window.addEventListener("online", handleOnline);
       window.addEventListener("offline", handleOffline);
+      const handleAnnUpdate = () => {
+        setAnnouncements(getAnnouncementsForAudience(user.school_id, "TEACHER"));
+      };
+      window.addEventListener("attendlix:announcements-updated", handleAnnUpdate);
+      window.addEventListener("storage", handleAnnUpdate);
 
       setQuietHoursInfo(isQuietHoursActive());
       updateQueueCount();
@@ -189,6 +198,8 @@ export default function TeacherDashboard() {
       return () => {
         window.removeEventListener("online", handleOnline);
         window.removeEventListener("offline", handleOffline);
+        window.removeEventListener("attendlix:announcements-updated", handleAnnUpdate);
+        window.removeEventListener("storage", handleAnnUpdate);
       };
     }
   }, []);
@@ -196,7 +207,7 @@ export default function TeacherDashboard() {
   // Update students when selected class changes
   useEffect(() => {
     if (!selectedClassId || !currentUser) return;
-    const allStudents = getStudents(currentUser.school_id);
+    const allStudents = getStudents(currentUser.school_id, true);
     const filtered = allStudents.filter((s) => s.class_id === selectedClassId);
     setClassStudents(filtered);
 
@@ -580,9 +591,21 @@ export default function TeacherDashboard() {
     }
   };
 
+  const teacherTodayDateStr = getTodayDateStr();
+  const teacherYesterdayDateStr = getPastDateStr(1);
+
+  const selectedTeacherAttDateStr = useMemo(() => {
+    if (teacherAttDateMode === "TODAY") return teacherTodayDateStr;
+    if (teacherAttDateMode === "YESTERDAY") return teacherYesterdayDateStr;
+    if (teacherAttDateMode === "CUSTOM" && teacherAttCalendarDate) return teacherAttCalendarDate;
+    return "";
+  }, [teacherAttDateMode, teacherAttCalendarDate, teacherTodayDateStr, teacherYesterdayDateStr]);
+
   const filteredTeacherStaffHistory = useMemo(() => {
     return teacherStaffHistory.filter((r) => {
-      if (teacherAttMonthFilter !== "ALL" && !r.date.startsWith(teacherAttMonthFilter)) {
+      if (selectedTeacherAttDateStr) {
+        if (r.date !== selectedTeacherAttDateStr) return false;
+      } else if (teacherAttMonthFilter !== "ALL" && !r.date.startsWith(teacherAttMonthFilter)) {
         return false;
       }
       if (teacherAttStatusFilter !== "ALL" && r.status !== teacherAttStatusFilter) {
@@ -590,7 +613,34 @@ export default function TeacherDashboard() {
       }
       return true;
     });
-  }, [teacherStaffHistory, teacherAttMonthFilter, teacherAttStatusFilter]);
+  }, [teacherStaffHistory, teacherAttMonthFilter, teacherAttStatusFilter, selectedTeacherAttDateStr]);
+
+  const selectedDateTeacherRecord = useMemo(() => {
+    if (!selectedTeacherAttDateStr) return null;
+    return teacherStaffHistory.find((r) => r.date === selectedTeacherAttDateStr) || null;
+  }, [teacherStaffHistory, selectedTeacherAttDateStr]);
+
+  const assignedClassesRollCallToday = useMemo(() => {
+    if (!currentUser || classesList.length === 0) return [];
+    const mine = classesList.filter(
+      (c) =>
+        c.class_teacher_name &&
+        currentUser.name &&
+        c.class_teacher_name.trim().toLowerCase() === currentUser.name.trim().toLowerCase()
+    );
+    const targetClasses = mine.length > 0 ? mine : classesList;
+    return targetClasses.map((cls) => {
+      const records = getDailyAttendance(currentUser.school_id, cls.id, teacherTodayDateStr);
+      const statuses = Object.values(records);
+      const presentCnt = statuses.filter((st) => st === "PRESENT" || st === "LATE").length;
+      return {
+        cls,
+        isSubmitted: statuses.length > 0,
+        markedCount: statuses.length,
+        presentCount: presentCnt,
+      };
+    });
+  }, [currentUser, classesList, teacherTodayDateStr, attendanceSavedNotice, activeTab]);
 
   const recordsInMonthForTeacher = useMemo(() => {
     return teacherStaffHistory.filter((r) =>
@@ -1205,12 +1255,34 @@ export default function TeacherDashboard() {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDate(teacherTodayDateStr)}
+                    className={`px-3 py-1.5 min-h-[38px] rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                      selectedDate === teacherTodayDateStr
+                        ? "bg-[#0B3B2E] text-white border-[#0B3B2E]"
+                        : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    {isRtl ? "آج" : "Today"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDate(teacherYesterdayDateStr)}
+                    className={`px-3 py-1.5 min-h-[38px] rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                      selectedDate === teacherYesterdayDateStr
+                        ? "bg-[#0B3B2E] text-white border-[#0B3B2E]"
+                        : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    {isRtl ? "گزشتہ کل" : "Yesterday"}
+                  </button>
                   <input
                     type="date"
                     value={selectedDate}
                     onChange={(e) => setSelectedDate(e.target.value)}
-                    className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="px-3 py-1.5 min-h-[38px] text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
                   />
                 </div>
               </div>
@@ -1719,7 +1791,9 @@ export default function TeacherDashboard() {
 
                 <div className="space-y-0.5 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-bold text-slate-900 text-sm">{t.staffAttendanceTitle || "Daily Staff Attendance"}</span>
+                    <span className="font-bold text-slate-900 text-sm">
+                      {isRtl ? `آج کی حاضری (${teacherTodayDateStr})` : `Today's Attendance • ${teacherTodayDateStr}`}
+                    </span>
                     {todayStaffRecord?.status === "PRESENT" && (
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
                         {t.present || "Present"}
@@ -1784,6 +1858,58 @@ export default function TeacherDashboard() {
                 )}
               </div>
             </div>
+
+            {/* Today's Roll-Call Status for Assigned Classes */}
+            {assignedClassesRollCallToday.length > 0 && (
+              <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                    <CalendarCheck className="w-4 h-4 text-emerald-600" />
+                    <span>{isRtl ? "آج کی تفویض شدہ کلاس رول کال صورتحال" : "Today's Class Roll-Call Status"}</span>
+                  </span>
+                  <span className="text-[11px] font-semibold text-slate-500">
+                    {assignedClassesRollCallToday.filter((c) => c.isSubmitted).length}/{assignedClassesRollCallToday.length}{" "}
+                    {isRtl ? "مکمل" : "Submitted"}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {assignedClassesRollCallToday.map(({ cls, isSubmitted, markedCount, presentCount: clsPresent }) => (
+                    <button
+                      key={cls.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedClassId(cls.id);
+                        setSelectedDate(teacherTodayDateStr);
+                        setActiveTab("attendance");
+                      }}
+                      className={`p-2.5 min-h-[44px] rounded-xl border text-left flex items-center justify-between gap-2 transition-all cursor-pointer ${
+                        isSubmitted
+                          ? "bg-emerald-50/60 border-emerald-200 hover:border-emerald-300"
+                          : "bg-amber-50/60 border-amber-200 hover:border-amber-300"
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-900 text-xs truncate">
+                          {cls.name} ({cls.section})
+                        </div>
+                        <div className="text-[11px] text-slate-600">
+                          {isSubmitted ? `${clsPresent}/${markedCount} Present` : "Roll-call pending today"}
+                        </div>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                          isSubmitted
+                            ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
+                            : "bg-amber-100 text-amber-800 border border-amber-300"
+                        }`}
+                      >
+                        {isSubmitted ? (isRtl ? "جمع شدہ" : "Submitted") : isRtl ? "باقی" : "Pending"}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* 4 Compact Metric Cards (Matching Dashboard UI) */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -1920,33 +2046,120 @@ export default function TeacherDashboard() {
               </div>
             </div>
 
-            {/* Filter Controls: Month Selector & Status Pills */}
-            <div className="p-4 rounded-2xl bg-white border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)] flex flex-col md:flex-row md:items-center justify-between gap-4">
-              {/* Month Selector */}
-              <div className="flex items-center gap-2">
-                <label className="text-xs font-bold text-slate-600 flex items-center gap-1.5 flex-shrink-0">
-                  <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                  <span>{isRtl ? "مہینہ منتخب کریں:" : "Month:"}</span>
-                </label>
-                <div className="relative">
-                  <select
-                    value={teacherAttMonthFilter}
-                    onChange={(e) => setTeacherAttMonthFilter(e.target.value)}
-                    className="appearance-none pl-3 pr-8 py-1.5 text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-800 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-[#0B3B2E]/20 transition-all cursor-pointer"
+            {/* Filter Controls: Date / Calendar Picker, Month Selector & Status Pills */}
+            <div className="p-4 rounded-2xl bg-white border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-3.5">
+              {/* Row 1: Quick Date Pills + Calendar Picker + Month Selector */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold text-slate-600 flex items-center gap-1.5 mr-1">
+                    <Calendar className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>{isRtl ? "تاریخ:" : "Date:"}</span>
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTeacherAttDateMode("ALL");
+                      setTeacherAttCalendarDate("");
+                    }}
+                    className={`px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                      teacherAttDateMode === "ALL"
+                        ? "bg-[#0B3B2E] text-white shadow-2xs"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
                   >
-                    <option value="ALL">{formatTeacherMonthName("ALL")}</option>
-                    {availableTeacherMonths.map((ym) => (
-                      <option key={ym} value={ym}>
-                        {formatTeacherMonthName(ym)}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    {isRtl ? "تمام دن" : "All Dates"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTeacherAttDateMode("TODAY");
+                      setTeacherAttCalendarDate(teacherTodayDateStr);
+                      setTeacherAttMonthFilter("ALL");
+                    }}
+                    className={`px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                      teacherAttDateMode === "TODAY"
+                        ? "bg-[#0B3B2E] text-white shadow-2xs"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    {isRtl ? "آج" : "Today"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTeacherAttDateMode("YESTERDAY");
+                      setTeacherAttCalendarDate(teacherYesterdayDateStr);
+                      setTeacherAttMonthFilter("ALL");
+                    }}
+                    className={`px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                      teacherAttDateMode === "YESTERDAY"
+                        ? "bg-[#0B3B2E] text-white shadow-2xs"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    {isRtl ? "گزشتہ کل" : "Yesterday"}
+                  </button>
+
+                  <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 min-h-[44px]">
+                    <Calendar className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                    <input
+                      type="date"
+                      value={teacherAttCalendarDate}
+                      max={teacherTodayDateStr}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setTeacherAttCalendarDate(val);
+                        if (val) {
+                          setTeacherAttDateMode(
+                            val === teacherTodayDateStr
+                              ? "TODAY"
+                              : val === teacherYesterdayDateStr
+                              ? "YESTERDAY"
+                              : "CUSTOM"
+                          );
+                          setTeacherAttMonthFilter("ALL");
+                        } else {
+                          setTeacherAttDateMode("ALL");
+                        }
+                      }}
+                      className="text-xs bg-transparent text-slate-800 font-semibold focus:outline-none cursor-pointer min-h-[38px]"
+                      title={isRtl ? "کیلنڈر سے تاریخ منتخب کریں" : "Select any date from calendar"}
+                    />
+                  </div>
+                </div>
+
+                {/* Month Selector */}
+                <div className="flex items-center gap-2">
+                  <label className="text-xs font-bold text-slate-600 flex items-center gap-1.5 flex-shrink-0">
+                    <span>{isRtl ? "مہینہ:" : "Month:"}</span>
+                  </label>
+                  <div className="relative">
+                    <select
+                      value={teacherAttMonthFilter}
+                      onChange={(e) => {
+                        setTeacherAttMonthFilter(e.target.value);
+                        setTeacherAttDateMode("ALL");
+                        setTeacherAttCalendarDate("");
+                      }}
+                      className="appearance-none pl-3 pr-8 py-2 min-h-[44px] text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-800 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-[#0B3B2E]/20 transition-all cursor-pointer"
+                    >
+                      <option value="ALL">{formatTeacherMonthName("ALL")}</option>
+                      {availableTeacherMonths.map((ym) => (
+                        <option key={ym} value={ym}>
+                          {formatTeacherMonthName(ym)}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
                 </div>
               </div>
 
-              {/* Status Filter Pills */}
-              <div className="flex flex-wrap items-center gap-1.5">
+              {/* Row 2: Status Filter Pills */}
+              <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
                 {[
                   { id: "ALL", label: isRtl ? "تمام" : "All", count: recordsInMonthForTeacher.length, activeClass: "bg-[#0B3B2E] text-white border-[#0B3B2E]" },
                   { id: "PRESENT", label: isRtl ? "حاضر" : "Present", count: presentCountInMonth, activeClass: "bg-emerald-600 text-white border-emerald-600" },
@@ -1960,7 +2173,7 @@ export default function TeacherDashboard() {
                       key={pill.id}
                       type="button"
                       onClick={() => setTeacherAttStatusFilter(pill.id as any)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all flex items-center gap-1.5 ${
+                      className={`px-3 py-1.5 min-h-[38px] rounded-xl text-xs font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
                         isActive
                           ? pill.activeClass + " shadow-2xs"
                           : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
@@ -1980,12 +2193,53 @@ export default function TeacherDashboard() {
               </div>
             </div>
 
+            {/* Selected Date Inspection Card */}
+            {selectedTeacherAttDateStr && (
+              <div className="p-4 rounded-2xl bg-indigo-50/60 border border-indigo-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold text-indigo-950">
+                      {isRtl ? "منتخب تاریخ کا ریکارڈ:" : "Selected Date:"} {formatTeacherAttDate(selectedTeacherAttDateStr)}
+                    </span>
+                    {selectedDateTeacherRecord ? (
+                      renderTeacherStatusBadge(selectedDateTeacherRecord.status)
+                    ) : (
+                      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-white text-slate-700 border border-slate-300">
+                        {isRtl ? "کوئی ریکارڈ موجود نہیں" : "No Record Found"}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-indigo-900/80">
+                    {selectedDateTeacherRecord
+                      ? `Check-In: ${selectedDateTeacherRecord.check_in_time || "—"} • Check-Out: ${
+                          selectedDateTeacherRecord.check_out_time || "—"
+                        }${selectedDateTeacherRecord.notes ? ` (${selectedDateTeacherRecord.notes})` : ""}`
+                      : isRtl
+                      ? "اس تاریخ کے لیے اسٹاف حاضری کا کوئی ریکارڈ موجود نہیں ہے۔"
+                      : "No staff attendance check-in/out record was logged for this date."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTeacherAttDateMode("ALL");
+                    setTeacherAttCalendarDate("");
+                  }}
+                  className="px-3.5 py-2 min-h-[44px] rounded-xl bg-white hover:bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-bold self-start sm:self-center cursor-pointer"
+                >
+                  {isRtl ? "تمام تاریخیں دیکھیں" : "Show All Dates"}
+                </button>
+              </div>
+            )}
+
             {/* Attendance Records List / Table */}
             <div className="rounded-2xl bg-white border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden">
               <div className="p-4 border-b border-slate-100 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <h3 className="font-bold text-slate-900 text-sm">
-                    {teacherAttMonthFilter === "ALL"
+                    {selectedTeacherAttDateStr
+                      ? formatTeacherAttDate(selectedTeacherAttDateStr)
+                      : teacherAttMonthFilter === "ALL"
                       ? isRtl
                         ? "تمام ریکارڈ شدہ حاضری لاگ"
                         : "All Recorded Work Days"
@@ -1996,14 +2250,16 @@ export default function TeacherDashboard() {
                   </span>
                 </div>
 
-                {(teacherAttStatusFilter !== "ALL" || teacherAttMonthFilter !== "ALL") && (
+                {(teacherAttStatusFilter !== "ALL" || teacherAttMonthFilter !== "ALL" || !!selectedTeacherAttDateStr) && (
                   <button
                     type="button"
                     onClick={() => {
                       setTeacherAttStatusFilter("ALL");
                       setTeacherAttMonthFilter("ALL");
+                      setTeacherAttDateMode("ALL");
+                      setTeacherAttCalendarDate("");
                     }}
-                    className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline"
+                    className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline cursor-pointer"
                   >
                     {isRtl ? "فلٹرز ختم کریں" : "Reset Filters"}
                   </button>
@@ -2020,7 +2276,11 @@ export default function TeacherDashboard() {
                       {isRtl ? "کوئی ریکارڈ نہیں ملا" : "No Attendance Records Found"}
                     </h4>
                     <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-                      {isRtl
+                      {selectedTeacherAttDateStr
+                        ? isRtl
+                          ? `${formatTeacherAttDate(selectedTeacherAttDateStr)} کے لیے حاضری کا کوئی ریکارڈ دستیاب نہیں ہے۔`
+                          : `No staff attendance record was logged on ${formatTeacherAttDate(selectedTeacherAttDateStr)}.`
+                        : isRtl
                         ? "اس فلٹر کے لیے کوئی حاضری اندراج دستیاب نہیں ہے۔ دیگر فلٹرز یا مہینہ منتخب کریں۔"
                         : "There are no attendance records matching your chosen month and status filter."}
                     </p>
@@ -2030,8 +2290,10 @@ export default function TeacherDashboard() {
                     onClick={() => {
                       setTeacherAttStatusFilter("ALL");
                       setTeacherAttMonthFilter("ALL");
+                      setTeacherAttDateMode("ALL");
+                      setTeacherAttCalendarDate("");
                     }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-2xs transition-colors"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
                   >
                     <span>{isRtl ? "تمام ریکارڈز دکھائیں" : "Show All Records"}</span>
                   </button>

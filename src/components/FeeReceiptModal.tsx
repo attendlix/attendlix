@@ -220,6 +220,17 @@ export function FeeReceiptModal({
           </div>
         ) : (
           <div className="p-2.5 rounded-lg bg-amber-50/60 border border-amber-200 space-y-1.5">
+            {record.status === "PENDING_VERIFICATION" && (
+              <div className="px-2 py-1 rounded bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-bold flex flex-wrap items-center justify-between gap-1">
+                <span>AWAITING PRINCIPAL VERIFICATION {record.submitted_reference ? `• Ref: ${record.submitted_reference}` : ""}</span>
+                <span>پرنسپل کی تصدیق زیر التواء ہے</span>
+              </div>
+            )}
+            {record.status === "REJECTED" && (
+              <div className="px-2 py-1 rounded bg-rose-50 border border-rose-200 text-rose-800 text-[10px] font-bold">
+                VERIFICATION NOT APPROVED{record.rejection_reason ? `: ${record.rejection_reason}` : ""}
+              </div>
+            )}
             <div className="flex items-center justify-between text-[11px]">
               <span className="font-bold text-amber-900 flex items-center gap-1">
                 <Calendar className="w-3 h-3 text-amber-700" />

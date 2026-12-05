@@ -45,6 +45,7 @@ import {
   getCurrentUser,
   getSchool,
   getStudents,
+  getStaff,
   getClasses,
   getAnnouncements,
   getAnnouncementsForAudience,
@@ -52,13 +53,15 @@ import {
   getExamMarks,
   getStudentExamMarks,
   getStudentFeeRecords,
-  payStudentFee,
+  submitFeePaymentForVerification,
   getStudentMessages,
   sendTeacherMessage,
   isQuietHoursActive,
   getClassTimetable,
   getStudentAttendanceRecords,
   getStudentReports,
+  getTodayDateStr,
+  getPastDateStr,
   DAYS_ORDER,
   logout,
 } from "@/lib/store";
@@ -84,6 +87,7 @@ import { useNotifications } from "@/context/NotificationContext";
 import DashboardShell from "@/components/DashboardShell";
 import UserSettingsTab from "@/components/UserSettingsTab";
 import FeeReceiptModal from "@/components/FeeReceiptModal";
+import StaffProfileModal from "@/components/StaffProfileModal";
 import { SparklineGreenWave, SparklineAmberWave, MiniBarChart, SparklineBluePulse } from "@/components/MiniCharts";
 
 export default function StudentDashboard() {
@@ -98,6 +102,9 @@ export default function StudentDashboard() {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [currentStudent, setCurrentStudent] = useState<Student | null>(null);
   const [schoolData, setSchoolData] = useState<any>(null);
+  const [staffDirectory, setStaffDirectory] = useState<User[]>([]);
+  const [classesDirectory, setClassesDirectory] = useState<any[]>([]);
+  const [selectedTeacherForProfile, setSelectedTeacherForProfile] = useState<User | null>(null);
 
   const [studentReports, setStudentReports] = useState<StudentReport[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
@@ -116,6 +123,8 @@ export default function StudentDashboard() {
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
   const [attendanceMonthFilter, setAttendanceMonthFilter] = useState<string>("ALL");
   const [attendanceStatusFilter, setAttendanceStatusFilter] = useState<"ALL" | "PRESENT" | "ABSENT" | "LATE" | "LEAVE">("ALL");
+  const [attendanceDateMode, setAttendanceDateMode] = useState<"ALL" | "TODAY" | "YESTERDAY" | "CUSTOM">("ALL");
+  const [attendanceCalendarDate, setAttendanceCalendarDate] = useState<string>("");
 
   // Timetable State
   const [classTimetable, setClassTimetable] = useState<TimetableSlot[]>([]);
@@ -124,15 +133,21 @@ export default function StudentDashboard() {
   // Exam Results Filter State
   const [selectedExamFilter, setSelectedExamFilter] = useState<string>("ALL");
 
-  // Payment Modal State
-  const [paymentModal, setPaymentModal] = useState<{ record: FeeRecord; method: PaymentMethod; txnId: string } | null>(null);
+  // Payment Verification Modal State
+  const [paymentModal, setPaymentModal] = useState<{
+    record: FeeRecord;
+    method: PaymentMethod;
+    txnId: string;
+    note: string;
+  } | null>(null);
+  const [paymentModalError, setPaymentModalError] = useState<string | null>(null);
   const [selectedFeeForReceipt, setSelectedFeeForReceipt] = useState<FeeRecord | null>(null);
   const [paymentSuccessToast, setPaymentSuccessToast] = useState<string | null>(null);
   const [copiedText, setCopiedText] = useState<string | null>(null);
 
   // Leave Note Modal State
   const [showLeaveModal, setShowLeaveModal] = useState(false);
-  const [leaveDate, setLeaveDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [leaveDate, setLeaveDate] = useState(() => getTodayDateStr());
   const [leaveReason, setLeaveReason] = useState<"Sick / Medical" | "Family Emergency" | "Urgent Work" | "Other">("Sick / Medical");
   const [leaveNote, setLeaveNote] = useState("");
   const [leaveSuccessToast, setLeaveSuccessToast] = useState<string | null>(null);
@@ -192,9 +207,21 @@ export default function StudentDashboard() {
     }
   };
 
+  const todayDateStr = getTodayDateStr();
+  const yesterdayDateStr = getPastDateStr(1);
+
+  const selectedAttendanceDateStr = useMemo(() => {
+    if (attendanceDateMode === "TODAY") return todayDateStr;
+    if (attendanceDateMode === "YESTERDAY") return yesterdayDateStr;
+    if (attendanceDateMode === "CUSTOM" && attendanceCalendarDate) return attendanceCalendarDate;
+    return "";
+  }, [attendanceDateMode, attendanceCalendarDate, todayDateStr, yesterdayDateStr]);
+
   const filteredAttendance = useMemo(() => {
     return attendanceRecords.filter((r) => {
-      if (attendanceMonthFilter !== "ALL" && !r.date.startsWith(attendanceMonthFilter)) {
+      if (selectedAttendanceDateStr) {
+        if (r.date !== selectedAttendanceDateStr) return false;
+      } else if (attendanceMonthFilter !== "ALL" && !r.date.startsWith(attendanceMonthFilter)) {
         return false;
       }
       if (attendanceStatusFilter !== "ALL" && r.status !== attendanceStatusFilter) {
@@ -202,7 +229,12 @@ export default function StudentDashboard() {
       }
       return true;
     });
-  }, [attendanceRecords, attendanceMonthFilter, attendanceStatusFilter]);
+  }, [attendanceRecords, attendanceMonthFilter, attendanceStatusFilter, selectedAttendanceDateStr]);
+
+  const selectedDateAttendanceRecord = useMemo(() => {
+    if (!selectedAttendanceDateStr) return null;
+    return attendanceRecords.find((r) => r.date === selectedAttendanceDateStr) || null;
+  }, [attendanceRecords, selectedAttendanceDateStr]);
 
   const recordsInMonth = useMemo(() => {
     return attendanceRecords.filter((r) =>
@@ -271,9 +303,6 @@ export default function StudentDashboard() {
   // ---------------------------------------------------------------------------
   // HOMEWORK DIARY DATE FILTERING & HELPERS
   // ---------------------------------------------------------------------------
-  const todayDateStr = useMemo(() => new Date().toISOString().split("T")[0], []);
-  const yesterdayDateStr = useMemo(() => new Date(Date.now() - 86400000).toISOString().split("T")[0], []);
-
   const formatHomeworkDate = (dateStr?: string) => {
     if (!dateStr) return isRtl ? "آج" : "Today";
     try {
@@ -330,18 +359,11 @@ export default function StudentDashboard() {
   }, [homeworkList, homeworkDateFilter, customCalendarDate, todayDateStr, yesterdayDateStr]);
 
   const todayAttendance = useMemo(() => {
-    const todayRec = attendanceRecords.find((r) => r.date === todayDateStr);
-    if (todayRec) return todayRec;
-    return attendanceRecords.length > 0 && attendanceRecords[0].date === todayDateStr
-      ? attendanceRecords[0]
-      : {
-          status: "PRESENT" as AttendanceStatus,
-          remarks: "On time (08:05 AM)",
-        };
+    return attendanceRecords.find((r) => r.date === todayDateStr) || null;
   }, [attendanceRecords, todayDateStr]);
 
   const unpaidFeeRecords = useMemo(() => {
-    return feeRecords.filter((f) => f.status === "UNPAID");
+    return feeRecords.filter((f) => f.status !== "PAID");
   }, [feeRecords]);
 
   const totalFeeDue = useMemo(() => {
@@ -393,12 +415,14 @@ export default function StudentDashboard() {
     setSchoolData(sch);
 
     // Find student associated with user (matching identifier or school default)
-    const allStudents = getStudents(user.school_id);
+    const allStudents = getStudents(user.school_id, true);
     const student =
       allStudents.find((s) => s.student_id === user.identifier || s.id === user.id) ||
       allStudents[0] ||
       null;
     setCurrentStudent(student);
+    setStaffDirectory(getStaff(user.school_id, true));
+    setClassesDirectory(getClasses(user.school_id));
 
     if (student) {
       setAnnouncements(getAnnouncementsForAudience(user.school_id, "STUDENT_PARENT"));
@@ -427,10 +451,38 @@ export default function StudentDashboard() {
       refreshData();
     };
     window.addEventListener("attendlix:report-added", handleReportUpdate);
+    window.addEventListener("attendlix:announcements-updated", handleReportUpdate);
+    window.addEventListener("attendlix:fees-updated", handleReportUpdate);
+    window.addEventListener("storage", handleReportUpdate);
     return () => {
       window.removeEventListener("attendlix:report-added", handleReportUpdate);
+      window.removeEventListener("attendlix:announcements-updated", handleReportUpdate);
+      window.removeEventListener("attendlix:fees-updated", handleReportUpdate);
+      window.removeEventListener("storage", handleReportUpdate);
     };
   }, []);
+
+  const openTeacherProfile = (teacherId?: string, teacherName?: string) => {
+    if (!teacherId && !teacherName) return;
+    const cleanName = (teacherName || "").trim().toLowerCase();
+    const found =
+      staffDirectory.find(
+        (u) => (teacherId && u.id === teacherId) || (cleanName && u.name.trim().toLowerCase() === cleanName)
+      ) || null;
+    if (found) {
+      setSelectedTeacherForProfile(found);
+    } else if (teacherName && currentUser) {
+      setSelectedTeacherForProfile({
+        id: teacherId || `tch-${cleanName.replace(/\s+/g, "-")}`,
+        school_id: currentUser.school_id,
+        name: teacherName.trim(),
+        identifier: "TEACHER",
+        role: "TEACHER",
+        status: "ACTIVE",
+        created_at: new Date().toISOString(),
+      });
+    }
+  };
 
   const handleLogout = () => {
     logout();
@@ -440,31 +492,48 @@ export default function StudentDashboard() {
   const handleCompletePayment = (e: React.FormEvent) => {
     e.preventDefault();
     if (!paymentModal || !currentUser || !currentStudent) return;
+    setPaymentModalError(null);
 
-    payStudentFee(
-      currentUser.school_id,
-      currentStudent.id,
-      paymentModal.record.month,
-      paymentModal.record.year,
-      paymentModal.method,
-      paymentModal.txnId || `TXN-${Math.floor(100000 + Math.random() * 900000)}`
-    );
+    const res = submitFeePaymentForVerification(currentUser.school_id, currentStudent.id, {
+      recordId: paymentModal.record.id,
+      month: paymentModal.record.month,
+      year: paymentModal.record.year,
+      method: paymentModal.method,
+      reference: paymentModal.txnId,
+      note: paymentModal.note,
+    });
+
+    if (!res.ok) {
+      setPaymentModalError(res.error || "Unable to submit payment for verification.");
+      return;
+    }
 
     setPaymentSuccessToast(
-      `✓ Payment confirmed! Fee for ${paymentModal.record.month} marked as PAID via ${paymentModal.method}.`
+      isRtl
+        ? `✓ ${paymentModal.record.month} کی فیس ادائیگی کی درخواست پرنسپل کی تصدیق کے لیے بھیج دی گئی ہے۔`
+        : `✓ Payment details for ${paymentModal.record.month} ${paymentModal.record.year} submitted! Awaiting Principal verification.`
     );
     notify({
-      title: "Fee Payment Recorded",
-      title_ur: "فیس ادائیگی تصدیق",
-      message: `PKR ${paymentModal.record.amount} confirmed as PAID for ${paymentModal.record.month} via ${paymentModal.method}.`,
-      message_ur: `${paymentModal.record.month} کی فیس کامیابی سے ادا ہو گئی۔`,
-      type: "SUCCESS",
+      title: "Fee Payment Submitted for Verification",
+      title_ur: "فیس تصدیق کے لیے بھیج دی گئی",
+      message: `${currentStudent.name} submitted PKR ${paymentModal.record.amount.toLocaleString()} (${paymentModal.record.month} ${paymentModal.record.year}) via ${paymentModal.method}${paymentModal.txnId ? ` • Ref: ${paymentModal.txnId}` : ""}.`,
+      message_ur: `${currentStudent.name} نے ${paymentModal.record.month} کی فیس کی تصدیق کے لیے درخواست بھیجی ہے۔`,
+      type: "INFO",
+      category: "FEE",
+      target_role: "PRINCIPAL",
+    });
+    notify({
+      title: "Submission Received — Pending Approval",
+      title_ur: "درخواست موصول — منظوری زیر التواء",
+      message: `Your payment submission for ${paymentModal.record.month} ${paymentModal.record.year} is awaiting Principal verification.`,
+      message_ur: `${paymentModal.record.month} کی فیس پرنسپل کی تصدیق کے بعد ادا شدہ ہو گی۔`,
+      type: "INFO",
       category: "FEE",
       target_role: "STUDENT_PARENT",
     });
     setPaymentModal(null);
     refreshData();
-    setTimeout(() => setPaymentSuccessToast(null), 5000);
+    setTimeout(() => setPaymentSuccessToast(null), 6000);
   };
 
   const handleSendMessageToTeacher = (e: React.FormEvent) => {
@@ -690,16 +759,16 @@ export default function StudentDashboard() {
 
                   <div className="flex items-end justify-between gap-2">
                     <div className="text-xl sm:text-2xl font-extrabold text-slate-900">
-                      {todayAttendance.status === "PRESENT" ? (
+                      {todayAttendance?.status === "PRESENT" ? (
                         <span className="text-emerald-700">{isRtl ? "حاضر — 08:05 AM" : "Present — 08:05 AM"}</span>
-                      ) : todayAttendance.status === "LATE" ? (
+                      ) : todayAttendance?.status === "LATE" ? (
                         <span className="text-amber-600">{isRtl ? "تاخیر — 08:24 AM" : "Late — 08:24 AM"}</span>
-                      ) : todayAttendance.status === "ABSENT" ? (
+                      ) : todayAttendance?.status === "ABSENT" ? (
                         <span className="text-rose-600">{isRtl ? "غیر حاضر" : "Absent"}</span>
-                      ) : todayAttendance.status === "LEAVE" ? (
+                      ) : todayAttendance?.status === "LEAVE" ? (
                         <span className="text-blue-600">{isRtl ? "رخصت پر" : "On Leave"}</span>
                       ) : (
-                        <span className="text-slate-500">{isRtl ? "زیر جائزہ" : "Not Marked Yet"}</span>
+                        <span className="text-slate-500">{isRtl ? "ابھی مارک نہیں ہوئی" : "Not Marked Yet"}</span>
                       )}
                     </div>
                     <SparklineGreenWave className="w-16 h-6 flex-shrink-0" />
@@ -707,13 +776,15 @@ export default function StudentDashboard() {
 
                   <div className="text-xs text-slate-500 font-medium flex items-center justify-between pt-1 border-t border-slate-100">
                     <span className="truncate">
-                      {todayAttendance.status === "PRESENT"
+                      {todayAttendance?.status === "PRESENT"
                         ? isRtl ? "وقت پر آمد" : "On-Time Arrival"
-                        : todayAttendance.status === "LATE"
+                        : todayAttendance?.status === "LATE"
                         ? isRtl ? "تاخیر سے آمد" : "Late Check-in"
-                        : todayAttendance.status === "ABSENT"
-                        ? isRtl ? "غیر حاضری الرٹ" : "No Attendance"
-                        : isRtl ? "گیٹ حاضری لاگ" : "Gate Entry Log"}
+                        : todayAttendance?.status === "ABSENT"
+                        ? isRtl ? "غیر حاضری الرٹ" : "Marked Absent"
+                        : todayAttendance?.status === "LEAVE"
+                        ? isRtl ? "منظور شدہ رخصت" : "Approved Leave"
+                        : isRtl ? "آج کا رول کال زیر التواء" : "Awaiting class roll-call"}
                     </span>
                     <span className="text-[11px] font-bold text-emerald-700 flex items-center gap-0.5 group-hover:translate-x-0.5 transition-all flex-shrink-0">
                       <span>{isRtl ? "ریکارڈ دیکھیں" : "View Record"}</span>
@@ -871,9 +942,14 @@ export default function StudentDashboard() {
                           </p>
                         </div>
                         <div className="flex items-center justify-between text-[11px] text-slate-500 pt-2 border-t border-slate-100">
-                          <span className="font-semibold text-slate-800">
+                          <button
+                            type="button"
+                            onClick={() => openTeacherProfile(rep.teacher_id, rep.teacher_name)}
+                            className="font-semibold text-slate-800 cursor-pointer hover:text-emerald-700 hover:underline transition-colors text-left"
+                            title="View Teacher Profile"
+                          >
                             {rep.teacher_name}
-                          </span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleAskTeacherAboutRemark(rep)}
@@ -1225,7 +1301,14 @@ export default function StudentDashboard() {
                         <div className="flex items-center gap-2">
                           <span className="font-semibold text-slate-800 flex items-center gap-1.5">
                             <span>Teacher:</span>
-                            <span className="text-emerald-800 font-bold">{rep.teacher_name}</span>
+                            <button
+                              type="button"
+                              onClick={() => openTeacherProfile(rep.teacher_id, rep.teacher_name)}
+                              className="text-emerald-800 font-bold cursor-pointer hover:underline transition-colors"
+                              title="View Teacher Profile"
+                            >
+                              {rep.teacher_name}
+                            </button>
                           </span>
                           <span className="text-slate-400 font-medium text-[11px]">
                             • {new Date(rep.created_at).toLocaleDateString("en-PK", { day: "numeric", month: "short", year: "numeric" })}
@@ -1308,6 +1391,76 @@ export default function StudentDashboard() {
                 </button>
               </div>
             )}
+
+            {/* Prominent Today's Attendance Status Banner */}
+            <div
+              className={`p-4 sm:p-5 rounded-2xl border shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                todayAttendance?.status === "PRESENT"
+                  ? "bg-emerald-50/70 border-emerald-200"
+                  : todayAttendance?.status === "LATE"
+                  ? "bg-amber-50/70 border-amber-200"
+                  : todayAttendance?.status === "ABSENT"
+                  ? "bg-rose-50/70 border-rose-200"
+                  : todayAttendance?.status === "LEAVE"
+                  ? "bg-blue-50/70 border-blue-200"
+                  : "bg-slate-50 border-slate-200"
+              }`}
+            >
+              <div className="flex items-start sm:items-center gap-3.5">
+                <div
+                  className={`w-11 h-11 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-2xs ${
+                    todayAttendance?.status === "PRESENT"
+                      ? "bg-emerald-600 text-white"
+                      : todayAttendance?.status === "LATE"
+                      ? "bg-amber-500 text-white"
+                      : todayAttendance?.status === "ABSENT"
+                      ? "bg-rose-600 text-white"
+                      : todayAttendance?.status === "LEAVE"
+                      ? "bg-blue-600 text-white"
+                      : "bg-slate-200 text-slate-600"
+                  }`}
+                >
+                  <CalendarCheck className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      {isRtl ? `آج کی حاضری (${formatAttendanceDate(todayDateStr)})` : `Today's Attendance • ${formatAttendanceDate(todayDateStr)}`}
+                    </span>
+                    {todayAttendance ? (
+                      renderStatusBadge(todayAttendance.status)
+                    ) : (
+                      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-200/80 text-slate-700 border border-slate-300 inline-flex items-center gap-1.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />
+                        <span>{isRtl ? "ابھی مارک نہیں ہوئی" : "Not Marked Yet"}</span>
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-700 font-medium">
+                    {todayAttendance
+                      ? `${getArrivalTiming(todayAttendance)}${todayAttendance.remarks ? ` • ${todayAttendance.remarks}` : ""}`
+                      : isRtl
+                      ? "کلاس ٹیچر نے ابھی آج کا رول کال جمع نہیں کروایا۔"
+                      : "Today's class roll-call has not been submitted by your class teacher yet."}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAttendanceDateMode("YESTERDAY");
+                    setAttendanceCalendarDate(yesterdayDateStr);
+                    setAttendanceMonthFilter("ALL");
+                    setAttendanceStatusFilter("ALL");
+                  }}
+                  className="px-3.5 py-2 min-h-[44px] rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                >
+                  {isRtl ? "گزشتہ کل چیک کریں" : "Check Yesterday"}
+                </button>
+              </div>
+            </div>
 
             {/* Top 4 Attendance Metric Cards */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -1412,33 +1565,116 @@ export default function StudentDashboard() {
               </div>
             </div>
 
-            {/* Filter Controls: Month Selector & Status Pills */}
-            <div className="p-4 rounded-2xl bg-white border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)] flex flex-col md:flex-row md:items-center justify-between gap-4">
-              {/* Month Selector */}
-              <div className="flex items-center gap-2">
-                <label className="text-xs font-bold text-slate-600 flex items-center gap-1.5 flex-shrink-0">
-                  <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                  <span>{isRtl ? "مہینہ منتخب کریں:" : "Month:"}</span>
-                </label>
-                <div className="relative">
-                  <select
-                    value={attendanceMonthFilter}
-                    onChange={(e) => setAttendanceMonthFilter(e.target.value)}
-                    className="appearance-none pl-3 pr-8 py-1.5 text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-800 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-[#0B3B2E]/20 transition-all cursor-pointer"
+            {/* Filter Controls: Date / Calendar Picker, Month Selector & Status Pills */}
+            <div className="p-4 rounded-2xl bg-white border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-3.5">
+              {/* Row 1: Quick Date Pills + Native Calendar Picker + Month Selector */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold text-slate-600 flex items-center gap-1.5 mr-1">
+                    <Calendar className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>{isRtl ? "تاریخ:" : "Date:"}</span>
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAttendanceDateMode("ALL");
+                      setAttendanceCalendarDate("");
+                    }}
+                    className={`px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                      attendanceDateMode === "ALL"
+                        ? "bg-[#0B3B2E] text-white shadow-2xs"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
                   >
-                    <option value="ALL">{formatMonthName("ALL")}</option>
-                    {availableMonths.map((ym) => (
-                      <option key={ym} value={ym}>
-                        {formatMonthName(ym)}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    {isRtl ? "تمام دن" : "All Dates"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAttendanceDateMode("TODAY");
+                      setAttendanceCalendarDate(todayDateStr);
+                      setAttendanceMonthFilter("ALL");
+                    }}
+                    className={`px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                      attendanceDateMode === "TODAY"
+                        ? "bg-[#0B3B2E] text-white shadow-2xs"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    {isRtl ? "آج" : "Today"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAttendanceDateMode("YESTERDAY");
+                      setAttendanceCalendarDate(yesterdayDateStr);
+                      setAttendanceMonthFilter("ALL");
+                    }}
+                    className={`px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                      attendanceDateMode === "YESTERDAY"
+                        ? "bg-[#0B3B2E] text-white shadow-2xs"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    {isRtl ? "گزشتہ کل" : "Yesterday"}
+                  </button>
+
+                  <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 min-h-[44px]">
+                    <Calendar className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                    <input
+                      type="date"
+                      value={attendanceCalendarDate}
+                      max={todayDateStr}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setAttendanceCalendarDate(val);
+                        if (val) {
+                          setAttendanceDateMode(
+                            val === todayDateStr ? "TODAY" : val === yesterdayDateStr ? "YESTERDAY" : "CUSTOM"
+                          );
+                          setAttendanceMonthFilter("ALL");
+                        } else {
+                          setAttendanceDateMode("ALL");
+                        }
+                      }}
+                      className="text-xs bg-transparent text-slate-800 font-semibold focus:outline-none cursor-pointer min-h-[38px]"
+                      title={isRtl ? "کیلنڈر سے کوئی بھی تاریخ منتخب کریں" : "Select any date from calendar"}
+                    />
+                  </div>
+                </div>
+
+                {/* Month Selector (active when browsing all dates) */}
+                <div className="flex items-center gap-2">
+                  <label className="text-xs font-bold text-slate-600 flex items-center gap-1.5 flex-shrink-0">
+                    <span>{isRtl ? "مہینہ:" : "Month:"}</span>
+                  </label>
+                  <div className="relative">
+                    <select
+                      value={attendanceMonthFilter}
+                      onChange={(e) => {
+                        setAttendanceMonthFilter(e.target.value);
+                        setAttendanceDateMode("ALL");
+                        setAttendanceCalendarDate("");
+                      }}
+                      className="appearance-none pl-3 pr-8 py-2 min-h-[44px] text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-800 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-[#0B3B2E]/20 transition-all cursor-pointer"
+                    >
+                      <option value="ALL">{formatMonthName("ALL")}</option>
+                      {availableMonths.map((ym) => (
+                        <option key={ym} value={ym}>
+                          {formatMonthName(ym)}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
                 </div>
               </div>
 
-              {/* Status Filter Pills */}
-              <div className="flex flex-wrap items-center gap-1.5">
+              {/* Row 2: Status Filter Pills */}
+              <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
                 {[
                   { id: "ALL", label: isRtl ? "تمام" : "All", count: recordsInMonth.length, activeClass: "bg-[#0B3B2E] text-white border-[#0B3B2E]" },
                   { id: "PRESENT", label: isRtl ? "حاضر" : "Present", count: countPresentInMonth, activeClass: "bg-emerald-600 text-white border-emerald-600" },
@@ -1452,7 +1688,7 @@ export default function StudentDashboard() {
                       key={pill.id}
                       type="button"
                       onClick={() => setAttendanceStatusFilter(pill.id as any)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all flex items-center gap-1.5 ${
+                      className={`px-3 py-1.5 min-h-[38px] rounded-xl text-xs font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
                         isActive
                           ? pill.activeClass + " shadow-2xs"
                           : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
@@ -1472,12 +1708,51 @@ export default function StudentDashboard() {
               </div>
             </div>
 
+            {/* Selected Date Inspection Card when a specific calendar date is chosen */}
+            {selectedAttendanceDateStr && (
+              <div className="p-4 rounded-2xl bg-indigo-50/60 border border-indigo-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold text-indigo-950">
+                      {isRtl ? "منتخب تاریخ کا ریکارڈ:" : "Selected Date:"} {formatAttendanceDate(selectedAttendanceDateStr)}
+                    </span>
+                    {selectedDateAttendanceRecord ? (
+                      renderStatusBadge(selectedDateAttendanceRecord.status)
+                    ) : (
+                      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-white text-slate-700 border border-slate-300">
+                        {isRtl ? "کوئی ریکارڈ موجود نہیں" : "Not Marked Yet"}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-indigo-900/80">
+                    {selectedDateAttendanceRecord
+                      ? `${getArrivalTiming(selectedDateAttendanceRecord)}${selectedDateAttendanceRecord.remarks ? ` — ${selectedDateAttendanceRecord.remarks}` : ""}`
+                      : isRtl
+                      ? "اس تاریخ کے لیے حاضری کا کوئی ریکارڈ دستیاب نہیں ہے (ممکن ہے چھٹی یا ہفتہ وار تعطیل ہو)۔"
+                      : "No attendance record was marked for this date (it may be a weekend, holiday, or pending roll-call)."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAttendanceDateMode("ALL");
+                    setAttendanceCalendarDate("");
+                  }}
+                  className="px-3.5 py-2 min-h-[44px] rounded-xl bg-white hover:bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-bold self-start sm:self-center cursor-pointer"
+                >
+                  {isRtl ? "تمام تاریخیں دیکھیں" : "Show All Dates"}
+                </button>
+              </div>
+            )}
+
             {/* Attendance Records List / Table */}
             <div className="rounded-2xl bg-white border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden">
               <div className="p-4 border-b border-slate-100 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <h3 className="font-bold text-slate-900 text-sm">
-                    {attendanceMonthFilter === "ALL"
+                    {selectedAttendanceDateStr
+                      ? `${formatAttendanceDate(selectedAttendanceDateStr)}`
+                      : attendanceMonthFilter === "ALL"
                       ? isRtl
                         ? "تمام ریکارڈ شدہ حاضری"
                         : "All Recorded School Days"
@@ -1488,14 +1763,16 @@ export default function StudentDashboard() {
                   </span>
                 </div>
 
-                {(attendanceStatusFilter !== "ALL" || attendanceMonthFilter !== "ALL") && (
+                {(attendanceStatusFilter !== "ALL" || attendanceMonthFilter !== "ALL" || !!selectedAttendanceDateStr) && (
                   <button
                     type="button"
                     onClick={() => {
                       setAttendanceStatusFilter("ALL");
                       setAttendanceMonthFilter("ALL");
+                      setAttendanceDateMode("ALL");
+                      setAttendanceCalendarDate("");
                     }}
-                    className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline"
+                    className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline cursor-pointer"
                   >
                     {isRtl ? "فلٹرز ختم کریں" : "Reset Filters"}
                   </button>
@@ -1512,7 +1789,11 @@ export default function StudentDashboard() {
                       {isRtl ? "کوئی ریکارڈ نہیں ملا" : "No Attendance Records Found"}
                     </h4>
                     <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-                      {isRtl
+                      {selectedAttendanceDateStr
+                        ? isRtl
+                          ? `${formatAttendanceDate(selectedAttendanceDateStr)} کے لیے حاضری کا کوئی ریکارڈ نہیں ملا۔`
+                          : `No attendance entry was recorded on ${formatAttendanceDate(selectedAttendanceDateStr)}.`
+                        : isRtl
                         ? "اس فلٹر کے لیے کوئی حاضری اندراج دستیاب نہیں ہے۔ دیگر فلٹرز یا مہینہ منتخب کریں۔"
                         : "There are no attendance records matching your chosen month and status filter."}
                     </p>
@@ -1522,8 +1803,10 @@ export default function StudentDashboard() {
                     onClick={() => {
                       setAttendanceStatusFilter("ALL");
                       setAttendanceMonthFilter("ALL");
+                      setAttendanceDateMode("ALL");
+                      setAttendanceCalendarDate("");
                     }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-2xs transition-colors"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
                   >
                     <span>{isRtl ? "تمام ریکارڈز دکھائیں" : "Show All Records"}</span>
                   </button>
@@ -1699,7 +1982,7 @@ export default function StudentDashboard() {
                         : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                     }`}
                   >
-                    <span>{isRtl ? "تمام تاریخیں" : "All Dates"}</span>
+                    <span>{isRtl ? "تمام تاریخیں" : "Show All"}</span>
                     <span
                       className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
                         homeworkDateFilter === "ALL" && !customCalendarDate
@@ -2330,31 +2613,50 @@ export default function StudentDashboard() {
             <div>
               <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
                 <CreditCard className="w-4 h-4 text-emerald-600" />
-                <span>Monthly Fee History & Direct Payment</span>
+                <span>{isRtl ? "ماہانہ فیس اور ادائیگی کی تصدیق" : "Monthly Fee History & Payment Submission"}</span>
               </h3>
               <p className="text-xs text-slate-500">
-                Pay fee online using JazzCash / Easypaisa without visiting school counter.
+                {isRtl
+                  ? "فیس ادا کرنے کے بعد تفصیلات جمع کروائیں۔ پرنسپل کی تصدیق کے بعد رسید فعال ہو گی۔"
+                  : "Transfer via JazzCash, Easypaisa, Bank, or Cash, then submit payment details for Principal verification."}
               </p>
             </div>
 
             <div className="space-y-3">
               {feeRecords.map((fee) => {
                 const isPaid = fee.status === "PAID";
+                const isPendingVerification = fee.status === "PENDING_VERIFICATION";
+                const isRejected = fee.status === "REJECTED";
                 return (
                   <div
                     key={fee.id}
-                    className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    className={`p-4 sm:p-5 rounded-2xl bg-white border shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      isPendingVerification
+                        ? "border-amber-200 bg-amber-50/20"
+                        : isRejected
+                        ? "border-rose-200 bg-rose-50/20"
+                        : "border-slate-200/80"
+                    }`}
                   >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
+                    <div className="space-y-1.5 min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="font-extrabold text-slate-900 text-base">{fee.month} {fee.year}</span>
                         {isPaid ? (
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px] border border-emerald-200">
-                            PAID ✓
+                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px] border border-emerald-200">
+                            {isRtl ? "ادائیگی تصدیق شدہ ✓" : "PAID ✓"}
+                          </span>
+                        ) : isPendingVerification ? (
+                          <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 font-bold text-[10px] border border-amber-300 inline-flex items-center gap-1">
+                            <Clock className="w-3 h-3" />
+                            <span>{isRtl ? "پرنسپل کی تصدیق زیر التواء" : "Awaiting Principal Verification"}</span>
+                          </span>
+                        ) : isRejected ? (
+                          <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold text-[10px] border border-rose-200">
+                            {isRtl ? "مسترد شدہ — دوبارہ جمع کروائیں" : "NOT APPROVED — RE-SUBMIT"}
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold text-[10px] border border-rose-200">
-                            UNPAID
+                          <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold text-[10px] border border-rose-200">
+                            {isRtl ? "واجب الادا" : "UNPAID"}
                           </span>
                         )}
                       </div>
@@ -2366,10 +2668,23 @@ export default function StudentDashboard() {
                             • Method: {fee.payment_method} {fee.transaction_id ? `(${fee.transaction_id})` : ""}
                           </span>
                         )}
+                        {isPendingVerification && (
+                          <div className="mt-1 text-[11px] text-amber-800 font-medium">
+                            Submitted via <strong>{fee.submitted_method || "Transfer"}</strong>
+                            {fee.submitted_reference ? ` • Ref: ${fee.submitted_reference}` : ""}
+                            {fee.submitted_note ? ` • Note: "${fee.submitted_note}"` : ""}
+                          </div>
+                        )}
+                        {isRejected && (
+                          <div className="mt-1.5 p-2 rounded-lg bg-rose-50 border border-rose-200 text-[11px] text-rose-800 font-medium">
+                            <strong>Principal Note:</strong>{" "}
+                            {fee.rejection_reason || "Payment could not be verified. Please verify details and submit again."}
+                          </div>
+                        )}
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <button
                         type="button"
                         onClick={() => setSelectedFeeForReceipt(fee)}
@@ -2380,19 +2695,45 @@ export default function StudentDashboard() {
                         <span>{isPaid ? "Print Receipt" : "Print Slip"}</span>
                       </button>
 
-                      {!isPaid ? (
+                      {isPaid ? (
+                        <span className="text-xs text-emerald-700 font-semibold flex items-center gap-1 px-2 py-1">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>{isRtl ? "وصول شدہ" : "Payment Settled"}</span>
+                        </span>
+                      ) : isPendingVerification ? (
                         <button
-                          onClick={() => setPaymentModal({ record: fee, method: "JAZZCASH", txnId: "" })}
+                          type="button"
+                          disabled
+                          className="w-full sm:w-auto px-4 py-2 min-h-[44px] rounded-xl bg-amber-50 text-amber-800 border border-amber-200 font-bold text-xs flex items-center justify-center gap-1.5 opacity-90 cursor-not-allowed"
+                        >
+                          <Clock className="w-4 h-4" />
+                          <span>{isRtl ? "منظوری کا انتظار" : "Pending Approval"}</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPaymentModalError(null);
+                            setPaymentModal({
+                              record: fee,
+                              method: fee.submitted_method || "JAZZCASH",
+                              txnId: fee.submitted_reference || "",
+                              note: "",
+                            });
+                          }}
                           className="w-full sm:w-auto px-4 py-2 min-h-[44px] rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                         >
                           <CreditCard className="w-4 h-4" />
-                          <span>Pay Online</span>
+                          <span>
+                            {isRejected
+                              ? isRtl
+                                ? "دوبارہ جمع کروائیں"
+                                : "Re-Submit Payment"
+                              : isRtl
+                              ? "ادائیگی جمع کروائیں / ادا کر دی"
+                              : "Submit Payment / I Have Paid"}
+                          </span>
                         </button>
-                      ) : (
-                        <span className="text-xs text-emerald-700 font-semibold flex items-center gap-1 px-2 py-1">
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Payment Settled</span>
-                        </span>
                       )}
                     </div>
                   </div>
@@ -2627,7 +2968,17 @@ export default function StudentDashboard() {
                                 <div className="space-y-0.5">
                                   <div className="font-bold text-slate-900 text-sm">{slot.subject}</div>
                                   <div className="text-xs text-slate-500 flex items-center gap-1.5">
-                                    <span>Teacher: {slot.teacher_name || "Assigned Teacher"}</span>
+                                    <span>
+                                      Teacher:{" "}
+                                      <button
+                                        type="button"
+                                        onClick={() => openTeacherProfile(slot.teacher_id, slot.teacher_name)}
+                                        className="font-bold text-slate-700 cursor-pointer hover:text-emerald-700 hover:underline transition-colors"
+                                        title="View Teacher Profile"
+                                      >
+                                        {slot.teacher_name || "Assigned Teacher"}
+                                      </button>
+                                    </span>
                                   </div>
                                 </div>
 
@@ -2678,22 +3029,38 @@ export default function StudentDashboard() {
       )}
 
       {/* ========================================================================= */}
-      {/* MODAL: PAY VIA JAZZCASH / EASYPAISA */}
+      {/* MODAL: SUBMIT FEE PAYMENT FOR PRINCIPAL VERIFICATION */}
       {/* ========================================================================= */}
       {paymentModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
           <div className="w-full max-w-md max-h-[85vh] overflow-y-auto m-2 p-5 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-xl space-y-4 animate-scaleUp">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-bold text-slate-900 text-base">Pay School Fee</h3>
+              <div>
+                <h3 className="font-bold text-slate-900 text-base">
+                  {isRtl ? "فیس ادائیگی کی تصدیق جمع کروائیں" : "Submit Fee Payment for Approval"}
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  {isRtl
+                    ? "پرنسپل کی جانچ اور منظوری کے بعد فیس ادا شدہ قرار دی جائے گی۔"
+                    : "Your voucher updates to PAID after the Principal verifies payment."}
+                </p>
+              </div>
               <button
+                type="button"
                 onClick={() => setPaymentModal(null)}
-                className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-base font-semibold"
+                className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-base font-semibold cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
             <form onSubmit={handleCompletePayment} className="space-y-4 text-xs">
+              {paymentModalError && (
+                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold text-xs">
+                  {paymentModalError}
+                </div>
+              )}
+
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
                 <div className="flex items-center justify-between">
                   <span className="text-slate-500 font-medium">Month</span>
@@ -2709,12 +3076,14 @@ export default function StudentDashboard() {
 
               {/* Payment Method Selector */}
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Select Payment Option *</label>
-                <div className="grid grid-cols-3 gap-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Payment Method (Optional)
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <button
                     type="button"
                     onClick={() => setPaymentModal({ ...paymentModal, method: "JAZZCASH" })}
-                    className={`p-2.5 min-h-[44px] rounded-xl border text-center font-bold text-xs transition-all flex flex-col sm:flex-row items-center justify-center gap-1.5 ${
+                    className={`p-2 min-h-[44px] rounded-xl border text-center font-bold text-[11px] transition-all flex flex-col items-center justify-center gap-1 cursor-pointer ${
                       paymentModal.method === "JAZZCASH"
                         ? "bg-rose-50 border-rose-500 text-rose-700 shadow-2xs"
                         : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
@@ -2726,7 +3095,7 @@ export default function StudentDashboard() {
                   <button
                     type="button"
                     onClick={() => setPaymentModal({ ...paymentModal, method: "EASYPAISA" })}
-                    className={`p-2.5 min-h-[44px] rounded-xl border text-center font-bold text-xs transition-all flex flex-col sm:flex-row items-center justify-center gap-1.5 ${
+                    className={`p-2 min-h-[44px] rounded-xl border text-center font-bold text-[11px] transition-all flex flex-col items-center justify-center gap-1 cursor-pointer ${
                       paymentModal.method === "EASYPAISA"
                         ? "bg-emerald-50 border-emerald-500 text-emerald-700 shadow-2xs"
                         : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
@@ -2738,152 +3107,183 @@ export default function StudentDashboard() {
                   <button
                     type="button"
                     onClick={() => setPaymentModal({ ...paymentModal, method: "BANK_TRANSFER" })}
-                    className={`p-2.5 min-h-[44px] rounded-xl border text-center font-bold text-xs transition-all flex flex-col sm:flex-row items-center justify-center gap-1.5 ${
+                    className={`p-2 min-h-[44px] rounded-xl border text-center font-bold text-[11px] transition-all flex flex-col items-center justify-center gap-1 cursor-pointer ${
                       paymentModal.method === "BANK_TRANSFER"
                         ? "bg-blue-50 border-blue-500 text-blue-700 shadow-2xs"
                         : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                     }`}
                   >
                     <Landmark className="w-4 h-4 text-blue-600 flex-shrink-0" />
-                    <span>Bank Transfer</span>
+                    <span>Bank</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentModal({ ...paymentModal, method: "CASH" })}
+                    className={`p-2 min-h-[44px] rounded-xl border text-center font-bold text-[11px] transition-all flex flex-col items-center justify-center gap-1 cursor-pointer ${
+                      paymentModal.method === "CASH"
+                        ? "bg-amber-50 border-amber-500 text-amber-800 shadow-2xs"
+                        : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                    }`}
+                  >
+                    <CreditCard className="w-4 h-4 text-amber-600 flex-shrink-0" />
+                    <span>Cash Counter</span>
                   </button>
                 </div>
               </div>
 
               {/* Dynamic School Payment Instructions Scoped to School & Selected Method */}
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
-                <div className="flex items-center justify-between text-[11px] font-bold uppercase text-slate-400">
-                  <span>Transfer Fee To Official Account</span>
-                  <span className="text-emerald-700 font-semibold">Verified School Desk</span>
+              {paymentModal.method !== "CASH" ? (
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
+                  <div className="flex items-center justify-between text-[11px] font-bold uppercase text-slate-400">
+                    <span>Transfer Fee To Official Account</span>
+                    <span className="text-emerald-700 font-semibold">School Desk</span>
+                  </div>
+
+                  {paymentModal.method === "JAZZCASH" && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-500">Service:</span>
+                        <strong className="text-slate-900 font-bold">JazzCash Mobile Wallet</strong>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-500">Account Title:</span>
+                        <strong className="text-slate-900">{schoolData?.jazzcash_title || schoolData?.name || "School Official"}</strong>
+                      </div>
+                      <div className="flex items-center justify-between pt-1 border-t border-slate-200">
+                        <div>
+                          <span className="text-slate-500 text-[11px] block">Mobile / Till Number:</span>
+                          <strong className="text-slate-900 font-mono text-sm tracking-wider">
+                            {schoolData?.jazzcash_number || schoolData?.phone || "0300-4567890"}
+                          </strong>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(schoolData?.jazzcash_number || schoolData?.phone || "03004567890", "jazzcash")}
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold text-[11px] shadow-2xs flex items-center gap-1 transition-all"
+                        >
+                          {copiedText === "jazzcash" ? (
+                            <>
+                              <Check className="w-3 h-3 text-emerald-600" />
+                              <span className="text-emerald-700">Copied!</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3 text-slate-500" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {paymentModal.method === "EASYPAISA" && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-500">Service:</span>
+                        <strong className="text-slate-900 font-bold">Easypaisa Mobile Wallet</strong>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-500">Account Title:</span>
+                        <strong className="text-slate-900">{schoolData?.easypaisa_title || schoolData?.name || "School Official"}</strong>
+                      </div>
+                      <div className="flex items-center justify-between pt-1 border-t border-slate-200">
+                        <div>
+                          <span className="text-slate-500 text-[11px] block">Mobile / Till Number:</span>
+                          <strong className="text-slate-900 font-mono text-sm tracking-wider">
+                            {schoolData?.easypaisa_number || schoolData?.phone || "0300-4567890"}
+                          </strong>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(schoolData?.easypaisa_number || schoolData?.phone || "03004567890", "easypaisa")}
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold text-[11px] shadow-2xs flex items-center gap-1 transition-all"
+                        >
+                          {copiedText === "easypaisa" ? (
+                            <>
+                              <Check className="w-3 h-3 text-emerald-600" />
+                              <span className="text-emerald-700">Copied!</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3 text-slate-500" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {paymentModal.method === "BANK_TRANSFER" && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-500">Bank Name:</span>
+                        <strong className="text-slate-900 font-bold">{schoolData?.bank_name || "Meezan Bank Limited"}</strong>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-500">Account Title:</span>
+                        <strong className="text-slate-900">{schoolData?.bank_account_title || schoolData?.name || "School System"}</strong>
+                      </div>
+                      <div className="flex items-center justify-between pt-1 border-t border-slate-200">
+                        <div>
+                          <span className="text-slate-500 text-[11px] block">Account / IBAN:</span>
+                          <strong className="text-slate-900 font-mono text-xs tracking-wider break-all">
+                            {schoolData?.bank_account_number || "PK64MEZN0001020304050607"}
+                          </strong>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(schoolData?.bank_account_number || "PK64MEZN0001020304050607", "bank")}
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold text-[11px] shadow-2xs flex items-center gap-1 transition-all ml-2 flex-shrink-0"
+                        >
+                          {copiedText === "bank" ? (
+                            <>
+                              <Check className="w-3 h-3 text-emerald-600" />
+                              <span className="text-emerald-700">Copied!</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3 text-slate-500" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
+              ) : (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs">
+                  Paid by cash at the school fee counter? Add receipt/slip number below (optional) so the Principal can confirm.
+                </div>
+              )}
 
-                {paymentModal.method === "JAZZCASH" && (
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Service:</span>
-                      <strong className="text-slate-900 font-bold">JazzCash Mobile Wallet</strong>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Account Title:</span>
-                      <strong className="text-slate-900">{schoolData?.jazzcash_title || schoolData?.name || "School Official"}</strong>
-                    </div>
-                    <div className="flex items-center justify-between pt-1 border-t border-slate-200">
-                      <div>
-                        <span className="text-slate-500 text-[11px] block">Mobile / Till Number:</span>
-                        <strong className="text-slate-900 font-mono text-sm tracking-wider">
-                          {schoolData?.jazzcash_number || schoolData?.phone || "0300-4567890"}
-                        </strong>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleCopy(schoolData?.jazzcash_number || schoolData?.phone || "03004567890", "jazzcash")}
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold text-[11px] shadow-2xs flex items-center gap-1 transition-all"
-                      >
-                        {copiedText === "jazzcash" ? (
-                          <>
-                            <Check className="w-3 h-3 text-emerald-600" />
-                            <span className="text-emerald-700">Copied!</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3 h-3 text-slate-500" />
-                            <span>Copy</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {paymentModal.method === "EASYPAISA" && (
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Service:</span>
-                      <strong className="text-slate-900 font-bold">Easypaisa Mobile Wallet</strong>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Account Title:</span>
-                      <strong className="text-slate-900">{schoolData?.easypaisa_title || schoolData?.name || "School Official"}</strong>
-                    </div>
-                    <div className="flex items-center justify-between pt-1 border-t border-slate-200">
-                      <div>
-                        <span className="text-slate-500 text-[11px] block">Mobile / Till Number:</span>
-                        <strong className="text-slate-900 font-mono text-sm tracking-wider">
-                          {schoolData?.easypaisa_number || schoolData?.phone || "0300-4567890"}
-                        </strong>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleCopy(schoolData?.easypaisa_number || schoolData?.phone || "03004567890", "easypaisa")}
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold text-[11px] shadow-2xs flex items-center gap-1 transition-all"
-                      >
-                        {copiedText === "easypaisa" ? (
-                          <>
-                            <Check className="w-3 h-3 text-emerald-600" />
-                            <span className="text-emerald-700">Copied!</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3 h-3 text-slate-500" />
-                            <span>Copy</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {paymentModal.method === "BANK_TRANSFER" && (
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Bank Name:</span>
-                      <strong className="text-slate-900 font-bold">{schoolData?.bank_name || "Meezan Bank Limited"}</strong>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Account Title:</span>
-                      <strong className="text-slate-900">{schoolData?.bank_account_title || schoolData?.name || "School System"}</strong>
-                    </div>
-                    <div className="flex items-center justify-between pt-1 border-t border-slate-200">
-                      <div>
-                        <span className="text-slate-500 text-[11px] block">Account / IBAN:</span>
-                        <strong className="text-slate-900 font-mono text-xs tracking-wider break-all">
-                          {schoolData?.bank_account_number || "PK64MEZN0001020304050607"}
-                        </strong>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleCopy(schoolData?.bank_account_number || "PK64MEZN0001020304050607", "bank")}
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold text-[11px] shadow-2xs flex items-center gap-1 transition-all ml-2 flex-shrink-0"
-                      >
-                        {copiedText === "bank" ? (
-                          <>
-                            <Check className="w-3 h-3 text-emerald-600" />
-                            <span className="text-emerald-700">Copied!</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3 h-3 text-slate-500" />
-                            <span>Copy</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Transaction ID */}
+              {/* Optional Transaction / Receipt Reference */}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Enter Transaction ID (TID) from SMS *
+                  Transaction / Receipt Reference (Optional)
                 </label>
                 <input
                   type="text"
-                  required
-                  placeholder="e.g. JC-992011 or 089421"
+                  placeholder="e.g. JC-992011 or Counter Slip #42"
                   value={paymentModal.txnId}
                   onChange={(e) => setPaymentModal({ ...paymentModal, txnId: e.target.value })}
                   className="w-full px-3.5 py-2.5 min-h-[44px] text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
+                />
+              </div>
+
+              {/* Optional Note */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Note for Principal / Accounts (Optional)
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="e.g. Sent from father's JazzCash account at 2:15 PM"
+                  value={paymentModal.note}
+                  onChange={(e) => setPaymentModal({ ...paymentModal, note: e.target.value })}
+                  className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
                 />
               </div>
 
@@ -2891,15 +3291,15 @@ export default function StudentDashboard() {
                 <button
                   type="button"
                   onClick={() => setPaymentModal(null)}
-                  className="px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 text-slate-600 font-semibold hover:bg-slate-50"
+                  className="px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 min-h-[44px] rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-bold shadow-sm"
+                  className="px-5 py-2.5 min-h-[44px] rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-bold shadow-sm cursor-pointer"
                 >
-                  Verify & Mark Paid
+                  {isRtl ? "تصدیق کے لیے جمع کروائیں" : "Submit for Principal Verification"}
                 </button>
               </div>
             </form>
@@ -3054,6 +3454,15 @@ export default function StudentDashboard() {
           </div>
         </div>
       )}
+      {/* Teacher Profile Modal (Read-Only for Student / Parent) */}
+      <StaffProfileModal
+        staff={selectedTeacherForProfile}
+        onClose={() => setSelectedTeacherForProfile(null)}
+        schoolData={schoolData}
+        classesList={classesDirectory}
+        isRtl={isRtl}
+        canManageStatus={false}
+      />
     </DashboardShell>
   );
 }

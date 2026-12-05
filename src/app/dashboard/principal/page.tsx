@@ -74,6 +74,9 @@ import {
   getAnnouncements,
   addAnnouncement,
   getFeeRecords,
+  getPendingFeeVerifications,
+  approveFeeVerification,
+  rejectFeeVerification,
   updateFeeStatus,
   adjustFeeRecordAmount,
   updateFeeRecordAmount,
@@ -86,8 +89,12 @@ import {
   getStaffAttendance,
   getStaffAttendanceStats,
   saveStaffAttendanceRecord,
-  getStaffTodayRecord,
-  getStaffAttendanceHistory,
+  getStaffMonthlyAttendanceSummary,
+  updateStaffStatus,
+  deleteStaffMember,
+  updateStudentStatus,
+  deleteStudent,
+  deleteAnnouncement,
   getDailyAttendance,
   bulkPromoteStudents,
   getTodayDateStr,
@@ -97,6 +104,7 @@ import {
 } from "@/lib/store";
 import {
   User,
+  AccountStatus,
   School,
   SchoolClass,
   Student,
@@ -116,7 +124,10 @@ import { useNotifications } from "@/context/NotificationContext";
 import DashboardShell from "@/components/DashboardShell";
 import UserSettingsTab from "@/components/UserSettingsTab";
 import StudentProfileModal from "@/components/StudentProfileModal";
+import StaffProfileModal from "@/components/StaffProfileModal";
 import FeeReceiptModal from "@/components/FeeReceiptModal";
+import PaginationControls from "@/components/PaginationControls";
+import ConfirmActionModal from "@/components/ConfirmActionModal";
 import { SparklineGreenWave, SparklineBluePulse, MiniBarChart, SparklineAmberWave } from "@/components/MiniCharts";
 import {
   getFeeReminderWhatsAppUrl,
@@ -189,9 +200,41 @@ export default function PrincipalDashboard() {
   const [feeMonth, setFeeMonth] = useState<string>("November");
   const [feeYear, setFeeYear] = useState<number>(2026);
   const [feeClassFilter, setFeeClassFilter] = useState<string>("ALL");
-  const [feeStatusFilter, setFeeStatusFilter] = useState<"ALL" | "PAID" | "UNPAID">("ALL");
+  const [feeStatusFilter, setFeeStatusFilter] = useState<"ALL" | "PAID" | "UNPAID" | "PENDING_VERIFICATION" | "REJECTED">("ALL");
   const [feeRecordsList, setFeeRecordsList] = useState<FeeRecord[]>([]);
+  const [pendingVerificationsList, setPendingVerificationsList] = useState<FeeRecord[]>([]);
+  const [rejectFeeModal, setRejectFeeModal] = useState<{ record: FeeRecord; reason: string } | null>(null);
   const [feeSummary, setFeeSummary] = useState<any>(null);
+
+  // Directory Search, Filter & Monthly Summary States
+  const PAGE_SIZE = 10;
+  const nowDate = new Date();
+  const [classSearchQuery, setClassSearchQuery] = useState("");
+  const [classesPage, setClassesPage] = useState(1);
+
+  const [staffMgmtSearchQuery, setStaffMgmtSearchQuery] = useState("");
+  const [staffMgmtStatusFilter, setStaffMgmtStatusFilter] = useState<"ALL" | AccountStatus>("ALL");
+  const [staffSummaryMonth, setStaffSummaryMonth] = useState<number>(nowDate.getMonth());
+  const [staffSummaryYear, setStaffSummaryYear] = useState<number>(nowDate.getFullYear());
+  const [staffMgmtPage, setStaffMgmtPage] = useState(1);
+
+  const [staffAttPage, setStaffAttPage] = useState(1);
+
+  const [studentSearchQuery, setStudentSearchQuery] = useState("");
+  const [studentClassFilter, setStudentClassFilter] = useState<string>("ALL");
+  const [studentStatusFilter, setStudentStatusFilter] = useState<"ALL" | AccountStatus>("ALL");
+  const [studentsPage, setStudentsPage] = useState(1);
+
+  const [feesPage, setFeesPage] = useState(1);
+  const [announcementsPage, setAnnouncementsPage] = useState(1);
+
+  const [confirmDeleteModal, setConfirmDeleteModal] = useState<{
+    type: "STAFF" | "STUDENT" | "ANNOUNCEMENT";
+    id: string;
+    title: string;
+    description: string;
+  } | null>(null);
+  const [directoryActionNotice, setDirectoryActionNotice] = useState<string | null>(null);
 
   // Modals & Action States
   const [markPaidModal, setMarkPaidModal] = useState<{ record: FeeRecord; method: PaymentMethod; txnId: string } | null>(null);
@@ -469,10 +512,276 @@ export default function PrincipalDashboard() {
   // Daily School Pulse Analytics
   const unmarkedStaff = useMemo(() => {
     return staffList.filter((staff) => {
+      if ((staff.status || "ACTIVE") !== "ACTIVE") return false;
       const rec = staffAttendanceList.find((r) => r.user_id === staff.id);
       return !rec || rec.status === "ABSENT";
     });
   }, [staffList, staffAttendanceList]);
+
+  // Helper to open Staff Profile Modal by ID or Name
+  const openStaffProfile = (staffId?: string, staffName?: string) => {
+    if (!staffId && !staffName) return;
+    const cleanName = (staffName || "").trim().toLowerCase();
+    if (cleanName === "unassigned") return;
+
+    const matched =
+      staffList.find((u) => (staffId && u.id === staffId) || (cleanName && u.name.trim().toLowerCase() === cleanName)) ||
+      null;
+    if (matched) {
+      setSelectedStaffForProfile(matched);
+    } else if (staffName && currentUser) {
+      // Fallback profile view for named teacher not yet in staffList
+      setSelectedStaffForProfile({
+        id: staffId || `tch-ref-${cleanName.replace(/\s+/g, "-")}`,
+        school_id: currentUser.school_id,
+        name: staffName.trim(),
+        identifier: "STAFF",
+        role: "TEACHER",
+        status: "ACTIVE",
+        created_at: new Date().toISOString(),
+      });
+    }
+  };
+
+  // Filtered & Paginated Data Memos (10 entries per page)
+  const filteredClasses = useMemo(() => {
+    const q = classSearchQuery.trim().toLowerCase();
+    if (!q) return classesList;
+    return classesList.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.section.toLowerCase().includes(q) ||
+        (c.class_teacher_name || "").toLowerCase().includes(q)
+    );
+  }, [classesList, classSearchQuery]);
+
+  const paginatedClasses = useMemo(() => {
+    const start = (classesPage - 1) * PAGE_SIZE;
+    return filteredClasses.slice(start, start + PAGE_SIZE);
+  }, [filteredClasses, classesPage]);
+
+  const filteredStaffMgmt = useMemo(() => {
+    const q = staffMgmtSearchQuery.trim().toLowerCase();
+    return staffList.filter((st) => {
+      const stStatus: AccountStatus = (st.status as AccountStatus) || "ACTIVE";
+      const matchesStatus = staffMgmtStatusFilter === "ALL" || stStatus === staffMgmtStatusFilter;
+      const matchesQuery =
+        !q ||
+        st.name.toLowerCase().includes(q) ||
+        (st.identifier || "").toLowerCase().includes(q) ||
+        st.role.toLowerCase().includes(q) ||
+        (st.phone || "").toLowerCase().includes(q) ||
+        (st.email || "").toLowerCase().includes(q);
+      return matchesStatus && matchesQuery;
+    });
+  }, [staffList, staffMgmtSearchQuery, staffMgmtStatusFilter]);
+
+  const paginatedStaffMgmt = useMemo(() => {
+    const start = (staffMgmtPage - 1) * PAGE_SIZE;
+    return filteredStaffMgmt.slice(start, start + PAGE_SIZE);
+  }, [filteredStaffMgmt, staffMgmtPage]);
+
+  const filteredStaffAttendance = useMemo(() => {
+    const q = staffSearchQuery.toLowerCase().trim();
+    return staffAttendanceList.filter((rec) => {
+      const matchesStatus = staffStatusFilter === "ALL" || rec.status === staffStatusFilter;
+      const matchesRole = staffRoleFilter === "ALL" || rec.user_role === staffRoleFilter;
+      const matchesSearch =
+        !q ||
+        (rec.user_name || "").toLowerCase().includes(q) ||
+        (rec.user_identifier || "").toLowerCase().includes(q) ||
+        (rec.user_phone || "").toLowerCase().includes(q);
+      return matchesStatus && matchesRole && matchesSearch;
+    });
+  }, [staffAttendanceList, staffStatusFilter, staffRoleFilter, staffSearchQuery]);
+
+  const paginatedStaffAttendance = useMemo(() => {
+    const start = (staffAttPage - 1) * PAGE_SIZE;
+    return filteredStaffAttendance.slice(start, start + PAGE_SIZE);
+  }, [filteredStaffAttendance, staffAttPage]);
+
+  const filteredStudents = useMemo(() => {
+    const q = studentSearchQuery.trim().toLowerCase();
+    return studentsList.filter((std) => {
+      const stStatus: AccountStatus = (std.status as AccountStatus) || "ACTIVE";
+      const matchesClass = studentClassFilter === "ALL" || std.class_id === studentClassFilter;
+      const matchesStatus = studentStatusFilter === "ALL" || stStatus === studentStatusFilter;
+      const matchesQuery =
+        !q ||
+        std.name.toLowerCase().includes(q) ||
+        (std.roll_no || "").toLowerCase().includes(q) ||
+        (std.student_id || "").toLowerCase().includes(q) ||
+        (std.parent_whatsapp || "").toLowerCase().includes(q);
+      return matchesClass && matchesStatus && matchesQuery;
+    });
+  }, [studentsList, studentClassFilter, studentStatusFilter, studentSearchQuery]);
+
+  const paginatedStudents = useMemo(() => {
+    const start = (studentsPage - 1) * PAGE_SIZE;
+    return filteredStudents.slice(start, start + PAGE_SIZE);
+  }, [filteredStudents, studentsPage]);
+
+  const paginatedFeeRecords = useMemo(() => {
+    const start = (feesPage - 1) * PAGE_SIZE;
+    return feeRecordsList.slice(start, start + PAGE_SIZE);
+  }, [feeRecordsList, feesPage]);
+
+  const paginatedAnnouncements = useMemo(() => {
+    const start = (announcementsPage - 1) * PAGE_SIZE;
+    return announcementsList.slice(start, start + PAGE_SIZE);
+  }, [announcementsList, announcementsPage]);
+
+  // Reset pagination to page 1 when search or filters change
+  useEffect(() => {
+    setClassesPage(1);
+  }, [classSearchQuery]);
+
+  useEffect(() => {
+    setStaffMgmtPage(1);
+  }, [staffMgmtSearchQuery, staffMgmtStatusFilter]);
+
+  useEffect(() => {
+    setStaffAttPage(1);
+  }, [staffSearchQuery, staffRoleFilter, staffStatusFilter, staffAttendanceDate]);
+
+  useEffect(() => {
+    setStudentsPage(1);
+  }, [studentSearchQuery, studentClassFilter, studentStatusFilter]);
+
+  useEffect(() => {
+    setFeesPage(1);
+  }, [feeMonth, feeYear, feeClassFilter, feeStatusFilter]);
+
+  // Account Status & Permanent Delete Handlers
+  const handleChangeStaffStatus = (staff: User, newStatus: AccountStatus) => {
+    if (!currentUser) return;
+    const res = updateStaffStatus(currentUser.school_id, staff.id, newStatus);
+    if (res.success && res.staff) {
+      if (selectedStaffForProfile?.id === staff.id) {
+        setSelectedStaffForProfile(res.staff);
+      }
+      notify({
+        title: "Staff Status Updated",
+        title_ur: "اسٹاف اسٹیٹس تبدیل",
+        message: `${staff.name} account status set to ${newStatus}.`,
+        message_ur: `${staff.name} کا اسٹیٹس ${newStatus} کر دیا گیا۔`,
+        type: newStatus === "ACTIVE" ? "SUCCESS" : "WARNING",
+        category: "STAFF",
+        target_role: "PRINCIPAL",
+      });
+      setDirectoryActionNotice(`✓ ${staff.name} is now ${newStatus}.`);
+      setTimeout(() => setDirectoryActionNotice(null), 4000);
+      refreshAll();
+    }
+  };
+
+  const handleChangeStudentStatus = (student: Student, newStatus: AccountStatus) => {
+    if (!currentUser) return;
+    const res = updateStudentStatus(currentUser.school_id, student.id, newStatus);
+    if (res.success && res.student) {
+      if (selectedStudentForProfile?.id === student.id) {
+        setSelectedStudentForProfile(res.student);
+      }
+      notify({
+        title: "Student Status Updated",
+        title_ur: "طالب علم اسٹیٹس تبدیل",
+        message: `${student.name} account status set to ${newStatus}.`,
+        message_ur: `${student.name} کا اسٹیٹس ${newStatus} کر دیا گیا۔`,
+        type: newStatus === "ACTIVE" ? "SUCCESS" : "WARNING",
+        category: "ADMISSION",
+        target_role: "PRINCIPAL",
+      });
+      setDirectoryActionNotice(`✓ ${student.name} is now ${newStatus}.`);
+      setTimeout(() => setDirectoryActionNotice(null), 4000);
+      refreshAll();
+    }
+  };
+
+  const handleExecuteConfirmedDelete = () => {
+    if (!currentUser || !confirmDeleteModal) return;
+
+    if (confirmDeleteModal.type === "STAFF") {
+      const res = deleteStaffMember(currentUser.school_id, confirmDeleteModal.id);
+      if (res.success) {
+        if (selectedStaffForProfile?.id === confirmDeleteModal.id) {
+          setSelectedStaffForProfile(null);
+        }
+        notify({
+          title: "Staff Member Deleted",
+          title_ur: "اسٹاف ممبر حذف کر دیا گیا",
+          message: `${res.deletedName || "Staff member"} permanently removed from directory and login access revoked.`,
+          message_ur: `اسٹاف ممبر کو مستقل طور پر حذف کر دیا گیا۔`,
+          type: "WARNING",
+          category: "STAFF",
+          target_role: "PRINCIPAL",
+        });
+        setDirectoryActionNotice(`✓ ${res.deletedName || "Staff member"} deleted permanently.`);
+        setTimeout(() => setDirectoryActionNotice(null), 4000);
+      }
+    } else if (confirmDeleteModal.type === "STUDENT") {
+      const res = deleteStudent(currentUser.school_id, confirmDeleteModal.id);
+      if (res.success) {
+        if (selectedStudentForProfile?.id === confirmDeleteModal.id) {
+          setSelectedStudentForProfile(null);
+        }
+        notify({
+          title: "Student Record Deleted",
+          title_ur: "طالب علم کا ریکارڈ حذف",
+          message: `${res.deletedName || "Student"} permanently removed along with pending portal access.`,
+          message_ur: `طالب علم کا ریکارڈ کامیابی سے حذف کر دیا گیا۔`,
+          type: "WARNING",
+          category: "ADMISSION",
+          target_role: "PRINCIPAL",
+        });
+        setDirectoryActionNotice(`✓ ${res.deletedName || "Student"} deleted permanently.`);
+        setTimeout(() => setDirectoryActionNotice(null), 4000);
+      }
+    } else if (confirmDeleteModal.type === "ANNOUNCEMENT") {
+      const res = deleteAnnouncement(currentUser.school_id, confirmDeleteModal.id);
+      if (res.success) {
+        notify({
+          title: "Announcement Deleted",
+          title_ur: "اعلان حذف کر دیا گیا",
+          message: "Circular removed from Principal, Teacher, and Parent portals.",
+          message_ur: "اعلان تمام پورٹلز سے کامیابی سے حذف کر دیا گیا۔",
+          type: "INFO",
+          category: "ANNOUNCEMENT",
+          target_role: "PRINCIPAL",
+        });
+        setAnnouncementSentNotice("✓ Announcement permanently deleted from all feeds.");
+        setTimeout(() => setAnnouncementSentNotice(null), 4000);
+      }
+    }
+
+    setConfirmDeleteModal(null);
+    refreshAll();
+  };
+
+  const renderStatusBadge = (status?: AccountStatus) => {
+    const val: AccountStatus = (status as AccountStatus) || "ACTIVE";
+    if (val === "SUSPENDED") {
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-rose-50 text-rose-700 border border-rose-200">
+          <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+          Suspended
+        </span>
+      );
+    }
+    if (val === "INACTIVE") {
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-50 text-amber-800 border border-amber-200">
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+          Inactive
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
+        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+        Active
+      </span>
+    );
+  };
 
   const lateStaff = useMemo(() => {
     return staffAttendanceList.filter((r) => r.status === "LATE");
@@ -508,7 +817,7 @@ export default function PrincipalDashboard() {
       const tgtId = classesList[1].id;
       setPromoteSourceClassId(srcId);
       setPromoteTargetClassId(tgtId);
-      const srcStudents = studentsList.filter((s) => s.class_id === srcId);
+      const srcStudents = studentsList.filter((s) => s.class_id === srcId && (s.status || "ACTIVE") === "ACTIVE");
       setSelectedStudentIdsForPromotion(srcStudents.map((s) => s.id));
       const initialRolls: Record<string, string> = {};
       srcStudents.forEach((s) => {
@@ -518,7 +827,9 @@ export default function PrincipalDashboard() {
     } else if (classesList.length === 1) {
       setPromoteSourceClassId(classesList[0].id);
       setPromoteTargetClassId("");
-      const srcStudents = studentsList.filter((s) => s.class_id === classesList[0].id);
+      const srcStudents = studentsList.filter(
+        (s) => s.class_id === classesList[0].id && (s.status || "ACTIVE") === "ACTIVE"
+      );
       setSelectedStudentIdsForPromotion(srcStudents.map((s) => s.id));
     }
     setUpdateRollNumbers(false);
@@ -527,7 +838,9 @@ export default function PrincipalDashboard() {
 
   const handleSourceClassChange = (newSrcId: string) => {
     setPromoteSourceClassId(newSrcId);
-    const srcStudents = studentsList.filter((s) => s.class_id === newSrcId);
+    const srcStudents = studentsList.filter(
+      (s) => s.class_id === newSrcId && (s.status || "ACTIVE") === "ACTIVE"
+    );
     setSelectedStudentIdsForPromotion(srcStudents.map((s) => s.id));
     const initialRolls: Record<string, string> = {};
     srcStudents.forEach((s) => {
@@ -633,7 +946,7 @@ export default function PrincipalDashboard() {
   };
 
   const openCreatePeriod = (day?: DayOfWeek) => {
-    const teachers = staffList.filter((s) => s.role === "TEACHER");
+    const teachers = staffList.filter((s) => s.role === "TEACHER" && (s.status || "ACTIVE") === "ACTIVE");
     const defaultTeacherId = teachers.length > 0 ? teachers[0].id : "";
     const targetDay = day || "MON";
     setEditingPeriod(null);
@@ -669,7 +982,7 @@ export default function PrincipalDashboard() {
     if (!currentUser || !selectedTimetableClass) return;
 
     if (!periodFormData.teacher_id) {
-      const teachers = staffList.filter((s) => s.role === "TEACHER");
+      const teachers = staffList.filter((s) => s.role === "TEACHER" && (s.status || "ACTIVE") === "ACTIVE");
       if (teachers.length > 0) {
         periodFormData.teacher_id = teachers[0].id;
       }
@@ -719,7 +1032,7 @@ export default function PrincipalDashboard() {
     month: string,
     year: number,
     classFilter: string,
-    statusFilter: "ALL" | "PAID" | "UNPAID"
+    statusFilter: "ALL" | "PAID" | "UNPAID" | "PENDING_VERIFICATION" | "REJECTED"
   ) => {
     const records = getFeeRecords(school_id, {
       month,
@@ -728,12 +1041,25 @@ export default function PrincipalDashboard() {
       status: statusFilter !== "ALL" ? statusFilter : undefined,
     });
     setFeeRecordsList(records);
+    setPendingVerificationsList(getPendingFeeVerifications(school_id));
     const summary = getFeeSummary(school_id, month, year);
     setFeeSummary(summary);
   };
 
   useEffect(() => {
     refreshAll();
+    const handleFeeSync = () => {
+      const user = getCurrentUser();
+      if (user) {
+        setPendingVerificationsList(getPendingFeeVerifications(user.school_id));
+      }
+    };
+    window.addEventListener("attendlix:fees-updated", handleFeeSync);
+    window.addEventListener("storage", handleFeeSync);
+    return () => {
+      window.removeEventListener("attendlix:fees-updated", handleFeeSync);
+      window.removeEventListener("storage", handleFeeSync);
+    };
   }, []);
 
   // Handle Fee Filter changes
@@ -777,6 +1103,77 @@ export default function PrincipalDashboard() {
     if (currentUser) {
       refreshFees(currentUser.school_id, feeMonth, feeYear, feeClassFilter, feeStatusFilter);
     }
+    setTimeout(() => setFeeActionNotice(null), 5000);
+  };
+
+  const handleApproveVerification = (rec: FeeRecord) => {
+    if (!currentUser) return;
+    const approved = approveFeeVerification(currentUser.school_id, rec.id, currentUser.name);
+    if (!approved) return;
+
+    notify({
+      title: "Fee Payment Approved",
+      title_ur: "فیس ادائیگی منظور کر لی گئی",
+      message: `Approved PKR ${(rec.amount || 0).toLocaleString()} for ${rec.student_name} (${rec.month} ${rec.year}). Marked as PAID.`,
+      message_ur: `${rec.student_name} کی ${rec.month} کی فیس منظور اور ادا شدہ قرار دے دی گئی۔`,
+      type: "SUCCESS",
+      category: "FEE",
+      target_role: "PRINCIPAL",
+    });
+    notify({
+      title: "Fee Payment Approved! 🎉",
+      title_ur: "فیس ادائیگی کی تصدیق ہو گئی! 🎉",
+      message: `Your payment of PKR ${(rec.amount || 0).toLocaleString()} for ${rec.month} ${rec.year} has been verified & approved. Receipt is now ready.`,
+      message_ur: `آپ کی ${rec.month} ${rec.year} کی فیس منظور ہو گئی ہے۔ رسید ڈاؤن لوڈ کے لیے تیار ہے۔`,
+      type: "SUCCESS",
+      category: "FEE",
+      target_role: "STUDENT_PARENT",
+    });
+
+    setFeeActionNotice(
+      `✓ Approved payment for ${rec.student_name} (${rec.month} ${rec.year}) — marked as PAID.`
+    );
+    refreshFees(currentUser.school_id, feeMonth, feeYear, feeClassFilter, feeStatusFilter);
+    setTimeout(() => setFeeActionNotice(null), 5000);
+  };
+
+  const handleConfirmRejectVerification = () => {
+    if (!currentUser || !rejectFeeModal) return;
+    const rec = rejectFeeModal.record;
+    const rejected = rejectFeeVerification(
+      currentUser.school_id,
+      rec.id,
+      rejectFeeModal.reason,
+      currentUser.name
+    );
+    if (!rejected) return;
+
+    notify({
+      title: "Fee Submission Rejected",
+      title_ur: "فیس درخواست مسترد",
+      message: `Rejected fee submission for ${rec.student_name} (${rec.month} ${rec.year}). Student can re-submit.`,
+      message_ur: `${rec.student_name} کی فیس تصدیق کی درخواست مسترد کر دی گئی۔`,
+      type: "WARNING",
+      category: "FEE",
+      target_role: "PRINCIPAL",
+    });
+    notify({
+      title: "Fee Verification Not Approved",
+      title_ur: "فیس کی تصدیق مسترد",
+      message: `Your fee submission for ${rec.month} ${rec.year} was not approved.${
+        rejectFeeModal.reason ? ` Reason: ${rejectFeeModal.reason}` : ""
+      } Please check details and re-submit.`,
+      message_ur: `${rec.month} ${rec.year} کی فیس تصدیق نہ ہو سکی۔ براہ کرم تفصیلات چیک کر کے دوبارہ جمع کروائیں۔`,
+      type: "WARNING",
+      category: "FEE",
+      target_role: "STUDENT_PARENT",
+    });
+
+    setFeeActionNotice(
+      `Fee submission for ${rec.student_name} (${rec.month} ${rec.year}) rejected — student notified to re-submit.`
+    );
+    setRejectFeeModal(null);
+    refreshFees(currentUser.school_id, feeMonth, feeYear, feeClassFilter, feeStatusFilter);
     setTimeout(() => setFeeActionNotice(null), 5000);
   };
 
@@ -1260,7 +1657,13 @@ export default function PrincipalDashboard() {
                         className="bg-white p-2 rounded-lg border border-slate-200 flex items-center justify-between gap-2 shadow-2xs"
                       >
                         <div className="min-w-0">
-                          <div className="font-bold text-slate-900 text-xs truncate">{staff.name}</div>
+                          <button
+                            type="button"
+                            onClick={() => openStaffProfile(staff.id, staff.name)}
+                            className="font-bold text-slate-900 text-xs truncate cursor-pointer hover:text-emerald-700 hover:underline text-left block max-w-full"
+                          >
+                            {staff.name}
+                          </button>
                           <div className="text-[10px] text-slate-400 truncate">{staff.role} • {staff.phone}</div>
                         </div>
                         <button
@@ -1418,7 +1821,20 @@ export default function PrincipalDashboard() {
                         <div className="font-bold text-slate-900 text-sm">
                           {c.name} - Section {c.section}
                         </div>
-                        <div className="text-xs text-slate-500">Teacher: {c.class_teacher_name || "Unassigned"}</div>
+                        <div className="text-xs text-slate-500">
+                          Teacher:{" "}
+                          {c.class_teacher_name && c.class_teacher_name !== "Unassigned" ? (
+                            <button
+                              type="button"
+                              onClick={() => openStaffProfile(undefined, c.class_teacher_name)}
+                              className="font-semibold text-slate-700 cursor-pointer hover:text-emerald-700 hover:underline transition-colors"
+                            >
+                              {c.class_teacher_name}
+                            </button>
+                          ) : (
+                            <span>Unassigned</span>
+                          )}
+                        </div>
                       </div>
                       <span className="px-3 py-1 rounded-full bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700">
                         {c.student_count || 0} Students
@@ -1540,10 +1956,23 @@ export default function PrincipalDashboard() {
                 </div>
               </div>
 
-              <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-1">
-                <span className="text-xs font-semibold text-rose-700 uppercase">Unpaid / Defaulters</span>
-                <div className="text-3xl font-extrabold text-rose-600">{feeSummary?.unpaidCount || 0}</div>
-                <div className="text-[11px] text-rose-700 font-medium">WhatsApp reminders ready</div>
+              <div
+                onClick={() => setFeeStatusFilter(pendingVerificationsList.length > 0 ? "PENDING_VERIFICATION" : "UNPAID")}
+                className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-1 cursor-pointer hover:border-amber-300 transition-colors"
+                title="Click to filter pending fee records"
+              >
+                <span className="text-xs font-semibold text-amber-700 uppercase flex items-center justify-between">
+                  <span>Pending Approvals</span>
+                  {pendingVerificationsList.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-extrabold">
+                      {pendingVerificationsList.length} New
+                    </span>
+                  )}
+                </span>
+                <div className="text-3xl font-extrabold text-amber-600">{pendingVerificationsList.length}</div>
+                <div className="text-[11px] text-slate-500 font-medium">
+                  {feeSummary?.unpaidCount || 0} total unpaid in {feeMonth}
+                </div>
               </div>
 
               <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-1">
@@ -1555,6 +1984,109 @@ export default function PrincipalDashboard() {
                   PKR {(feeSummary?.totalPendingPKR || 0).toLocaleString()} pending
                 </div>
               </div>
+            </div>
+
+            {/* Dedicated Pending Payment Verifications Queue */}
+            <div className="rounded-2xl bg-white border border-amber-200/90 shadow-2xs overflow-hidden">
+              <div className="px-4 sm:px-5 py-3.5 bg-amber-50/70 border-b border-amber-200/80 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center">
+                    <Clock className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                      <span>Pending Fee Verifications</span>
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-600 text-white">
+                        {pendingVerificationsList.length}
+                      </span>
+                    </h3>
+                    <p className="text-[11px] text-slate-600">
+                      Review student payment claims below before marking vouchers as PAID.
+                    </p>
+                  </div>
+                </div>
+                {pendingVerificationsList.length > 0 && feeStatusFilter !== "PENDING_VERIFICATION" && (
+                  <button
+                    type="button"
+                    onClick={() => setFeeStatusFilter("PENDING_VERIFICATION")}
+                    className="px-3 py-1.5 min-h-[36px] rounded-xl bg-white hover:bg-amber-50 text-amber-900 border border-amber-200 text-xs font-bold shadow-2xs cursor-pointer"
+                  >
+                    Filter Table to Pending
+                  </button>
+                )}
+              </div>
+
+              {pendingVerificationsList.length === 0 ? (
+                <div className="p-4 text-xs text-slate-500 flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                  <span>No student payment claims awaiting verification right now.</span>
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {pendingVerificationsList.map((pv) => (
+                    <div
+                      key={pv.id}
+                      className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 hover:bg-amber-50/20 transition-colors"
+                    >
+                      <div className="space-y-1 min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-extrabold text-slate-900 text-sm">{pv.student_name}</span>
+                          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-semibold">
+                            Roll #{pv.roll_no} • {pv.class_name} ({pv.section})
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold">
+                            {pv.month} {pv.year}
+                          </span>
+                          <span className="font-extrabold text-emerald-800 text-xs">
+                            PKR {(pv.amount || 0).toLocaleString()}
+                          </span>
+                        </div>
+
+                        <div className="text-xs text-slate-600 flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <span>
+                            Method: <strong className="text-slate-900">{pv.submitted_method || "Transfer"}</strong>
+                          </span>
+                          {pv.submitted_reference && (
+                            <span className="font-mono text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded text-[11px]">
+                              Ref: {pv.submitted_reference}
+                            </span>
+                          )}
+                          {pv.submitted_at && (
+                            <span className="text-slate-400">
+                              Submitted {new Date(pv.submitted_at).toLocaleString("en-PK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                            </span>
+                          )}
+                        </div>
+
+                        {pv.submitted_note && (
+                          <div className="text-[11px] text-slate-600 italic">
+                            Note: &ldquo;{pv.submitted_note}&rdquo;
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleApproveVerification(pv)}
+                          className="px-4 py-2 min-h-[44px] rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-bold text-xs shadow-2xs flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>Approve (Mark Paid)</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRejectFeeModal({ record: pv, reason: "" })}
+                          className="px-3.5 py-2 min-h-[44px] rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                          <span>Reject</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Filters Bar: Class + Month + Status */}
@@ -1597,17 +2129,28 @@ export default function PrincipalDashboard() {
               <div>
                 <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Status Filter</label>
                 <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none p-0.5 rounded-xl border border-slate-200 bg-slate-50">
-                  {(["ALL", "PAID", "UNPAID"] as const).map((st) => (
+                  {(
+                    [
+                      { id: "ALL", label: "ALL" },
+                      {
+                        id: "PENDING_VERIFICATION",
+                        label: `Pending Approval${pendingVerificationsList.length > 0 ? ` (${pendingVerificationsList.length})` : ""}`,
+                      },
+                      { id: "PAID", label: "PAID" },
+                      { id: "UNPAID", label: "UNPAID" },
+                      { id: "REJECTED", label: "REJECTED" },
+                    ] as const
+                  ).map((st) => (
                     <button
-                      key={st}
-                      onClick={() => setFeeStatusFilter(st)}
-                      className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap min-h-[36px] ${
-                        feeStatusFilter === st
+                      key={st.id}
+                      onClick={() => setFeeStatusFilter(st.id)}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap min-h-[36px] cursor-pointer ${
+                        feeStatusFilter === st.id
                           ? "bg-white text-slate-900 shadow-2xs"
                           : "text-slate-500 hover:text-slate-900"
                       }`}
                     >
-                      {st}
+                      {st.label}
                     </button>
                   ))}
                 </div>
@@ -1618,13 +2161,15 @@ export default function PrincipalDashboard() {
             
             {/* 1. Mobile Cards View (< 768px) */}
             <div className="space-y-3 block md:hidden">
-              {feeRecordsList.length === 0 ? (
+              {paginatedFeeRecords.length === 0 ? (
                 <div className="p-8 text-center text-xs text-slate-500 bg-white rounded-2xl border border-slate-200">
                   No fee records found for the selected filters.
                 </div>
               ) : (
-                feeRecordsList.map((rec) => {
+                paginatedFeeRecords.map((rec) => {
                   const isPaid = rec.status === "PAID";
+                  const isPendingVerify = rec.status === "PENDING_VERIFICATION";
+                  const isRejected = rec.status === "REJECTED";
                   return (
                     <div
                       key={rec.id}
@@ -1642,6 +2187,16 @@ export default function PrincipalDashboard() {
                             <Check className="w-3 h-3" />
                             <span>PAID</span>
                           </span>
+                        ) : isPendingVerify ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 font-bold text-xs border border-amber-300">
+                            <Clock className="w-3 h-3" />
+                            <span>PENDING APPROVAL</span>
+                          </span>
+                        ) : isRejected ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 font-bold text-xs border border-rose-200">
+                            <AlertTriangle className="w-3 h-3" />
+                            <span>REJECTED</span>
+                          </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 font-bold text-xs border border-rose-200">
                             <AlertTriangle className="w-3 h-3" />
@@ -1649,6 +2204,16 @@ export default function PrincipalDashboard() {
                           </span>
                         )}
                       </div>
+
+                      {isPendingVerify && (
+                        <div className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 text-[11px] text-amber-900 space-y-0.5">
+                          <div>
+                            <strong>Claimed:</strong> {rec.submitted_method || "Transfer"}
+                            {rec.submitted_reference ? ` • Ref: ${rec.submitted_reference}` : ""}
+                          </div>
+                          {rec.submitted_note && <div className="italic">&ldquo;{rec.submitted_note}&rdquo;</div>}
+                        </div>
+                      )}
 
                       <div className="flex flex-col gap-1.5 pt-1 border-t border-slate-100">
                         <div className="flex items-center justify-between text-xs">
@@ -1713,7 +2278,26 @@ export default function PrincipalDashboard() {
                           <span>{isPaid ? "Receipt" : "Print Slip"}</span>
                         </button>
 
-                        {!isPaid ? (
+                        {isPendingVerify ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleApproveVerification(rec)}
+                              className="flex-1 py-2.5 px-3 rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-bold text-xs shadow-2xs transition-all flex items-center justify-center gap-1.5 min-h-[44px] cursor-pointer"
+                            >
+                              <CheckCircle2 className="w-4 h-4" />
+                              <span>Approve</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setRejectFeeModal({ record: rec, reason: "" })}
+                              className="py-2.5 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs transition-all flex items-center justify-center gap-1.5 min-h-[44px] cursor-pointer"
+                            >
+                              <X className="w-4 h-4" />
+                              <span>Reject</span>
+                            </button>
+                          </>
+                        ) : !isPaid ? (
                           <>
                             <button
                               type="button"
@@ -1769,15 +2353,17 @@ export default function PrincipalDashboard() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {feeRecordsList.length === 0 ? (
+                  {paginatedFeeRecords.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-8 text-center text-xs text-slate-500">
                         No fee records found for the selected filters.
                       </td>
                     </tr>
                   ) : (
-                    feeRecordsList.map((rec) => {
+                    paginatedFeeRecords.map((rec) => {
                       const isPaid = rec.status === "PAID";
+                      const isPendingVerify = rec.status === "PENDING_VERIFICATION";
+                      const isRejected = rec.status === "REJECTED";
                       return (
                         <tr key={rec.id} className="hover:bg-slate-50/60 transition-colors">
                           <td className="py-3.5 px-4 sm:px-6">
@@ -1825,6 +2411,16 @@ export default function PrincipalDashboard() {
                                 <Check className="w-3 h-3" />
                                 <span>PAID</span>
                               </span>
+                            ) : isPendingVerify ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 font-bold text-xs border border-amber-300">
+                                <Clock className="w-3 h-3" />
+                                <span>PENDING APPROVAL</span>
+                              </span>
+                            ) : isRejected ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 font-bold text-xs border border-rose-200">
+                                <AlertTriangle className="w-3 h-3" />
+                                <span>REJECTED</span>
+                              </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 font-bold text-xs border border-rose-200">
                                 <AlertTriangle className="w-3 h-3" />
@@ -1839,6 +2435,17 @@ export default function PrincipalDashboard() {
                                 {rec.transaction_id && (
                                   <span className="block text-[10px] font-mono text-slate-400">
                                     TID: {rec.transaction_id}
+                                  </span>
+                                )}
+                              </div>
+                            ) : isPendingVerify ? (
+                              <div>
+                                <span className="font-semibold text-amber-800">
+                                  {rec.submitted_method || "Transfer"} (Claim)
+                                </span>
+                                {rec.submitted_reference && (
+                                  <span className="block text-[10px] font-mono text-slate-500">
+                                    Ref: {rec.submitted_reference}
                                   </span>
                                 )}
                               </div>
@@ -1859,7 +2466,24 @@ export default function PrincipalDashboard() {
                                 <span className="hidden sm:inline">{isPaid ? "Receipt" : "Print Slip"}</span>
                               </button>
 
-                              {!isPaid ? (
+                              {isPendingVerify ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleApproveVerification(rec)}
+                                    className="px-3 py-1.5 rounded-lg bg-[#0B3B2E] hover:bg-[#082C22] text-white font-bold text-xs shadow-2xs transition-all min-h-[36px] cursor-pointer"
+                                  >
+                                    Approve
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setRejectFeeModal({ record: rec, reason: "" })}
+                                    className="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs transition-all min-h-[36px] cursor-pointer"
+                                  >
+                                    Reject
+                                  </button>
+                                </>
+                              ) : !isPaid ? (
                                 <>
                                   {/* 1-Click Mark as Paid */}
                                   <button
@@ -1899,6 +2523,14 @@ export default function PrincipalDashboard() {
                 </tbody>
               </table>
             </div>
+
+            <PaginationControls
+              currentPage={feesPage}
+              totalItems={feeRecordsList.length}
+              pageSize={PAGE_SIZE}
+              onPageChange={setFeesPage}
+              isRtl={isRtl}
+            />
           </div>
         )}
 
@@ -1922,6 +2554,39 @@ export default function PrincipalDashboard() {
                 <span>Add New Class / Section</span>
               </button>
             </div>
+
+            {/* Classes Instant Search Bar */}
+            {classesList.length > 0 && (
+              <div className="bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="relative flex-1 max-w-md">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 rtl:left-auto rtl:right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={classSearchQuery}
+                    onChange={(e) => setClassSearchQuery(e.target.value)}
+                    placeholder={
+                      isRtl
+                        ? "کلاس، سیکشن یا کلاس ٹیچر تلاش کریں..."
+                        : "Search by class name, section, or assigned teacher..."
+                    }
+                    className="w-full pl-9 pr-9 rtl:pl-9 rtl:pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 min-h-[44px]"
+                  />
+                  {classSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setClassSearchQuery("")}
+                      className="absolute right-3 rtl:right-auto rtl:left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
+                      aria-label="Clear search"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+                <div className="text-xs font-semibold text-slate-500">
+                  {filteredClasses.length} of {classesList.length} {isRtl ? "کلاسز" : "classes"}
+                </div>
+              </div>
+            )}
 
             {/* Classes (Empty State or Mobile Cards / Desktop Table) */}
             {classesList.length === 0 ? (
@@ -1948,11 +2613,25 @@ export default function PrincipalDashboard() {
                   <span>{isRtl ? "+ پہلی کلاس بنائیں" : "+ Add First Class"}</span>
                 </button>
               </div>
+            ) : filteredClasses.length === 0 ? (
+              <div className="p-10 rounded-2xl bg-white border border-slate-200 text-center space-y-2 shadow-2xs">
+                <Search className="w-8 h-8 text-slate-300 mx-auto" />
+                <p className="text-sm font-semibold text-slate-600">
+                  No classes or sections match &ldquo;{classSearchQuery}&rdquo;.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setClassSearchQuery("")}
+                  className="text-xs font-bold text-emerald-700 hover:underline cursor-pointer"
+                >
+                  Clear search
+                </button>
+              </div>
             ) : (
               <>
                 {/* 1. Mobile Cards (< 768px) */}
                 <div className="space-y-3 block md:hidden">
-                  {classesList.map((cls) => (
+                  {paginatedClasses.map((cls) => (
                     <div
                       key={cls.id}
                       className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-3"
@@ -1971,7 +2650,18 @@ export default function PrincipalDashboard() {
 
                       <div className="flex items-center justify-between text-xs text-slate-600 pt-1 border-t border-slate-100">
                         <span>In-Charge Teacher:</span>
-                        <span className="font-semibold text-slate-800">{cls.class_teacher_name || "Unassigned"}</span>
+                        {cls.class_teacher_name && cls.class_teacher_name !== "Unassigned" ? (
+                          <button
+                            type="button"
+                            onClick={() => openStaffProfile(undefined, cls.class_teacher_name)}
+                            className="font-bold text-emerald-800 cursor-pointer hover:underline transition-colors"
+                            title="View Teacher Profile"
+                          >
+                            {cls.class_teacher_name}
+                          </button>
+                        ) : (
+                          <span className="font-semibold text-slate-400">Unassigned</span>
+                        )}
                       </div>
 
                       <div className="flex items-center justify-between text-xs text-slate-600">
@@ -2007,7 +2697,7 @@ export default function PrincipalDashboard() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {classesList.map((cls) => (
+                      {paginatedClasses.map((cls) => (
                         <tr key={cls.id} className="hover:bg-slate-50/60 transition-colors">
                           <td className="py-3.5 px-4 sm:px-6 font-bold text-slate-900 flex items-center gap-2">
                             <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-semibold text-xs">
@@ -2020,7 +2710,20 @@ export default function PrincipalDashboard() {
                               Section {cls.section}
                             </span>
                           </td>
-                          <td className="py-3.5 px-4 text-slate-600">{cls.class_teacher_name || "Unassigned"}</td>
+                          <td className="py-3.5 px-4 text-slate-600">
+                            {cls.class_teacher_name && cls.class_teacher_name !== "Unassigned" ? (
+                              <button
+                                type="button"
+                                onClick={() => openStaffProfile(undefined, cls.class_teacher_name)}
+                                className="font-bold text-slate-800 cursor-pointer hover:text-emerald-700 hover:underline transition-colors text-left"
+                                title="View Teacher Profile"
+                              >
+                                {cls.class_teacher_name}
+                              </button>
+                            ) : (
+                              <span className="text-slate-400">Unassigned</span>
+                            )}
+                          </td>
                           <td className="py-3.5 px-4 text-center">
                             <span className="font-bold text-slate-900">{cls.student_count || 0}</span>
                           </td>
@@ -2030,7 +2733,7 @@ export default function PrincipalDashboard() {
                                 setStudentFormData((prev) => ({ ...prev, class_id: cls.id }));
                                 setShowStudentModal(true);
                               }}
-                              className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 underline"
+                              className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 underline cursor-pointer"
                             >
                               + Admit to Class
                             </button>
@@ -2040,6 +2743,14 @@ export default function PrincipalDashboard() {
                     </tbody>
                   </table>
                 </div>
+
+                <PaginationControls
+                  currentPage={classesPage}
+                  totalItems={filteredClasses.length}
+                  pageSize={PAGE_SIZE}
+                  onPageChange={setClassesPage}
+                  isRtl={isRtl}
+                />
               </>
             )}
           </div>
@@ -2144,6 +2855,141 @@ export default function PrincipalDashboard() {
               </div>
             )}
 
+            {directoryActionNotice && (
+              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center justify-between gap-2 shadow-2xs">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                  <span>{directoryActionNotice}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDirectoryActionNotice(null)}
+                  className="text-emerald-700 hover:text-emerald-900 text-xs font-bold cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
+
+            {/* Staff Search, Status Filters & Monthly Attendance Month/Year Selector */}
+            {staffList.length > 0 && (
+              <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  {/* Search Input */}
+                  <div className="relative flex-1 max-w-md">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 rtl:left-auto rtl:right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={staffMgmtSearchQuery}
+                      onChange={(e) => setStaffMgmtSearchQuery(e.target.value)}
+                      placeholder={
+                        isRtl
+                          ? "نام، آئی ڈی، عہدہ یا فون نمبر سے عملہ تلاش کریں..."
+                          : "Search staff by name, ID, role, or phone number..."
+                      }
+                      className="w-full pl-9 pr-9 rtl:pl-9 rtl:pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 min-h-[44px]"
+                    />
+                    {staffMgmtSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setStaffMgmtSearchQuery("")}
+                        className="absolute right-3 rtl:right-auto rtl:left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Monthly Attendance Summary Month / Year Selector */}
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                      <Calendar className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>{isRtl ? "ماہانہ حاضری:" : "Monthly Attendance:"}</span>
+                    </span>
+                    <select
+                      value={staffSummaryMonth}
+                      onChange={(e) => setStaffSummaryMonth(Number(e.target.value))}
+                      className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 min-h-[40px]"
+                    >
+                      {[
+                        "January",
+                        "February",
+                        "March",
+                        "April",
+                        "May",
+                        "June",
+                        "July",
+                        "August",
+                        "September",
+                        "October",
+                        "November",
+                        "December",
+                      ].map((mName, idx) => (
+                        <option key={mName} value={idx}>
+                          {mName}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={staffSummaryYear}
+                      onChange={(e) => setStaffSummaryYear(Number(e.target.value))}
+                      className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 min-h-[40px]"
+                    >
+                      {[2025, 2026, 2027].map((yr) => (
+                        <option key={yr} value={yr}>
+                          {yr}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Status Filter Pills + Counter */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2.5 border-t border-slate-100">
+                  <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none py-0.5">
+                    <span className="text-[11px] font-bold uppercase text-slate-400 mr-1 flex-shrink-0">Status:</span>
+                    {(
+                      [
+                        { id: "ALL", label: `All (${staffList.length})` },
+                        {
+                          id: "ACTIVE",
+                          label: `Active (${staffList.filter((s) => (s.status || "ACTIVE") === "ACTIVE").length})`,
+                        },
+                        {
+                          id: "SUSPENDED",
+                          label: `Suspended (${staffList.filter((s) => s.status === "SUSPENDED").length})`,
+                        },
+                        {
+                          id: "INACTIVE",
+                          label: `Inactive (${staffList.filter((s) => s.status === "INACTIVE").length})`,
+                        },
+                      ] as const
+                    ).map((stFilter) => {
+                      const active = staffMgmtStatusFilter === stFilter.id;
+                      return (
+                        <button
+                          key={stFilter.id}
+                          type="button"
+                          onClick={() => setStaffMgmtStatusFilter(stFilter.id)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex-shrink-0 min-h-[36px] cursor-pointer ${
+                            active
+                              ? "bg-[#0B3B2E] text-white shadow-2xs"
+                              : "bg-slate-100 text-slate-600 hover:bg-slate-200/80"
+                          }`}
+                        >
+                          {stFilter.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <span className="text-xs font-semibold text-slate-500">
+                    Showing {filteredStaffMgmt.length} of {staffList.length} staff
+                  </span>
+                </div>
+              </div>
+            )}
+
             {/* Staff (Empty State or Mobile Cards / Desktop Table) */}
             {staffList.length === 0 ? (
               <div className="p-8 sm:p-12 rounded-2xl bg-white border border-slate-200 text-center space-y-4 shadow-2xs">
@@ -2172,164 +3018,331 @@ export default function PrincipalDashboard() {
                   <span>{isRtl ? "+ عملہ شامل کریں" : "+ Add Staff Member"}</span>
                 </button>
               </div>
+            ) : filteredStaffMgmt.length === 0 ? (
+              <div className="p-10 rounded-2xl bg-white border border-slate-200 text-center space-y-2 shadow-2xs">
+                <Search className="w-8 h-8 text-slate-300 mx-auto" />
+                <p className="text-sm font-semibold text-slate-600">
+                  No staff members match your search or status filter.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStaffMgmtSearchQuery("");
+                    setStaffMgmtStatusFilter("ALL");
+                  }}
+                  className="text-xs font-bold text-emerald-700 hover:underline cursor-pointer"
+                >
+                  Clear filters
+                </button>
+              </div>
             ) : (
               <>
                 {/* 1. Mobile Cards (< 768px) */}
                 <div className="space-y-3 block md:hidden">
-              {staffList.map((st) => (
-                <div
-                  key={st.id}
-                  className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-3"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      {st.avatar_url ? (
-                        <img
-                          src={st.avatar_url}
-                          alt={st.name}
-                          className="w-9 h-9 rounded-full object-cover border border-slate-200 flex-shrink-0"
-                        />
-                      ) : (
-                        <div className="w-9 h-9 rounded-full bg-emerald-50 text-emerald-700 font-bold text-xs flex items-center justify-center border border-emerald-200 flex-shrink-0">
-                          {st.name.substring(0, 2).toUpperCase()}
-                        </div>
-                      )}
-                      <div>
-                        <button
-                          type="button"
-                          onClick={() => setSelectedStaffForProfile(st)}
-                          className="font-extrabold text-slate-900 text-sm text-left cursor-pointer hover:text-emerald-700 hover:underline transition-colors block"
-                          title="View Staff Profile"
-                        >
-                          {st.name}
-                        </button>
-                        <div className="text-xs text-slate-500 font-mono mt-0.5">ID: {st.identifier}</div>
-                      </div>
-                    </div>
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full font-bold text-xs ${
-                        st.role === "TEACHER"
-                          ? "bg-blue-50 text-blue-700 border border-blue-200"
-                          : "bg-amber-50 text-amber-700 border border-amber-200"
-                      }`}
-                    >
-                      {st.role}
-                    </span>
-                  </div>
+                  {paginatedStaffMgmt.map((st) => {
+                    const mSum = currentUser
+                      ? getStaffMonthlyAttendanceSummary(
+                          currentUser.school_id,
+                          st.id,
+                          staffSummaryYear,
+                          staffSummaryMonth
+                        )
+                      : { present: 0, late: 0, absent: 0, onLeave: 0 };
+                    const curStatus: AccountStatus = (st.status as AccountStatus) || "ACTIVE";
 
-                  <div className="flex items-center justify-between text-xs text-slate-600 pt-1 border-t border-slate-100">
-                    <span>Contact / WhatsApp:</span>
-                    <span className="font-semibold text-slate-800">{st.phone || "—"}</span>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedStaffForProfile(st)}
-                      className="w-full py-2 px-3 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold text-xs flex items-center justify-center gap-1.5 min-h-[40px] transition-all shadow-2xs"
-                    >
-                      <Eye className="w-3.5 h-3.5 text-slate-500" />
-                      <span>Show Profile</span>
-                    </button>
-                    {st.phone ? (
-                      <a
-                        href={formatWhatsAppUrl(st.phone, `Assalam-o-Alaikum ${st.name}, from ${schoolData?.name}.`)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="w-full py-2 px-3 rounded-xl bg-green-50 hover:bg-green-100 text-green-800 border border-green-200 font-bold text-xs flex items-center justify-center gap-1.5 min-h-[40px] transition-all"
+                    return (
+                      <div
+                        key={st.id}
+                        className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-3"
                       >
-                        <MessageSquare className="w-4 h-4 text-green-600" />
-                        <span>WhatsApp</span>
-                      </a>
-                    ) : (
-                      <div className="flex items-center justify-center text-xs text-slate-400">No Phone</div>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* 2. Desktop Table (>= 768px) */}
-            <div className="hidden md:block bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
-              <table className="w-full text-left text-xs sm:text-sm">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                  <tr>
-                    <th className="py-3 px-4 sm:px-6">Name</th>
-                    <th className="py-3 px-4">Role</th>
-                    <th className="py-3 px-4">Login Identifier</th>
-                    <th className="py-3 px-4">WhatsApp / Phone</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {staffList.map((st) => (
-                    <tr key={st.id} className="hover:bg-slate-50/60 transition-colors">
-                      <td className="py-3.5 px-4 sm:px-6 font-bold text-slate-900">
-                        <div className="flex items-center gap-2.5">
-                          {st.avatar_url ? (
-                            <img
-                              src={st.avatar_url}
-                              alt={st.name}
-                              className="w-8 h-8 rounded-full object-cover border border-slate-200 flex-shrink-0"
-                            />
-                          ) : (
-                            <div className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-700 font-bold text-xs flex items-center justify-center border border-emerald-200 flex-shrink-0">
-                              {st.name.substring(0, 2).toUpperCase()}
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSelectedStaffForProfile({
+                                  ...st,
+                                })
+                              }
+                              className="flex-shrink-0 cursor-pointer hover:opacity-85 transition-opacity"
+                              title="View Staff Profile"
+                            >
+                              {st.avatar_url ? (
+                                <img
+                                  src={st.avatar_url}
+                                  alt={st.name}
+                                  className="w-9 h-9 rounded-full object-cover border border-slate-200"
+                                />
+                              ) : (
+                                <div className="w-9 h-9 rounded-full bg-emerald-50 text-emerald-700 font-bold text-xs flex items-center justify-center border border-emerald-200">
+                                  {st.name.substring(0, 2).toUpperCase()}
+                                </div>
+                              )}
+                            </button>
+                            <div>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedStaffForProfile(st)}
+                                className="font-extrabold text-slate-900 text-sm text-left cursor-pointer hover:text-emerald-700 hover:underline transition-colors block"
+                                title="View Staff Profile"
+                              >
+                                {st.name}
+                              </button>
+                              <div className="text-xs text-slate-500 font-mono mt-0.5">
+                                {st.identifier} • {st.phone || "—"}
+                              </div>
                             </div>
-                          )}
+                          </div>
+                          <div className="flex flex-col items-end gap-1">
+                            <span
+                              className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
+                                st.role === "TEACHER"
+                                  ? "bg-blue-50 text-blue-700 border border-blue-200"
+                                  : "bg-amber-50 text-amber-700 border border-amber-200"
+                              }`}
+                            >
+                              {st.role}
+                            </span>
+                            {renderStatusBadge(curStatus)}
+                          </div>
+                        </div>
+
+                        {/* Monthly Attendance Record Summary */}
+                        <div className="grid grid-cols-4 gap-1.5 text-center bg-slate-50 p-2 rounded-xl border border-slate-100 text-[10px]">
+                          <div>
+                            <span className="text-slate-400 font-bold block">Present</span>
+                            <span className="font-extrabold text-emerald-700 text-xs">{mSum.present}</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400 font-bold block">Late</span>
+                            <span className="font-extrabold text-amber-700 text-xs">{mSum.late}</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400 font-bold block">Leave</span>
+                            <span className="font-extrabold text-indigo-700 text-xs">{mSum.onLeave}</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400 font-bold block">Absent</span>
+                            <span className="font-extrabold text-rose-700 text-xs">{mSum.absent}</span>
+                          </div>
+                        </div>
+
+                        {/* Status Selector & Delete */}
+                        <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+                          <select
+                            value={curStatus}
+                            onChange={(e) => handleChangeStaffStatus(st, e.target.value as AccountStatus)}
+                            className="flex-1 px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 min-h-[40px]"
+                            aria-label="Account Status"
+                          >
+                            <option value="ACTIVE">Status: Active</option>
+                            <option value="SUSPENDED">Status: Suspended</option>
+                            <option value="INACTIVE">Status: Inactive</option>
+                          </select>
                           <button
                             type="button"
-                            onClick={() => setSelectedStaffForProfile(st)}
-                            className="font-bold text-slate-900 text-left cursor-pointer hover:text-emerald-700 hover:underline transition-colors"
-                            title="View Staff Profile"
+                            onClick={() =>
+                              setConfirmDeleteModal({
+                                type: "STAFF",
+                                id: st.id,
+                                title: `Delete ${st.name}?`,
+                                description: `Permanently delete ${st.name} (${st.identifier})? Their login access will be revoked and assigned classes will become Unassigned.`,
+                              })
+                            }
+                            className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs flex items-center gap-1 min-h-[40px] cursor-pointer"
                           >
-                            {st.name}
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Delete</span>
                           </button>
                         </div>
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <span
-                          className={`px-2 py-0.5 rounded font-bold text-[11px] ${
-                            st.role === "TEACHER"
-                              ? "bg-blue-50 text-blue-700 border border-blue-200"
-                              : "bg-amber-50 text-amber-700 border border-amber-200"
-                          }`}
-                        >
-                          {st.role}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4 font-mono font-medium text-slate-700">{st.identifier}</td>
-                      <td className="py-3.5 px-4 text-slate-600">{st.phone || "—"}</td>
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="flex items-center justify-end gap-2">
+
+                        <div className="grid grid-cols-2 gap-2">
                           <button
                             type="button"
                             onClick={() => setSelectedStaffForProfile(st)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 text-xs font-semibold transition-all shadow-2xs"
+                            className="w-full py-2 px-3 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold text-xs flex items-center justify-center gap-1.5 min-h-[44px] transition-all shadow-2xs cursor-pointer"
                           >
                             <Eye className="w-3.5 h-3.5 text-slate-500" />
-                            <span>Show Profile</span>
+                            <span>Profile</span>
                           </button>
-                          {st.phone && (
+                          {st.phone ? (
                             <a
                               href={formatWhatsAppUrl(st.phone, `Assalam-o-Alaikum ${st.name}, from ${schoolData?.name}.`)}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-green-50 hover:bg-green-100 text-green-700 border border-green-200 font-semibold text-xs transition-colors"
+                              className="w-full py-2 px-3 rounded-xl bg-green-50 hover:bg-green-100 text-green-800 border border-green-200 font-bold text-xs flex items-center justify-center gap-1.5 min-h-[44px] transition-all"
                             >
-                              <MessageSquare className="w-3.5 h-3.5 text-green-600" />
+                              <MessageSquare className="w-4 h-4 text-green-600" />
                               <span>WhatsApp</span>
                             </a>
+                          ) : (
+                            <div className="flex items-center justify-center text-xs text-slate-400">No Phone</div>
                           )}
                         </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* 2. Desktop Table (>= 768px) */}
+                <div className="hidden md:block bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
+                  <table className="w-full text-left text-xs sm:text-sm">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                      <tr>
+                        <th className="py-3 px-4 sm:px-5">Staff Member</th>
+                        <th className="py-3 px-3">Role & ID</th>
+                        <th className="py-3 px-3">Phone</th>
+                        <th className="py-3 px-3">Monthly Attendance</th>
+                        <th className="py-3 px-3">Account Status</th>
+                        <th className="py-3 px-4 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {paginatedStaffMgmt.map((st) => {
+                        const mSum = currentUser
+                          ? getStaffMonthlyAttendanceSummary(
+                              currentUser.school_id,
+                              st.id,
+                              staffSummaryYear,
+                              staffSummaryMonth
+                            )
+                          : { present: 0, late: 0, absent: 0, onLeave: 0 };
+                        const curStatus: AccountStatus = (st.status as AccountStatus) || "ACTIVE";
+
+                        return (
+                          <tr key={st.id} className="hover:bg-slate-50/60 transition-colors">
+                            <td className="py-3.5 px-4 sm:px-5 font-bold text-slate-900">
+                              <div className="flex items-center gap-2.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedStaffForProfile(st)}
+                                  className="flex-shrink-0 cursor-pointer hover:opacity-85 transition-opacity"
+                                  title="View Staff Profile"
+                                >
+                                  {st.avatar_url ? (
+                                    <img
+                                      src={st.avatar_url}
+                                      alt={st.name}
+                                      className="w-8 h-8 rounded-full object-cover border border-slate-200"
+                                    />
+                                  ) : (
+                                    <div className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-700 font-bold text-xs flex items-center justify-center border border-emerald-200">
+                                      {st.name.substring(0, 2).toUpperCase()}
+                                    </div>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedStaffForProfile(st)}
+                                  className="font-bold text-slate-900 text-left cursor-pointer hover:text-emerald-700 hover:underline transition-colors"
+                                  title="View Staff Profile"
+                                >
+                                  {st.name}
+                                </button>
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-3">
+                              <span
+                                className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+                                  st.role === "TEACHER"
+                                    ? "bg-blue-50 text-blue-700 border border-blue-200"
+                                    : "bg-amber-50 text-amber-700 border border-amber-200"
+                                }`}
+                              >
+                                {st.role}
+                              </span>
+                              <div className="font-mono text-[11px] text-slate-500 mt-0.5">{st.identifier}</div>
+                            </td>
+                            <td className="py-3.5 px-3 text-xs font-mono text-slate-600">{st.phone || "—"}</td>
+                            <td className="py-3.5 px-3">
+                              <div className="flex flex-wrap items-center gap-1 text-[10px] font-bold">
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                  P:{mSum.present}
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
+                                  L:{mSum.late}
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                  Lv:{mSum.onLeave}
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
+                                  A:{mSum.absent}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-3">
+                              <div className="flex items-center gap-1.5">
+                                {renderStatusBadge(curStatus)}
+                                <select
+                                  value={curStatus}
+                                  onChange={(e) => handleChangeStaffStatus(st, e.target.value as AccountStatus)}
+                                  className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 cursor-pointer"
+                                  aria-label={`Change status for ${st.name}`}
+                                >
+                                  <option value="ACTIVE">Active</option>
+                                  <option value="SUSPENDED">Suspended</option>
+                                  <option value="INACTIVE">Inactive</option>
+                                </select>
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-4 text-right">
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedStaffForProfile(st)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 text-xs font-semibold transition-all shadow-2xs cursor-pointer"
+                                  title="View Profile & Monthly Attendance"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                  <span>Profile</span>
+                                </button>
+                                {st.phone && (
+                                  <a
+                                    href={formatWhatsAppUrl(
+                                      st.phone,
+                                      `Assalam-o-Alaikum ${st.name}, from ${schoolData?.name}.`
+                                    )}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-green-50 hover:bg-green-100 text-green-700 border border-green-200 font-semibold text-xs transition-colors"
+                                    title="WhatsApp"
+                                  >
+                                    <MessageSquare className="w-3.5 h-3.5 text-green-600" />
+                                  </a>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setConfirmDeleteModal({
+                                      type: "STAFF",
+                                      id: st.id,
+                                      title: `Delete ${st.name}?`,
+                                      description: `Permanently delete ${st.name} (${st.identifier})? Their login access will be revoked and assigned classes will become Unassigned.`,
+                                    })
+                                  }
+                                  className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition-colors cursor-pointer"
+                                  title="Delete Staff Permanently"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <PaginationControls
+                  currentPage={staffMgmtPage}
+                  totalItems={filteredStaffMgmt.length}
+                  pageSize={PAGE_SIZE}
+                  onPageChange={setStaffMgmtPage}
+                  isRtl={isRtl}
+                />
+              </>
+            )}
       </div>
         )}
 
@@ -2464,6 +3477,145 @@ export default function PrincipalDashboard() {
               </div>
             )}
 
+            {directoryActionNotice && (
+              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center justify-between gap-2 shadow-2xs">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                  <span>{directoryActionNotice}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDirectoryActionNotice(null)}
+                  className="text-emerald-700 hover:text-emerald-900 text-xs font-bold cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
+
+            {/* Complete Student Directory Controls: Total Counter, Search Bar, Class Pills, Status Filter */}
+            {studentsList.length > 0 && (
+              <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  {/* Instant Student Search Bar */}
+                  <div className="relative flex-1 max-w-md">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 rtl:left-auto rtl:right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={studentSearchQuery}
+                      onChange={(e) => setStudentSearchQuery(e.target.value)}
+                      placeholder={
+                        isRtl
+                          ? "نام، رول نمبر، طالب علم آئی ڈی یا واٹس ایپ تلاش کریں..."
+                          : "Search by name, roll no, student ID, or WhatsApp..."
+                      }
+                      className="w-full pl-9 pr-9 rtl:pl-9 rtl:pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 min-h-[44px]"
+                    />
+                    {studentSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setStudentSearchQuery("")}
+                        className="absolute right-3 rtl:right-auto rtl:left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Total & Filtered Students Counter */}
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <div className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center gap-1.5">
+                      <GraduationCap className="w-4 h-4 text-emerald-600" />
+                      <span>
+                        {isRtl ? "کل طلبہ:" : "Total Students:"} {studentsList.length}
+                      </span>
+                    </div>
+                    {(studentClassFilter !== "ALL" ||
+                      studentStatusFilter !== "ALL" ||
+                      studentSearchQuery.trim() !== "") && (
+                      <div className="px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs font-bold">
+                        Filtered: {filteredStudents.length}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Interactive Class Filter Pills */}
+                <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none py-1 border-t border-slate-100 pt-2.5">
+                  <span className="text-[11px] font-bold uppercase text-slate-400 mr-1 flex-shrink-0">
+                    {isRtl ? "کلاس:" : "Class:"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setStudentClassFilter("ALL")}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex-shrink-0 min-h-[36px] cursor-pointer ${
+                      studentClassFilter === "ALL"
+                        ? "bg-[#0B3B2E] text-white shadow-2xs"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200/80"
+                    }`}
+                  >
+                    All ({studentsList.length})
+                  </button>
+                  {classesList.map((cls) => {
+                    const countInCls = studentsList.filter((s) => s.class_id === cls.id).length;
+                    const active = studentClassFilter === cls.id;
+                    return (
+                      <button
+                        key={cls.id}
+                        type="button"
+                        onClick={() => setStudentClassFilter(cls.id)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex-shrink-0 min-h-[36px] cursor-pointer ${
+                          active
+                            ? "bg-[#0B3B2E] text-white shadow-2xs"
+                            : "bg-slate-100 text-slate-600 hover:bg-slate-200/80"
+                        }`}
+                      >
+                        {cls.name} - {cls.section} ({countInCls})
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Status Filter Pills */}
+                <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none py-0.5 border-t border-slate-100 pt-2">
+                  <span className="text-[11px] font-bold uppercase text-slate-400 mr-1 flex-shrink-0">Status:</span>
+                  {(
+                    [
+                      { id: "ALL", label: `All (${studentsList.length})` },
+                      {
+                        id: "ACTIVE",
+                        label: `Active (${studentsList.filter((s) => (s.status || "ACTIVE") === "ACTIVE").length})`,
+                      },
+                      {
+                        id: "SUSPENDED",
+                        label: `Suspended (${studentsList.filter((s) => s.status === "SUSPENDED").length})`,
+                      },
+                      {
+                        id: "INACTIVE",
+                        label: `Inactive (${studentsList.filter((s) => s.status === "INACTIVE").length})`,
+                      },
+                    ] as const
+                  ).map((stFilter) => {
+                    const active = studentStatusFilter === stFilter.id;
+                    return (
+                      <button
+                        key={stFilter.id}
+                        type="button"
+                        onClick={() => setStudentStatusFilter(stFilter.id)}
+                        className={`px-3 py-1 rounded-xl text-[11px] font-bold transition-all whitespace-nowrap flex-shrink-0 min-h-[34px] cursor-pointer ${
+                          active
+                            ? "bg-slate-900 text-white shadow-2xs"
+                            : "bg-slate-100 text-slate-600 hover:bg-slate-200/80"
+                        }`}
+                      >
+                        {stFilter.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Students List (Empty State or Mobile Cards / Desktop Table) */}
             {studentsList.length === 0 ? (
               <div className="p-8 sm:p-12 rounded-2xl bg-white border border-slate-200 text-center space-y-4 shadow-2xs">
@@ -2492,138 +3644,121 @@ export default function PrincipalDashboard() {
                   <span>{isRtl ? "+ پہلا طالب علم داخل کریں" : "+ Admit First Student"}</span>
                 </button>
               </div>
+            ) : filteredStudents.length === 0 ? (
+              <div className="p-10 rounded-2xl bg-white border border-slate-200 text-center space-y-2 shadow-2xs">
+                <Search className="w-8 h-8 text-slate-300 mx-auto" />
+                <p className="text-sm font-semibold text-slate-600">
+                  No students match your current search or filter selection.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStudentSearchQuery("");
+                    setStudentClassFilter("ALL");
+                    setStudentStatusFilter("ALL");
+                  }}
+                  className="text-xs font-bold text-emerald-700 hover:underline cursor-pointer"
+                >
+                  Clear all filters
+                </button>
+              </div>
             ) : (
               <>
                 {/* 1. Mobile Cards (< 768px) */}
                 <div className="space-y-3 block md:hidden">
-              {studentsList.map((std) => (
-                <div
-                  key={std.id}
-                  className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-3"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      {std.avatar_url ? (
-                        <img
-                          src={std.avatar_url}
-                          alt={std.name}
-                          className="w-9 h-9 rounded-full object-cover border border-slate-200 flex-shrink-0"
-                        />
-                      ) : (
-                        <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 font-bold text-xs flex items-center justify-center flex-shrink-0">
-                          {std.roll_no}
-                        </div>
-                      )}
-                      <div>
-                        <button
-                          type="button"
-                          onClick={() => setSelectedStudentForProfile(std)}
-                          className="font-extrabold text-slate-900 text-sm text-left cursor-pointer hover:text-emerald-700 hover:underline transition-colors block"
-                          title="View Student Profile"
-                        >
-                          {std.name}
-                        </button>
-                        <div className="text-xs text-slate-500 font-mono">ID: {std.student_id}</div>
-                      </div>
-                    </div>
-                    <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 text-xs font-semibold">
-                      {std.class_name} ({std.section})
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between text-xs text-slate-600 pt-1 border-t border-slate-100">
-                    <span>Parent WhatsApp:</span>
-                    <span className="font-semibold text-slate-800">{std.parent_whatsapp}</span>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedStudentForProfile(std)}
-                      className="w-full py-2 px-3 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold text-xs flex items-center justify-center gap-1.5 min-h-[40px] transition-all shadow-2xs"
-                    >
-                      <Eye className="w-3.5 h-3.5 text-slate-500" />
-                      <span>Show Profile</span>
-                    </button>
-                    {std.parent_whatsapp ? (
-                      <a
-                        href={formatWhatsAppUrl(
-                          std.parent_whatsapp,
-                          `Mohtaram Parent of ${std.name}, update from ${schoolData?.name}:`
-                        )}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="w-full py-2 px-3 rounded-xl bg-green-50 hover:bg-green-100 text-green-800 border border-green-200 font-bold text-xs flex items-center justify-center gap-1.5 min-h-[40px] transition-all"
+                  {paginatedStudents.map((std) => {
+                    const curStatus: AccountStatus = (std.status as AccountStatus) || "ACTIVE";
+                    return (
+                      <div
+                        key={std.id}
+                        className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-3"
                       >
-                        <MessageSquare className="w-4 h-4 text-green-600" />
-                        <span>WhatsApp</span>
-                      </a>
-                    ) : (
-                      <div className="flex items-center justify-center text-xs text-slate-400">No Phone</div>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* 2. Desktop Table (>= 768px) */}
-            <div className="hidden md:block bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
-              <table className="w-full text-left text-xs sm:text-sm">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                  <tr>
-                    <th className="py-3 px-4 sm:px-6">Roll No</th>
-                    <th className="py-3 px-4">Student Name</th>
-                    <th className="py-3 px-4">Class</th>
-                    <th className="py-3 px-4">Student ID</th>
-                    <th className="py-3 px-4">Parent WhatsApp</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {studentsList.map((std) => (
-                    <tr key={std.id} className="hover:bg-slate-50/60 transition-colors">
-                      <td className="py-3.5 px-4 sm:px-6 font-bold text-slate-500">{std.roll_no}</td>
-                      <td className="py-3.5 px-4 font-bold text-slate-900">
-                        <div className="flex items-center gap-2.5">
-                          {std.avatar_url ? (
-                            <img
-                              src={std.avatar_url}
-                              alt={std.name}
-                              className="w-7 h-7 rounded-full object-cover border border-slate-200 flex-shrink-0"
-                            />
-                          ) : (
-                            <div className="w-7 h-7 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px] flex items-center justify-center border border-emerald-200 flex-shrink-0">
-                              {std.name.substring(0, 2).toUpperCase()}
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2.5">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedStudentForProfile(std)}
+                              className="flex-shrink-0 cursor-pointer hover:opacity-85 transition-opacity"
+                              title="View Student Profile"
+                            >
+                              {std.avatar_url ? (
+                                <img
+                                  src={std.avatar_url}
+                                  alt={std.name}
+                                  className="w-9 h-9 rounded-full object-cover border border-slate-200"
+                                />
+                              ) : (
+                                <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 font-bold text-xs flex items-center justify-center">
+                                  {std.roll_no}
+                                </div>
+                              )}
+                            </button>
+                            <div>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedStudentForProfile(std)}
+                                className="font-extrabold text-slate-900 text-sm text-left cursor-pointer hover:text-emerald-700 hover:underline transition-colors block"
+                                title="View Student Profile"
+                              >
+                                {std.name}
+                              </button>
+                              <div className="text-xs text-slate-500 font-mono">
+                                Roll #{std.roll_no} • {std.student_id}
+                              </div>
                             </div>
-                          )}
+                          </div>
+                          <div className="flex flex-col items-end gap-1">
+                            <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 text-[11px] font-semibold">
+                              {std.class_name} ({std.section})
+                            </span>
+                            {renderStatusBadge(curStatus)}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between text-xs text-slate-600 pt-1 border-t border-slate-100">
+                          <span>Parent WhatsApp:</span>
+                          <span className="font-semibold font-mono text-slate-800">{std.parent_whatsapp}</span>
+                        </div>
+
+                        {/* Status Selector & Delete */}
+                        <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+                          <select
+                            value={curStatus}
+                            onChange={(e) => handleChangeStudentStatus(std, e.target.value as AccountStatus)}
+                            className="flex-1 px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 min-h-[40px]"
+                            aria-label={`Change status for ${std.name}`}
+                          >
+                            <option value="ACTIVE">Status: Active</option>
+                            <option value="SUSPENDED">Status: Suspended</option>
+                            <option value="INACTIVE">Status: Inactive</option>
+                          </select>
                           <button
                             type="button"
-                            onClick={() => setSelectedStudentForProfile(std)}
-                            className="font-bold text-slate-900 text-left cursor-pointer hover:text-emerald-700 hover:underline transition-colors"
-                            title="View Student Profile"
+                            onClick={() =>
+                              setConfirmDeleteModal({
+                                type: "STUDENT",
+                                id: std.id,
+                                title: `Delete ${std.name}?`,
+                                description: `Permanently delete ${std.name} (${std.student_id}) from ${std.class_name} - ${std.section}? Pending portal access and unpaid fee vouchers will be removed.`,
+                              })
+                            }
+                            className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs flex items-center gap-1 min-h-[40px] cursor-pointer"
                           >
-                            {std.name}
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Delete</span>
                           </button>
                         </div>
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-medium text-xs">
-                          {std.class_name} - {std.section}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4 font-mono font-medium text-slate-700">{std.student_id}</td>
-                      <td className="py-3.5 px-4 text-slate-600">{std.parent_whatsapp}</td>
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="flex items-center justify-end gap-2">
+
+                        <div className="grid grid-cols-2 gap-2">
                           <button
                             type="button"
                             onClick={() => setSelectedStudentForProfile(std)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 text-xs font-semibold transition-all shadow-2xs"
+                            className="w-full py-2 px-3 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold text-xs flex items-center justify-center gap-1.5 min-h-[44px] transition-all shadow-2xs cursor-pointer"
                           >
                             <Eye className="w-3.5 h-3.5 text-slate-500" />
                             <span>Show Profile</span>
                           </button>
-                          {std.parent_whatsapp && (
+                          {std.parent_whatsapp ? (
                             <a
                               href={formatWhatsAppUrl(
                                 std.parent_whatsapp,
@@ -2631,21 +3766,151 @@ export default function PrincipalDashboard() {
                               )}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-green-50 hover:bg-green-100 text-green-700 border border-green-200 font-semibold text-xs transition-colors"
+                              className="w-full py-2 px-3 rounded-xl bg-green-50 hover:bg-green-100 text-green-800 border border-green-200 font-bold text-xs flex items-center justify-center gap-1.5 min-h-[44px] transition-all"
                             >
-                              <MessageSquare className="w-3.5 h-3.5 text-green-600" />
+                              <MessageSquare className="w-4 h-4 text-green-600" />
                               <span>WhatsApp</span>
                             </a>
+                          ) : (
+                            <div className="flex items-center justify-center text-xs text-slate-400">No Phone</div>
                           )}
                         </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* 2. Desktop Table (>= 768px) */}
+                <div className="hidden md:block bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
+                  <table className="w-full text-left text-xs sm:text-sm">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                      <tr>
+                        <th className="py-3 px-4 sm:px-5">Roll</th>
+                        <th className="py-3 px-3">Student Name</th>
+                        <th className="py-3 px-3">Class</th>
+                        <th className="py-3 px-3">ID & WhatsApp</th>
+                        <th className="py-3 px-3">Status</th>
+                        <th className="py-3 px-4 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {paginatedStudents.map((std) => {
+                        const curStatus: AccountStatus = (std.status as AccountStatus) || "ACTIVE";
+                        return (
+                          <tr key={std.id} className="hover:bg-slate-50/60 transition-colors">
+                            <td className="py-3.5 px-4 sm:px-5 font-bold text-slate-500">{std.roll_no}</td>
+                            <td className="py-3.5 px-3 font-bold text-slate-900">
+                              <div className="flex items-center gap-2.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedStudentForProfile(std)}
+                                  className="flex-shrink-0 cursor-pointer hover:opacity-85 transition-opacity"
+                                  title="View Student Profile"
+                                >
+                                  {std.avatar_url ? (
+                                    <img
+                                      src={std.avatar_url}
+                                      alt={std.name}
+                                      className="w-7 h-7 rounded-full object-cover border border-slate-200"
+                                    />
+                                  ) : (
+                                    <div className="w-7 h-7 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px] flex items-center justify-center border border-emerald-200">
+                                      {std.name.substring(0, 2).toUpperCase()}
+                                    </div>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedStudentForProfile(std)}
+                                  className="font-bold text-slate-900 text-left cursor-pointer hover:text-emerald-700 hover:underline transition-colors"
+                                  title="View Student Profile"
+                                >
+                                  {std.name}
+                                </button>
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-3">
+                              <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-medium text-xs">
+                                {std.class_name} - {std.section}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-3">
+                              <div className="font-mono font-medium text-slate-700 text-xs">{std.student_id}</div>
+                              <div className="text-[11px] font-mono text-slate-500">{std.parent_whatsapp}</div>
+                            </td>
+                            <td className="py-3.5 px-3">
+                              <div className="flex items-center gap-1.5">
+                                {renderStatusBadge(curStatus)}
+                                <select
+                                  value={curStatus}
+                                  onChange={(e) => handleChangeStudentStatus(std, e.target.value as AccountStatus)}
+                                  className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 cursor-pointer"
+                                  aria-label={`Change status for ${std.name}`}
+                                >
+                                  <option value="ACTIVE">Active</option>
+                                  <option value="SUSPENDED">Suspended</option>
+                                  <option value="INACTIVE">Inactive</option>
+                                </select>
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-4 text-right">
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedStudentForProfile(std)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 text-xs font-semibold transition-all shadow-2xs cursor-pointer"
+                                  title="View Student Profile"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                  <span>Profile</span>
+                                </button>
+                                {std.parent_whatsapp && (
+                                  <a
+                                    href={formatWhatsAppUrl(
+                                      std.parent_whatsapp,
+                                      `Mohtaram Parent of ${std.name}, update from ${schoolData?.name}:`
+                                    )}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-green-50 hover:bg-green-100 text-green-700 border border-green-200 font-semibold text-xs transition-colors"
+                                    title="WhatsApp"
+                                  >
+                                    <MessageSquare className="w-3.5 h-3.5 text-green-600" />
+                                  </a>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setConfirmDeleteModal({
+                                      type: "STUDENT",
+                                      id: std.id,
+                                      title: `Delete ${std.name}?`,
+                                      description: `Permanently delete ${std.name} (${std.student_id}) from ${std.class_name} - ${std.section}? Pending portal access and unpaid fee vouchers will be removed.`,
+                                    })
+                                  }
+                                  className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition-colors cursor-pointer"
+                                  title="Delete Student Permanently"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <PaginationControls
+                  currentPage={studentsPage}
+                  totalItems={filteredStudents.length}
+                  pageSize={PAGE_SIZE}
+                  onPageChange={setStudentsPage}
+                  isRtl={isRtl}
+                />
+              </>
+            )}
       </div>
         )}
 
@@ -2800,9 +4065,18 @@ export default function PrincipalDashboard() {
             </div>
 
             <div className="space-y-3">
-              <h3 className="font-bold text-slate-900 text-sm">Previous Announcements</h3>
-              <div className="space-y-3">
-                {announcementsList.map((ann) => {
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold text-slate-900 text-sm">
+                  Previous Announcements ({announcementsList.length})
+                </h3>
+              </div>
+              {announcementsList.length === 0 ? (
+                <div className="p-8 rounded-2xl bg-white border border-slate-200 text-center text-xs text-slate-500 shadow-2xs">
+                  No announcements published yet. Create your first notice above.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {paginatedAnnouncements.map((ann) => {
                   const whatsappUrl = getAnnouncementWhatsAppUrl({
                     schoolName: schoolData?.name || "Beacon Grammar School",
                     title: ann.title,
@@ -2896,7 +4170,7 @@ export default function PrincipalDashboard() {
                               setCopiedKey(ann.id);
                               setTimeout(() => setCopiedKey(null), 2500);
                             }}
-                            className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold flex items-center gap-1 min-h-[34px] transition-colors"
+                            className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold flex items-center gap-1 min-h-[34px] transition-colors cursor-pointer"
                           >
                             {copiedKey === ann.id ? (
                               <>
@@ -2910,12 +4184,38 @@ export default function PrincipalDashboard() {
                               </>
                             )}
                           </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmDeleteModal({
+                                type: "ANNOUNCEMENT",
+                                id: ann.id,
+                                title: "Delete Announcement?",
+                                description: `Permanently delete "${ann.title}"? It will be removed immediately from Principal, Teacher, and Student/Parent portals.`,
+                              })
+                            }
+                            className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold flex items-center gap-1 min-h-[34px] transition-colors cursor-pointer"
+                            title="Delete Announcement"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                            <span>Delete</span>
+                          </button>
                         </div>
                       </div>
                     </div>
                   );
                 })}
-              </div>
+                </div>
+              )}
+
+              <PaginationControls
+                currentPage={announcementsPage}
+                totalItems={announcementsList.length}
+                pageSize={PAGE_SIZE}
+                onPageChange={setAnnouncementsPage}
+                isRtl={isRtl}
+              />
             </div>
           </div>
         )}
@@ -3110,7 +4410,16 @@ export default function PrincipalDashboard() {
 
                             <div className="text-xs text-slate-600 flex items-center gap-1.5 pt-1 border-t border-slate-200/60">
                               <Users className="w-3.5 h-3.5 text-slate-400" />
-                              <span>Teacher: {slot.teacher_name || "Assigned Teacher"}</span>
+                              <span>
+                                Teacher:{" "}
+                                <button
+                                  type="button"
+                                  onClick={() => openStaffProfile(slot.teacher_id, slot.teacher_name)}
+                                  className="font-bold text-slate-800 cursor-pointer hover:text-emerald-700 hover:underline transition-colors"
+                                >
+                                  {slot.teacher_name || "Assigned Teacher"}
+                                </button>
+                              </span>
                             </div>
                           </div>
                         ))
@@ -3211,7 +4520,14 @@ export default function PrincipalDashboard() {
 
                             <div className="text-[11px] text-slate-500 flex items-center gap-1 truncate">
                               <Users className="w-3 h-3 text-slate-400 flex-shrink-0" />
-                              <span className="truncate">{slot.teacher_name || "Assigned Teacher"}</span>
+                              <button
+                                type="button"
+                                onClick={() => openStaffProfile(slot.teacher_id, slot.teacher_name)}
+                                className="truncate font-semibold text-slate-700 cursor-pointer hover:text-emerald-700 hover:underline text-left"
+                                title="View Teacher Profile"
+                              >
+                                {slot.teacher_name || "Assigned Teacher"}
+                              </button>
                             </div>
                           </div>
                         ))
@@ -3399,17 +4715,7 @@ export default function PrincipalDashboard() {
             </div>
 
             {/* Staff Attendance List */}
-            {staffAttendanceList.filter((rec) => {
-              const matchesStatus = staffStatusFilter === "ALL" || rec.status === staffStatusFilter;
-              const matchesRole = staffRoleFilter === "ALL" || rec.user_role === staffRoleFilter;
-              const q = staffSearchQuery.toLowerCase().trim();
-              const matchesSearch =
-                !q ||
-                (rec.user_name || "").toLowerCase().includes(q) ||
-                (rec.user_identifier || "").toLowerCase().includes(q) ||
-                (rec.user_phone || "").toLowerCase().includes(q);
-              return matchesStatus && matchesRole && matchesSearch;
-            }).length === 0 ? (
+            {filteredStaffAttendance.length === 0 ? (
               <div className="p-12 text-center bg-white rounded-2xl border border-slate-200 text-slate-400 space-y-2">
                 <Users className="w-10 h-10 mx-auto text-slate-300" />
                 <p className="text-sm font-semibold">No staff records found matching your filters.</p>
@@ -3420,7 +4726,7 @@ export default function PrincipalDashboard() {
                     setStaffRoleFilter("ALL");
                     setStaffSearchQuery("");
                   }}
-                  className="text-xs font-bold text-emerald-600 hover:underline"
+                  className="text-xs font-bold text-emerald-600 hover:underline cursor-pointer"
                 >
                   Clear all filters
                 </button>
@@ -3442,34 +4748,34 @@ export default function PrincipalDashboard() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-xs">
-                      {staffAttendanceList
-                        .filter((rec) => {
-                          const matchesStatus = staffStatusFilter === "ALL" || rec.status === staffStatusFilter;
-                          const matchesRole = staffRoleFilter === "ALL" || rec.user_role === staffRoleFilter;
-                          const q = staffSearchQuery.toLowerCase().trim();
-                          const matchesSearch =
-                            !q ||
-                            (rec.user_name || "").toLowerCase().includes(q) ||
-                            (rec.user_identifier || "").toLowerCase().includes(q) ||
-                            (rec.user_phone || "").toLowerCase().includes(q);
-                          return matchesStatus && matchesRole && matchesSearch;
-                        })
-                        .map((rec) => {
-                          return (
-                            <tr key={rec.id} className="hover:bg-slate-50/60 transition-colors">
-                              <td className="py-3.5 px-4">
-                                <div className="flex items-center gap-3">
-                                  <div className="w-8 h-8 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center font-bold text-slate-700 text-xs flex-shrink-0">
-                                    {(rec.user_name || "S").substring(0, 2).toUpperCase()}
-                                  </div>
-                                  <div className="min-w-0">
-                                    <div className="font-bold text-slate-900 truncate">{rec.user_name}</div>
-                                    <div className="text-[11px] text-slate-400 font-mono">
-                                      {rec.user_identifier || "ID-N/A"} • {rec.user_phone || "—"}
-                                    </div>
+                      {paginatedStaffAttendance.map((rec) => {
+                        return (
+                          <tr key={rec.id} className="hover:bg-slate-50/60 transition-colors">
+                            <td className="py-3.5 px-4">
+                              <div className="flex items-center gap-3">
+                                <button
+                                  type="button"
+                                  onClick={() => openStaffProfile(rec.user_id, rec.user_name)}
+                                  className="w-8 h-8 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center font-bold text-slate-700 text-xs flex-shrink-0 cursor-pointer hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-700 transition-colors"
+                                  title="View Staff Profile"
+                                >
+                                  {(rec.user_name || "S").substring(0, 2).toUpperCase()}
+                                </button>
+                                <div className="min-w-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => openStaffProfile(rec.user_id, rec.user_name)}
+                                    className="font-bold text-slate-900 truncate cursor-pointer hover:text-emerald-700 hover:underline text-left block max-w-full"
+                                    title="View Staff Profile"
+                                  >
+                                    {rec.user_name}
+                                  </button>
+                                  <div className="text-[11px] text-slate-400 font-mono">
+                                    {rec.user_identifier || "ID-N/A"} • {rec.user_phone || "—"}
                                   </div>
                                 </div>
-                              </td>
+                              </div>
+                            </td>
 
                               <td className="py-3.5 px-4">
                                 <span
@@ -3618,36 +4924,36 @@ export default function PrincipalDashboard() {
 
                 {/* Mobile View Stacked Cards (< 768px) */}
                 <div className="md:hidden space-y-3">
-                  {staffAttendanceList
-                    .filter((rec) => {
-                      const matchesStatus = staffStatusFilter === "ALL" || rec.status === staffStatusFilter;
-                      const matchesRole = staffRoleFilter === "ALL" || rec.user_role === staffRoleFilter;
-                      const q = staffSearchQuery.toLowerCase().trim();
-                      const matchesSearch =
-                        !q ||
-                        (rec.user_name || "").toLowerCase().includes(q) ||
-                        (rec.user_identifier || "").toLowerCase().includes(q) ||
-                        (rec.user_phone || "").toLowerCase().includes(q);
-                      return matchesStatus && matchesRole && matchesSearch;
-                    })
-                    .map((rec) => {
-                      return (
-                        <div
-                          key={rec.id}
-                          className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-3"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center font-bold text-slate-700 text-xs flex-shrink-0">
-                                {(rec.user_name || "S").substring(0, 2).toUpperCase()}
-                              </div>
-                              <div className="min-w-0">
-                                <h4 className="font-bold text-slate-900 text-sm truncate">{rec.user_name}</h4>
-                                <div className="text-[11px] text-slate-400 font-mono">
-                                  {rec.user_identifier} • {rec.user_phone || "—"}
-                                </div>
+                  {paginatedStaffAttendance.map((rec) => {
+                    return (
+                      <div
+                        key={rec.id}
+                        className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-3"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => openStaffProfile(rec.user_id, rec.user_name)}
+                              className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center font-bold text-slate-700 text-xs flex-shrink-0 cursor-pointer hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-700 transition-colors"
+                              title="View Staff Profile"
+                            >
+                              {(rec.user_name || "S").substring(0, 2).toUpperCase()}
+                            </button>
+                            <div className="min-w-0">
+                              <button
+                                type="button"
+                                onClick={() => openStaffProfile(rec.user_id, rec.user_name)}
+                                className="font-bold text-slate-900 text-sm truncate cursor-pointer hover:text-emerald-700 hover:underline text-left block max-w-full"
+                                title="View Staff Profile"
+                              >
+                                {rec.user_name}
+                              </button>
+                              <div className="text-[11px] text-slate-400 font-mono">
+                                {rec.user_identifier} • {rec.user_phone || "—"}
                               </div>
                             </div>
+                          </div>
 
                             <span
                               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold border flex-shrink-0 ${
@@ -3738,6 +5044,14 @@ export default function PrincipalDashboard() {
                       );
                     })}
                 </div>
+
+                <PaginationControls
+                  currentPage={staffAttPage}
+                  totalItems={filteredStaffAttendance.length}
+                  pageSize={PAGE_SIZE}
+                  onPageChange={setStaffAttPage}
+                  isRtl={isRtl}
+                />
               </div>
             )}
           </div>
@@ -4212,6 +5526,69 @@ export default function PrincipalDashboard() {
       )}
 
       {/* ========================================================================= */}
+      {/* MODAL: REJECT STUDENT FEE VERIFICATION */}
+      {/* ========================================================================= */}
+      {rejectFeeModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overscroll-contain">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain m-2 p-5 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="font-bold text-slate-900 text-base">Reject Fee Verification</h3>
+              <button
+                type="button"
+                onClick={() => setRejectFeeModal(null)}
+                className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-base font-semibold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs space-y-1">
+              <div className="font-bold text-slate-900">{rejectFeeModal.record.student_name}</div>
+              <div className="text-slate-600">
+                {rejectFeeModal.record.month} {rejectFeeModal.record.year} • PKR{" "}
+                {(rejectFeeModal.record.amount || 0).toLocaleString()}
+              </div>
+              {rejectFeeModal.record.submitted_reference && (
+                <div className="font-mono text-[11px] text-slate-700">
+                  Submitted Ref: {rejectFeeModal.record.submitted_reference}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Reason / Note for Parent (Optional)
+              </label>
+              <textarea
+                rows={3}
+                placeholder="e.g. Transaction ID not found in school JazzCash statement. Please verify and re-submit."
+                value={rejectFeeModal.reason}
+                onChange={(e) => setRejectFeeModal({ ...rejectFeeModal, reason: e.target.value })}
+                className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-rose-500 resize-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setRejectFeeModal(null)}
+                className="px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmRejectVerification}
+                className="px-5 py-2.5 min-h-[44px] rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-2xs cursor-pointer"
+              >
+                Confirm Rejection
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
       {/* MODAL: PRINTABLE FEE RECEIPT / CHALLAN */}
       {/* ========================================================================= */}
       {receiptModalRecord && (
@@ -4263,11 +5640,19 @@ export default function PrincipalDashboard() {
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Assigned Teacher</label>
                 <input
                   type="text"
+                  list="active-teachers-list"
                   placeholder="e.g. Sir Kamran"
                   value={newClassTeacher}
                   onChange={(e) => setNewClassTeacher(e.target.value)}
                   className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
+                <datalist id="active-teachers-list">
+                  {staffList
+                    .filter((s) => s.role === "TEACHER" && (s.status || "ACTIVE") === "ACTIVE")
+                    .map((tItem) => (
+                      <option key={tItem.id} value={tItem.name} />
+                    ))}
+                </datalist>
               </div>
               <div className="sticky bottom-0 bg-white flex justify-end gap-2 pt-2 border-t border-slate-100 z-10">
                 <button
@@ -4450,7 +5835,9 @@ export default function PrincipalDashboard() {
 
             {/* Step 2: Student Checklist */}
             {(() => {
-              const sourceStudents = studentsList.filter((s) => s.class_id === promoteSourceClassId);
+              const sourceStudents = studentsList.filter(
+                (s) => s.class_id === promoteSourceClassId && (s.status || "ACTIVE") === "ACTIVE"
+              );
               const allSelected =
                 sourceStudents.length > 0 &&
                 selectedStudentIdsForPromotion.length === sourceStudents.length;
@@ -4841,7 +6228,7 @@ export default function PrincipalDashboard() {
                   className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
                 >
                   {staffList
-                    .filter((s) => s.role === "TEACHER")
+                    .filter((s) => s.role === "TEACHER" && (s.status || "ACTIVE") === "ACTIVE")
                     .map((tch) => (
                       <option key={tch.id} value={tch.id}>
                         {tch.name} ({tch.identifier})
@@ -5099,396 +6486,21 @@ export default function PrincipalDashboard() {
       )}
 
       {/* ========================================================================= */}
-      {/* MODAL: STAFF PROFILE (TEACHER / ACCOUNTANT) */}
+      {/* REUSABLE STAFF PROFILE MODAL (TEACHER / ACCOUNTANT) */}
       {/* ========================================================================= */}
-      {selectedStaffForProfile && (() => {
-        const staff = selectedStaffForProfile;
-        const assignedClasses = classesList.filter(
-          (c) =>
-            c.class_teacher_name?.trim().toLowerCase() === staff.name.trim().toLowerCase()
-        );
-        const allTimetables = getTimetables(currentUser?.school_id);
-        const teacherSlots = allTimetables.filter(
-          (s) =>
-            s.teacher_id === staff.id ||
-            s.teacher_name?.trim().toLowerCase() === staff.name.trim().toLowerCase()
-        );
-        const todayAtt =
-          getStaffTodayRecord(currentUser?.school_id || "", staff.id) ||
-          staffAttendanceList.find((r) => r.user_id === staff.id);
-        const attHistory = getStaffAttendanceHistory(currentUser?.school_id || "", staff.id);
-        const presentDays = attHistory.filter((r) => r.status === "PRESENT").length;
-        const lateDays = attHistory.filter((r) => r.status === "LATE").length;
-        const absentDays = attHistory.filter((r) => r.status === "ABSENT").length;
-        const onLeaveDays = attHistory.filter((r) => r.status === "ON_LEAVE").length;
-
-        return (
-          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overscroll-contain">
-            <div className="w-full max-w-2xl max-h-[90vh] overflow-hidden bg-white rounded-2xl border border-slate-200 shadow-2xl flex flex-col animate-scaleUp">
-              {/* Modal Top Header with Emerald Gradient Banner */}
-              <div className="relative bg-gradient-to-r from-[#0B3B2E] via-[#0D4838] to-[#082C22] p-5 sm:p-6 text-white flex-shrink-0">
-                <button
-                  onClick={() => setSelectedStaffForProfile(null)}
-                  className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/80 hover:text-white transition-colors"
-                  aria-label="Close"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-
-                <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                  {/* Avatar / Photo */}
-                  <div className="relative flex-shrink-0">
-                    {staff.avatar_url ? (
-                      <img
-                        src={staff.avatar_url}
-                        alt={staff.name}
-                        className="w-16 h-16 rounded-2xl object-cover border-2 border-white/20 shadow-md"
-                      />
-                    ) : (
-                      <div className="w-16 h-16 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 flex items-center justify-center text-2xl font-extrabold text-emerald-300 shadow-md">
-                        {staff.name.slice(0, 2).toUpperCase()}
-                      </div>
-                    )}
-                    <span
-                      className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-full border-2 border-[#0B3B2E] ${
-                        staff.status === "ACTIVE" ? "bg-emerald-400" : "bg-slate-400"
-                      }`}
-                      title={staff.status || "ACTIVE"}
-                    />
-                  </div>
-
-                  {/* Header Details */}
-                  <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 mb-1">
-                      <h3 className="text-lg sm:text-xl font-extrabold text-white truncate">{staff.name}</h3>
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase ${
-                          staff.role === "TEACHER"
-                            ? "bg-blue-400/20 text-blue-200 border border-blue-400/30"
-                            : "bg-amber-400/20 text-amber-200 border border-amber-400/30"
-                        }`}
-                      >
-                        {staff.role}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-200 border border-emerald-500/30">
-                        {staff.status || "ACTIVE"}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-emerald-100/80">
-                      <div className="flex items-center gap-1.5 font-mono bg-black/20 px-2.5 py-1 rounded-lg border border-white/10">
-                        <span className="text-emerald-300/70 text-[10px] uppercase font-bold">ID:</span>
-                        <span className="font-bold text-white">{staff.identifier}</span>
-                        <button
-                          type="button"
-                          onClick={() => copyToClipboard(staff.identifier, `id-${staff.id}`)}
-                          className="ml-1 text-emerald-300 hover:text-white transition-colors"
-                          title="Copy Login Identifier"
-                        >
-                          {copiedKey === `id-${staff.id}` ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-300" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-                      </div>
-
-                      <div className="flex items-center gap-1">
-                        <Building2 className="w-3.5 h-3.5 text-emerald-300/80" />
-                        <span>{schoolData?.name || "School Campus"}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Modal Body - Scrollable */}
-              <div className="flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-6 text-slate-800">
-                {/* 1. Contact & Quick Connect Banner */}
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="space-y-0.5">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Direct Contact & WhatsApp</span>
-                    <div className="flex items-center gap-2">
-                      <Phone className="w-4 h-4 text-emerald-600" />
-                      <span className="font-bold text-slate-900 text-sm">{staff.phone || "No phone registered"}</span>
-                    </div>
-                    {staff.email && (
-                      <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                        <Mail className="w-3.5 h-3.5 text-slate-400" />
-                        <span>{staff.email}</span>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    {staff.phone && (
-                      <a
-                        href={formatWhatsAppUrl(staff.phone, `Assalam-o-Alaikum ${staff.name}, from ${schoolData?.name}.`)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-2xs transition-all"
-                      >
-                        <MessageSquare className="w-3.5 h-3.5" />
-                        <span>Chat WhatsApp</span>
-                      </a>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        copyToClipboard(
-                          `Staff Member: ${staff.name}\nRole: ${staff.role}\nLogin ID: ${staff.identifier}\nPhone: ${staff.phone || "N/A"}\nPortal: https://attendlix.vercel.app/login`,
-                          `card-${staff.id}`
-                        )
-                      }
-                      className="px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-medium text-xs flex items-center gap-1.5 transition-colors shadow-2xs"
-                    >
-                      {copiedKey === `card-${staff.id}` ? (
-                        <>
-                          <Check className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>Copied Info</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5 text-slate-400" />
-                          <span>Copy Info</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                {/* 2. Role Specific: Assigned Classes & Schedule (TEACHER) OR Finance Responsibilities (ACCOUNTANT) */}
-                {staff.role === "TEACHER" ? (
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <BookOpen className="w-4 h-4 text-emerald-600" />
-                        <h4 className="font-extrabold text-sm text-slate-900 tracking-tight">Assigned Classes & Schedule</h4>
-                      </div>
-                      <span className="text-xs font-semibold text-slate-500">
-                        {assignedClasses.length} In Charge • {teacherSlots.length} Periods
-                      </span>
-                    </div>
-
-                    {/* Class Teacher Badge(s) */}
-                    {assignedClasses.length > 0 && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        {assignedClasses.map((cls) => (
-                          <div
-                            key={cls.id}
-                            className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/80 flex items-center justify-between"
-                          >
-                            <div className="flex items-center gap-2.5">
-                              <div className="p-2 rounded-lg bg-emerald-600 text-white">
-                                <GraduationCap className="w-4 h-4" />
-                              </div>
-                              <div>
-                                <div className="font-bold text-slate-900 text-xs">
-                                  {cls.name} - Section {cls.section}
-                                </div>
-                                <div className="text-[10px] text-emerald-700 font-semibold">
-                                  Class Teacher in Charge
-                                </div>
-                              </div>
-                            </div>
-                            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-white border border-emerald-200 text-emerald-800">
-                              {cls.student_count || 0} Students
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Timetable Slots Table / List */}
-                    {teacherSlots.length > 0 ? (
-                      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-2xs">
-                        <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between">
-                          <span>Weekly Timetable Periods</span>
-                          <span>{teacherSlots.length} Total</span>
-                        </div>
-                        <div className="divide-y divide-slate-100 max-h-48 overflow-y-auto">
-                          {teacherSlots.map((slot) => (
-                            <div key={slot.id} className="p-2.5 px-3.5 flex items-center justify-between hover:bg-slate-50/80 transition-colors text-xs">
-                              <div className="flex items-center gap-2">
-                                <span className="font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px]">
-                                  {slot.day_of_week}
-                                </span>
-                                <div>
-                                  <span className="font-bold text-slate-900">{slot.subject}</span>
-                                  <span className="text-slate-400 mx-1.5">•</span>
-                                  <span className="text-slate-600">{slot.class_name} - {slot.section}</span>
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-1 font-mono text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                                <Clock className="w-3 h-3 text-emerald-600" />
-                                <span>{slot.start_time} - {slot.end_time}</span>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ) : (
-                      assignedClasses.length === 0 && (
-                        <div className="p-6 rounded-xl bg-slate-50 border border-dashed border-slate-300 text-center space-y-1.5">
-                          <BookOpen className="w-8 h-8 text-slate-400 mx-auto" />
-                          <div className="font-bold text-slate-700 text-xs">No Classes or Timetable Slots Assigned Yet</div>
-                          <p className="text-[11px] text-slate-500 max-w-sm mx-auto">
-                            Assign this teacher as a Class In-Charge in Classes & Sections or add teaching periods in the Timetable tab.
-                          </p>
-                        </div>
-                      )
-                    )}
-                  </div>
-                ) : (
-                  /* ACCOUNTANT VIEW */
-                  <div className="space-y-3">
-                    <div className="flex items-center gap-2">
-                      <CreditCard className="w-4 h-4 text-emerald-600" />
-                      <h4 className="font-extrabold text-sm text-slate-900 tracking-tight">Financial & Administrative Scope</h4>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-start gap-2.5">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 mt-0.5 flex-shrink-0" />
-                        <div>
-                          <div className="font-bold text-slate-900">Student Fee Registers</div>
-                          <div className="text-[11px] text-slate-500">Record cash, bank, JazzCash & Easypaisa dues</div>
-                        </div>
-                      </div>
-                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-start gap-2.5">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 mt-0.5 flex-shrink-0" />
-                        <div>
-                          <div className="font-bold text-slate-900">WhatsApp Fee Reminders</div>
-                          <div className="text-[11px] text-slate-500">1-click parent notifications with school account details</div>
-                        </div>
-                      </div>
-                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-start gap-2.5">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 mt-0.5 flex-shrink-0" />
-                        <div>
-                          <div className="font-bold text-slate-900">Fee Receipts & Reconciliation</div>
-                          <div className="text-[11px] text-slate-500">Print digital receipts and reconcile monthly recovery</div>
-                        </div>
-                      </div>
-                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-start gap-2.5">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 mt-0.5 flex-shrink-0" />
-                        <div>
-                          <div className="font-bold text-slate-900">Scholarship & Fee Concessions</div>
-                          <div className="text-[11px] text-slate-500">Apply sibling discounts or custom monthly fee waivers</div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* 3. Attendance Snapshot */}
-                <div className="space-y-3 pt-2 border-t border-slate-100">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <CalendarCheck className="w-4 h-4 text-emerald-600" />
-                      <h4 className="font-extrabold text-sm text-slate-900 tracking-tight">Attendance Snapshot</h4>
-                    </div>
-                    <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                      {todayAtt?.status === "PRESENT"
-                        ? "Present Today"
-                        : todayAtt?.status === "LATE"
-                        ? "Late Arrival Today"
-                        : todayAtt?.status === "ON_LEAVE"
-                        ? "On Leave Today"
-                        : "Absent / Pending"}
-                    </span>
-                  </div>
-
-                  {/* Today's Check-in / Check-out Card */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <div className="p-3 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-1">
-                      <span className="text-[10px] font-bold uppercase text-slate-400">Today Check-In</span>
-                      <div className="text-sm font-extrabold text-slate-900 font-mono">
-                        {todayAtt?.check_in_time || "—"}
-                      </div>
-                      <div className="text-[10px] text-slate-500">Gate cutoff: {schoolData?.late_cutoff || "08:15 AM"}</div>
-                    </div>
-
-                    <div className="p-3 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-1">
-                      <span className="text-[10px] font-bold uppercase text-slate-400">Today Check-Out</span>
-                      <div className="text-sm font-extrabold text-slate-900 font-mono">
-                        {todayAtt?.check_out_time || "—"}
-                      </div>
-                      <div className="text-[10px] text-slate-500">Shift ends: {schoolData?.end_time || "02:00 PM"}</div>
-                    </div>
-
-                    <div className="p-3 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-1">
-                      <span className="text-[10px] font-bold uppercase text-slate-400">Recorded Status</span>
-                      <div className="flex items-center gap-1.5 pt-0.5">
-                        <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                            todayAtt?.status === "PRESENT"
-                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                              : todayAtt?.status === "LATE"
-                              ? "bg-amber-50 text-amber-700 border border-amber-200"
-                              : todayAtt?.status === "ON_LEAVE"
-                              ? "bg-blue-50 text-blue-700 border border-blue-200"
-                              : "bg-rose-50 text-rose-700 border border-rose-200"
-                          }`}
-                        >
-                          {todayAtt?.status || "ABSENT"}
-                        </span>
-                      </div>
-                      <div className="text-[10px] text-slate-500 truncate">{todayAtt?.notes || "No remarks"}</div>
-                    </div>
-                  </div>
-
-                  {/* Monthly Quick Stats */}
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between text-xs text-slate-600">
-                    <div className="flex items-center gap-4">
-                      <div>
-                        <span className="text-slate-400 block text-[10px] uppercase font-bold">Present</span>
-                        <span className="font-extrabold text-emerald-700">
-                          {presentDays + (todayAtt?.status === "PRESENT" && !attHistory.some((r) => r.date === getTodayDateStr()) ? 1 : 0)} Days
-                        </span>
-                      </div>
-                      <div className="border-l border-slate-200 pl-4">
-                        <span className="text-slate-400 block text-[10px] uppercase font-bold">Late</span>
-                        <span className="font-extrabold text-amber-600">
-                          {lateDays + (todayAtt?.status === "LATE" && !attHistory.some((r) => r.date === getTodayDateStr()) ? 1 : 0)} Days
-                        </span>
-                      </div>
-                      <div className="border-l border-slate-200 pl-4">
-                        <span className="text-slate-400 block text-[10px] uppercase font-bold">Leave / Absent</span>
-                        <span className="font-extrabold text-rose-600">{onLeaveDays + absentDays} Days</span>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedStaffForProfile(null);
-                        setActiveTab("staff-attendance");
-                      }}
-                      className="text-xs font-bold text-[#0B3B2E] hover:underline flex items-center gap-1"
-                    >
-                      <span>Full Register</span>
-                      <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Modal Footer */}
-              <div className="sticky bottom-0 bg-slate-50 border-t border-slate-100 p-3 sm:p-4 flex items-center justify-between flex-shrink-0 z-10">
-                <div className="text-[11px] text-slate-500">
-                  Role: <strong className="text-slate-700">{staff.role}</strong> • Campus: <strong className="text-slate-700">{schoolData?.name}</strong>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedStaffForProfile(null)}
-                  className="px-4 py-2.5 min-h-[44px] rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-semibold text-xs shadow-2xs transition-colors cursor-pointer"
-                >
-                  Close Profile
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      <StaffProfileModal
+        staff={selectedStaffForProfile}
+        onClose={() => setSelectedStaffForProfile(null)}
+        schoolData={schoolData}
+        classesList={classesList}
+        staffAttendanceList={staffAttendanceList}
+        initialMonth={staffSummaryMonth}
+        initialYear={staffSummaryYear}
+        isRtl={isRtl}
+        canManageStatus={true}
+        onChangeStatus={handleChangeStaffStatus}
+        onOpenStaffAttendance={() => setActiveTab("staff-attendance")}
+      />
 
       {/* ========================================================================= */}
       {/* REUSABLE STUDENT PROFILE MODAL */}
@@ -5501,6 +6513,21 @@ export default function PrincipalDashboard() {
         teacherName={currentUser?.name}
         teacherId={currentUser?.id}
         canAddReport={true}
+        canManageStatus={true}
+        onChangeStatus={handleChangeStudentStatus}
+      />
+
+      {/* ========================================================================= */}
+      {/* CONFIRMATION DIALOG (PERMANENT DELETE ACTIONS) */}
+      {/* ========================================================================= */}
+      <ConfirmActionModal
+        open={!!confirmDeleteModal}
+        title={confirmDeleteModal?.title || "Confirm Delete"}
+        description={confirmDeleteModal?.description || ""}
+        confirmLabel={isRtl ? "مستقل طور پر حذف کریں" : "Delete Permanently"}
+        cancelLabel={isRtl ? "منسوخ کریں" : "Cancel"}
+        onConfirm={handleExecuteConfirmedDelete}
+        onCancel={() => setConfirmDeleteModal(null)}
       />
     </DashboardShell>
   );

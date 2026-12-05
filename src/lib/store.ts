@@ -2,6 +2,7 @@ import {
   School,
   User,
   UserRole,
+  AccountStatus,
   SchoolClass,
   Student,
   Announcement,
@@ -38,6 +39,7 @@ const KEY_TIMETABLES = "attendlix_timetables";
 const KEY_STAFF_ATTENDANCE = "attendlix_staff_attendance";
 const KEY_NOTIFICATIONS = "attendlix_notifications";
 const KEY_STUDENT_REPORTS = "attendlix_student_reports";
+const KEY_DELETED_SEED_IDS = "attendlix_deleted_seed_ids";
 
 // Default Seed Schools
 const SEED_SCHOOL_ID = "school-beacon-001";
@@ -874,13 +876,22 @@ const SEED_TIMETABLES: TimetableSlot[] = [
   { id: "tt-40", school_id: SEED_SCHOOL_ID, class_id: "cls-06", class_name: "Grade 5", section: "A", teacher_id: "usr-teacher-02", teacher_name: "Sir Kamran", day_of_week: "MON", start_time: "09:30", end_time: "10:15", subject: "General Science" },
 ];
 
-// Helper to get formatted today date (YYYY-MM-DD)
+// Helper to get formatted local date (YYYY-MM-DD)
+function formatLocalYyyyMmDd(d: Date): string {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 export function getTodayDateStr(): string {
-  return new Date().toISOString().split("T")[0];
+  return formatLocalYyyyMmDd(new Date());
 }
 
 export function getPastDateStr(daysAgo: number): string {
-  return new Date(Date.now() - 86400000 * daysAgo).toISOString().split("T")[0];
+  const d = new Date();
+  d.setDate(d.getDate() - daysAgo);
+  return formatLocalYyyyMmDd(d);
 }
 
 // Seed Staff Attendance Records (Today's date and comprehensive history)
@@ -960,6 +971,117 @@ const SEED_STAFF_ATTENDANCE: StaffAttendanceRecord[] = [
     notes: "Morning primary wing supervision",
     created_at: new Date().toISOString(),
   },
+  // Current Month Historical Records across Faculty (for Monthly Attendance Summary)
+  ...[1, 2, 3, 4].flatMap((daysAgo) => {
+    const dStr = getPastDateStr(daysAgo);
+    return [
+      {
+        id: `sa-cur-t1-${daysAgo}`,
+        school_id: SEED_SCHOOL_ID,
+        user_id: "usr-teacher-01",
+        user_name: "Ms. Sadia Tariq",
+        user_role: "TEACHER" as UserRole,
+        user_identifier: "TCH-101",
+        user_phone: "0321-7654321",
+        date: dStr,
+        check_in_time: daysAgo === 2 ? "08:22 AM" : "07:52 AM",
+        check_out_time: "02:05 PM",
+        status: (daysAgo === 2 ? "LATE" : "PRESENT") as StaffAttendanceStatus,
+        notes: daysAgo === 2 ? "Traffic delay" : "On-time morning duty",
+        created_at: new Date().toISOString(),
+      },
+      {
+        id: `sa-cur-t2-${daysAgo}`,
+        school_id: SEED_SCHOOL_ID,
+        user_id: "usr-teacher-02",
+        user_name: "Sir Kamran",
+        user_role: "TEACHER" as UserRole,
+        user_identifier: "TCH-102",
+        user_phone: "0301-2233445",
+        date: dStr,
+        check_in_time: daysAgo === 3 ? null : "08:04 AM",
+        check_out_time: daysAgo === 3 ? null : "02:00 PM",
+        status: (daysAgo === 3 ? "ON_LEAVE" : "PRESENT") as StaffAttendanceStatus,
+        notes: daysAgo === 3 ? "Approved family leave" : "Science lab & classes",
+        created_at: new Date().toISOString(),
+      },
+      {
+        id: `sa-cur-t3-${daysAgo}`,
+        school_id: SEED_SCHOOL_ID,
+        user_id: "usr-teacher-03",
+        user_name: "Ms. Nida",
+        user_role: "TEACHER" as UserRole,
+        user_identifier: "TCH-103",
+        user_phone: "0332-4455667",
+        date: dStr,
+        check_in_time: "07:49 AM",
+        check_out_time: "02:00 PM",
+        status: "PRESENT" as StaffAttendanceStatus,
+        notes: "Regular teaching shift",
+        created_at: new Date().toISOString(),
+      },
+      {
+        id: `sa-cur-t4-${daysAgo}`,
+        school_id: SEED_SCHOOL_ID,
+        user_id: "usr-teacher-04",
+        user_name: "Sir Bilal",
+        user_role: "TEACHER" as UserRole,
+        user_identifier: "TCH-104",
+        user_phone: "0345-6677889",
+        date: dStr,
+        check_in_time: daysAgo === 1 ? null : "07:58 AM",
+        check_out_time: daysAgo === 1 ? null : "02:10 PM",
+        status: (daysAgo === 1 ? "ABSENT" : "PRESENT") as StaffAttendanceStatus,
+        notes: daysAgo === 1 ? "Absent without prior notice" : "Matric lab duty",
+        created_at: new Date().toISOString(),
+      },
+      {
+        id: `sa-cur-t5-${daysAgo}`,
+        school_id: SEED_SCHOOL_ID,
+        user_id: "usr-teacher-05",
+        user_name: "Ms. Zainab Qureshi",
+        user_role: "TEACHER" as UserRole,
+        user_identifier: "TCH-105",
+        user_phone: "0313-5566778",
+        date: dStr,
+        check_in_time: daysAgo === 4 ? "08:20 AM" : "07:55 AM",
+        check_out_time: "01:45 PM",
+        status: (daysAgo === 4 ? "LATE" : "PRESENT") as StaffAttendanceStatus,
+        notes: "Junior wing duty",
+        created_at: new Date().toISOString(),
+      },
+      {
+        id: `sa-cur-t6-${daysAgo}`,
+        school_id: SEED_SCHOOL_ID,
+        user_id: "usr-teacher-06",
+        user_name: "Sir Usman Ghani",
+        user_role: "TEACHER" as UserRole,
+        user_identifier: "TCH-106",
+        user_phone: "0305-9988112",
+        date: dStr,
+        check_in_time: "08:01 AM",
+        check_out_time: "02:00 PM",
+        status: "PRESENT" as StaffAttendanceStatus,
+        notes: "Primary wing supervision",
+        created_at: new Date().toISOString(),
+      },
+      {
+        id: `sa-cur-acc-${daysAgo}`,
+        school_id: SEED_SCHOOL_ID,
+        user_id: "usr-accountant-01",
+        user_name: "Tariq Mahmood",
+        user_role: "ACCOUNTANT" as UserRole,
+        user_identifier: "ACC-201",
+        user_phone: "0333-9876543",
+        date: dStr,
+        check_in_time: "08:00 AM",
+        check_out_time: "02:30 PM",
+        status: "PRESENT" as StaffAttendanceStatus,
+        notes: "Fee counter & accounts",
+        created_at: new Date().toISOString(),
+      },
+    ];
+  }),
   // November 2026 Historical Records for Ms. Sadia Tariq
   {
     id: "sa-hist-nov-23",
@@ -1663,19 +1785,33 @@ const SEED_STUDENT_REPORTS: StudentReport[] = [
   },
 ];
 
+function getDeletedSeedIds(): string[] {
+  return getStorage<string[]>(KEY_DELETED_SEED_IDS, []);
+}
+
+function markSeedIdsDeleted(ids: string[]): void {
+  if (typeof window === "undefined") return;
+  const current = getDeletedSeedIds();
+  const merged = Array.from(new Set([...current, ...ids.filter(Boolean)]));
+  setStorage(KEY_DELETED_SEED_IDS, merged);
+}
+
 // Ensure initial seed data exists
 export function initializeStore() {
   if (typeof window === "undefined") return;
+  const deletedIds = getDeletedSeedIds();
+
   if (!window.localStorage.getItem(KEY_SCHOOLS)) {
     setStorage(KEY_SCHOOLS, SEED_SCHOOLS);
   }
   if (!window.localStorage.getItem(KEY_USERS)) {
-    setStorage(KEY_USERS, SEED_USERS);
+    setStorage(KEY_USERS, SEED_USERS.filter((u) => !deletedIds.includes(u.id)));
   } else {
-    // Ensure Super Admin & all seed principals/teachers/students exist in existing stored users
+    // Ensure Super Admin & all non-deleted seed principals/teachers/students exist in existing stored users
     const currentUsers = getStorage<User[]>(KEY_USERS, []);
     const missingSeedUsers = SEED_USERS.filter(
       (su) =>
+        !deletedIds.includes(su.id) &&
         !currentUsers.some(
           (cu) =>
             cu.id === su.id ||
@@ -1690,28 +1826,32 @@ export function initializeStore() {
 
   // Smart Sync: Ensure all classes exist
   if (!window.localStorage.getItem(KEY_CLASSES)) {
-    setStorage(KEY_CLASSES, SEED_CLASSES);
+    setStorage(KEY_CLASSES, SEED_CLASSES.filter((c) => !deletedIds.includes(c.id)));
   } else {
     const cur = getStorage<SchoolClass[]>(KEY_CLASSES, []);
-    const missing = SEED_CLASSES.filter((sc) => !cur.some((c) => c.id === sc.id));
+    const missing = SEED_CLASSES.filter(
+      (sc) => !deletedIds.includes(sc.id) && !cur.some((c) => c.id === sc.id)
+    );
     if (missing.length > 0) {
       setStorage(KEY_CLASSES, [...cur, ...missing]);
     }
   }
 
-  // Smart Sync: Ensure all students exist
+  // Smart Sync: Ensure all non-deleted students exist
   if (!window.localStorage.getItem(KEY_STUDENTS)) {
-    setStorage(KEY_STUDENTS, SEED_STUDENTS);
+    setStorage(KEY_STUDENTS, SEED_STUDENTS.filter((s) => !deletedIds.includes(s.id)));
   } else {
     const cur = getStorage<Student[]>(KEY_STUDENTS, []);
-    const missing = SEED_STUDENTS.filter((ss) => !cur.some((s) => s.id === ss.id));
+    const missing = SEED_STUDENTS.filter(
+      (ss) => !deletedIds.includes(ss.id) && !cur.some((s) => s.id === ss.id)
+    );
     if (missing.length > 0) {
       setStorage(KEY_STUDENTS, [...cur, ...missing]);
     }
   }
 
   if (!window.localStorage.getItem(KEY_ANNOUNCEMENTS)) {
-    setStorage(KEY_ANNOUNCEMENTS, SEED_ANNOUNCEMENTS);
+    setStorage(KEY_ANNOUNCEMENTS, SEED_ANNOUNCEMENTS.filter((a) => !deletedIds.includes(a.id)));
   }
 
   // Smart Sync: Timetables
@@ -1814,6 +1954,34 @@ export function getCurrentUser(): User | null {
   initializeStore();
   if (typeof window === "undefined") return null;
   const user = getStorage<User | null>(KEY_CURRENT_USER, null);
+  if (!user) return null;
+
+  // Enforce active account status check on stored session
+  if (user.role !== "SUPER_ADMIN") {
+    const users = getStorage<User[]>(KEY_USERS, SEED_USERS);
+    const liveUser = users.find((u) => u.id === user.id);
+    if (liveUser) {
+      if ((liveUser.status || "ACTIVE") !== "ACTIVE") {
+        logout();
+        return null;
+      }
+      if (liveUser.role === "STUDENT_PARENT") {
+        const students = getStorage<Student[]>(KEY_STUDENTS, SEED_STUDENTS);
+        const linkedStudent = students.find(
+          (s) => s.school_id === liveUser.school_id && (s.student_id === liveUser.identifier || s.id === liveUser.id)
+        );
+        if (linkedStudent && (linkedStudent.status || "ACTIVE") !== "ACTIVE") {
+          logout();
+          return null;
+        }
+      }
+      return liveUser;
+    } else if (user.role === "TEACHER" || user.role === "ACCOUNTANT" || user.role === "STUDENT_PARENT") {
+      // User was deleted from directory
+      logout();
+      return null;
+    }
+  }
   return user;
 }
 
@@ -2044,7 +2212,45 @@ export async function loginUser(
     };
   }
 
-  // 4. Strict Password Verification
+  // 4. Strict Account Status Verification (block Suspended / Inactive accounts)
+  const accountStatus = (found.status || "ACTIVE").toUpperCase();
+  if (accountStatus === "SUSPENDED") {
+    return {
+      success: false,
+      error: "This account has been suspended by school administration. Please contact the Principal's office.",
+    };
+  }
+  if (accountStatus === "INACTIVE") {
+    return {
+      success: false,
+      error: "This account is currently inactive. Please contact the Principal's office to reactivate.",
+    };
+  }
+
+  // If Student/Parent login, also verify linked Student record status
+  if (found.role === "STUDENT_PARENT") {
+    const students = getStorage<Student[]>(KEY_STUDENTS, SEED_STUDENTS);
+    const linkedStudent = students.find(
+      (s) => s.school_id === found!.school_id && (s.student_id === found!.identifier || s.id === found!.id)
+    );
+    if (linkedStudent) {
+      const stuStatus = (linkedStudent.status || "ACTIVE").toUpperCase();
+      if (stuStatus === "SUSPENDED") {
+        return {
+          success: false,
+          error: "This student account has been suspended by school administration. Please contact the Principal's office.",
+        };
+      }
+      if (stuStatus === "INACTIVE") {
+        return {
+          success: false,
+          error: "This student account is currently inactive. Please contact the Principal's office.",
+        };
+      }
+    }
+  }
+
+  // 5. Strict Password Verification
   const expectedPassword = found.tempPassword || (found as any).password_hash;
   if (expectedPassword) {
     if (cleanPass !== expectedPassword) {
@@ -2262,18 +2468,14 @@ export function getOverviewStats(school_id?: string) {
   const currentSchoolId = school_id || SEED_SCHOOL_ID;
   const isSeedDemoSchool = currentSchoolId === SEED_SCHOOL_ID;
   const classes = getClasses(currentSchoolId);
-  const students = getStudents(currentSchoolId);
-  const staff = getStaff(currentSchoolId);
+  const students = getStudents(currentSchoolId, true);
+  const staff = getStaff(currentSchoolId, true);
 
-  const totalStudents = isSeedDemoSchool ? (students.length || 148) : students.length;
-  const totalStaff = isSeedDemoSchool ? (staff.length || 12) : staff.length;
-  const totalClasses = isSeedDemoSchool ? (classes.length || 4) : classes.length;
-  const totalTeachers = isSeedDemoSchool
-    ? (staff.filter((s) => s.role === "TEACHER").length || 8)
-    : staff.filter((s) => s.role === "TEACHER").length;
-  const totalAccountants = isSeedDemoSchool
-    ? (staff.filter((s) => s.role === "ACCOUNTANT").length || 2)
-    : staff.filter((s) => s.role === "ACCOUNTANT").length;
+  const totalStudents = students.length;
+  const totalStaff = staff.length;
+  const totalClasses = classes.length;
+  const totalTeachers = staff.filter((s) => s.role === "TEACHER").length;
+  const totalAccountants = staff.filter((s) => s.role === "ACCOUNTANT").length;
 
   const feeSummary = getFeeSummary(currentSchoolId);
 
@@ -2284,8 +2486,8 @@ export function getOverviewStats(school_id?: string) {
     totalStaff,
     totalClasses,
     attendanceTodayPercent: isSeedDemoSchool ? 96.2 : 0,
-    feeCollectedPKR: isSeedDemoSchool ? 245000 : feeSummary.totalCollectedPKR,
-    feePendingPKR: isSeedDemoSchool ? 65000 : feeSummary.totalPendingPKR,
+    feeCollectedPKR: feeSummary.totalCollectedPKR,
+    feePendingPKR: feeSummary.totalPendingPKR,
   };
 }
 
@@ -2297,12 +2499,15 @@ export function getClasses(school_id?: string): SchoolClass[] {
   const targetId = school_id || SEED_SCHOOL_ID;
   const classes = getStorage<SchoolClass[]>(KEY_CLASSES, SEED_CLASSES);
   const students = getStorage<Student[]>(KEY_STUDENTS, SEED_STUDENTS);
+  const activeSchoolStudents = students.filter(
+    (s) => s.school_id === targetId && (s.status || "ACTIVE") === "ACTIVE"
+  );
 
   return classes
     .filter((c) => c.school_id === targetId)
     .map((c) => {
-      const count = students.filter((s) => s.class_id === c.id).length;
-      return { ...c, student_count: count > 0 ? count : c.student_count || 0 };
+      const count = activeSchoolStudents.filter((s) => s.class_id === c.id).length;
+      return { ...c, student_count: count };
     });
 }
 
@@ -2327,12 +2532,15 @@ export function addClass(school_id: string, name: string, section: string, class
 // ----------------------------------------------------
 // STAFF (TEACHERS & ACCOUNTANTS)
 // ----------------------------------------------------
-export function getStaff(school_id?: string): User[] {
+export function getStaff(school_id?: string, onlyActive: boolean = false): User[] {
   initializeStore();
   const targetId = school_id || SEED_SCHOOL_ID;
   const users = getStorage<User[]>(KEY_USERS, SEED_USERS);
   return users.filter(
-    (u) => u.school_id === targetId && (u.role === "TEACHER" || u.role === "ACCOUNTANT")
+    (u) =>
+      u.school_id === targetId &&
+      (u.role === "TEACHER" || u.role === "ACCOUNTANT") &&
+      (!onlyActive || (u.status || "ACTIVE") === "ACTIVE")
   );
 }
 
@@ -2363,17 +2571,131 @@ export function addStaff(
   const users = getStorage<User[]>(KEY_USERS, SEED_USERS);
   setStorage(KEY_USERS, [newStaff, ...users]);
 
+  // Non-blocking Supabase insert
+  try {
+    supabase
+      .from("users")
+      .insert([
+        {
+          id: newStaff.id,
+          school_id: newStaff.school_id,
+          name: newStaff.name,
+          identifier: newStaff.identifier,
+          phone: newStaff.phone,
+          email: newStaff.email,
+          role: newStaff.role,
+          status: newStaff.status,
+          password_hash: generatedPassword,
+        },
+      ])
+      .then(() => {});
+  } catch {
+    // Non-blocking fallback
+  }
+
   return { staff: newStaff, rawPassword: generatedPassword };
+}
+
+export function updateStaffStatus(
+  school_id: string,
+  userId: string,
+  status: AccountStatus
+): { success: boolean; staff: User | null } {
+  initializeStore();
+  const users = getStorage<User[]>(KEY_USERS, SEED_USERS);
+  const index = users.findIndex(
+    (u) => u.id === userId && u.school_id === school_id && (u.role === "TEACHER" || u.role === "ACCOUNTANT")
+  );
+  if (index === -1) return { success: false, staff: null };
+
+  users[index] = { ...users[index], status };
+  setStorage(KEY_USERS, users);
+
+  // If currently signed-in user matches and is no longer ACTIVE, invalidate session
+  const curUser = getStorage<User | null>(KEY_CURRENT_USER, null);
+  if (curUser && curUser.id === userId && status !== "ACTIVE") {
+    logout();
+  }
+
+  // Non-blocking Supabase update
+  try {
+    supabase
+      .from("users")
+      .update({ status })
+      .eq("id", userId)
+      .eq("school_id", school_id)
+      .then(() => {});
+  } catch {
+    // Non-blocking fallback
+  }
+
+  return { success: true, staff: users[index] };
+}
+
+export function deleteStaffMember(
+  school_id: string,
+  userId: string
+): { success: boolean; deletedName?: string } {
+  initializeStore();
+  const users = getStorage<User[]>(KEY_USERS, SEED_USERS);
+  const target = users.find(
+    (u) => u.id === userId && u.school_id === school_id && (u.role === "TEACHER" || u.role === "ACCOUNTANT")
+  );
+  if (!target) return { success: false };
+
+  markSeedIdsDeleted([target.id]);
+
+  // 1. Remove user from directory
+  const updatedUsers = users.filter((u) => !(u.id === userId && u.school_id === school_id));
+  setStorage(KEY_USERS, updatedUsers);
+
+  // 2. Clean up assigned class teacher references without breaking class records
+  const classes = getStorage<SchoolClass[]>(KEY_CLASSES, SEED_CLASSES);
+  const updatedClasses = classes.map((c) => {
+    if (
+      c.school_id === school_id &&
+      c.class_teacher_name?.trim().toLowerCase() === target.name.trim().toLowerCase()
+    ) {
+      return { ...c, class_teacher_name: "Unassigned" };
+    }
+    return c;
+  });
+  setStorage(KEY_CLASSES, updatedClasses);
+
+  // 3. Remove timetable slots assigned to this deleted teacher in this school
+  const timetables = getStorage<TimetableSlot[]>(KEY_TIMETABLES, SEED_TIMETABLES);
+  const updatedTimetables = timetables.filter(
+    (t) => !(t.school_id === school_id && t.teacher_id === userId)
+  );
+  setStorage(KEY_TIMETABLES, updatedTimetables);
+
+  // 4. Invalidate active session if deleted
+  const curUser = getStorage<User | null>(KEY_CURRENT_USER, null);
+  if (curUser && curUser.id === userId) {
+    logout();
+  }
+
+  // 5. Non-blocking Supabase cleanup
+  try {
+    supabase.from("users").delete().eq("id", userId).eq("school_id", school_id).then(() => {});
+    supabase.from("timetables").delete().eq("teacher_id", userId).eq("school_id", school_id).then(() => {});
+  } catch {
+    // Non-blocking fallback
+  }
+
+  return { success: true, deletedName: target.name };
 }
 
 // ----------------------------------------------------
 // STUDENTS & PARENT CREDENTIALS
 // ----------------------------------------------------
-export function getStudents(school_id?: string): Student[] {
+export function getStudents(school_id?: string, onlyActive: boolean = false): Student[] {
   initializeStore();
   const targetId = school_id || SEED_SCHOOL_ID;
   const students = getStorage<Student[]>(KEY_STUDENTS, SEED_STUDENTS);
-  return students.filter((s) => s.school_id === targetId);
+  return students.filter(
+    (s) => s.school_id === targetId && (!onlyActive || (s.status || "ACTIVE") === "ACTIVE")
+  );
 }
 
 export function addStudent(
@@ -2500,6 +2822,133 @@ export function updateStudent(
   return { success: true, student: students[index] };
 }
 
+export function updateStudentStatus(
+  school_id: string,
+  studentId: string,
+  status: AccountStatus
+): { success: boolean; student: Student | null } {
+  initializeStore();
+  const students = getStorage<Student[]>(KEY_STUDENTS, SEED_STUDENTS);
+  const index = students.findIndex(
+    (s) => s.school_id === school_id && (s.id === studentId || s.student_id === studentId)
+  );
+  if (index === -1) return { success: false, student: null };
+
+  const target = students[index];
+  students[index] = { ...target, status };
+  setStorage(KEY_STUDENTS, students);
+
+  // Sync linked STUDENT_PARENT user account status
+  const users = getStorage<User[]>(KEY_USERS, SEED_USERS);
+  let matchedUserId: string | null = null;
+  const updatedUsers = users.map((u) => {
+    if (
+      u.school_id === school_id &&
+      u.role === "STUDENT_PARENT" &&
+      (u.identifier === target.student_id || u.id === target.id)
+    ) {
+      matchedUserId = u.id;
+      return { ...u, status };
+    }
+    return u;
+  });
+  setStorage(KEY_USERS, updatedUsers);
+
+  const curUser = getStorage<User | null>(KEY_CURRENT_USER, null);
+  if (curUser && status !== "ACTIVE" && (curUser.id === matchedUserId || curUser.identifier === target.student_id)) {
+    logout();
+  }
+
+  // Non-blocking Supabase updates
+  try {
+    supabase
+      .from("students")
+      .update({ status })
+      .eq("id", target.id)
+      .eq("school_id", school_id)
+      .then(() => {});
+    supabase
+      .from("users")
+      .update({ status })
+      .eq("identifier", target.student_id)
+      .eq("school_id", school_id)
+      .then(() => {});
+  } catch {
+    // Non-blocking fallback
+  }
+
+  return { success: true, student: students[index] };
+}
+
+export function deleteStudent(
+  school_id: string,
+  studentId: string
+): { success: boolean; deletedName?: string } {
+  initializeStore();
+  const students = getStorage<Student[]>(KEY_STUDENTS, SEED_STUDENTS);
+  const target = students.find(
+    (s) => s.school_id === school_id && (s.id === studentId || s.student_id === studentId)
+  );
+  if (!target) return { success: false };
+
+  // Find linked parent user IDs so we can also blacklist seed IDs if needed
+  const users = getStorage<User[]>(KEY_USERS, SEED_USERS);
+  const linkedParentIds = users
+    .filter(
+      (u) =>
+        u.school_id === school_id &&
+        u.role === "STUDENT_PARENT" &&
+        (u.identifier === target.student_id || u.id === target.id)
+    )
+    .map((u) => u.id);
+
+  markSeedIdsDeleted([target.id, ...linkedParentIds]);
+
+  // 1. Remove student
+  setStorage(
+    KEY_STUDENTS,
+    students.filter((s) => !(s.school_id === school_id && s.id === target.id))
+  );
+
+  // 2. Remove linked parent login user(s)
+  setStorage(
+    KEY_USERS,
+    users.filter(
+      (u) =>
+        !(
+          u.school_id === school_id &&
+          u.role === "STUDENT_PARENT" &&
+          (u.identifier === target.student_id || u.id === target.id)
+        )
+    )
+  );
+
+  // 3. Remove pending UNPAID fee records for deleted student (keep PAID historical receipts intact)
+  const feeRecords = getStorage<FeeRecord[]>(KEY_FEE_RECORDS, SEED_FEE_RECORDS);
+  setStorage(
+    KEY_FEE_RECORDS,
+    feeRecords.filter(
+      (f) => !(f.school_id === school_id && f.student_id === target.id && f.status === "UNPAID")
+    )
+  );
+
+  // 4. Invalidate active session if matching
+  const curUser = getStorage<User | null>(KEY_CURRENT_USER, null);
+  if (curUser && (curUser.identifier === target.student_id || linkedParentIds.includes(curUser.id))) {
+    logout();
+  }
+
+  // 5. Non-blocking Supabase cleanup
+  try {
+    supabase.from("students").delete().eq("id", target.id).eq("school_id", school_id).then(() => {});
+    supabase.from("users").delete().eq("identifier", target.student_id).eq("school_id", school_id).then(() => {});
+  } catch {
+    // Non-blocking fallback
+  }
+
+  return { success: true, deletedName: target.name };
+}
+
 export function bulkPromoteStudents(
   school_id: string,
   studentIds: string[],
@@ -2603,8 +3052,8 @@ export function addAnnouncement(
 ): Announcement {
   initializeStore();
 
-  const students = getStudents(school_id);
-  const staff = getStaff(school_id);
+  const students = getStudents(school_id, true);
+  const staff = getStaff(school_id, true);
 
   let count = students.length;
   if (data.audience === "STAFF" || data.audience === "TEACHERS") {
@@ -2630,7 +3079,63 @@ export function addAnnouncement(
 
   const list = getStorage<Announcement[]>(KEY_ANNOUNCEMENTS, SEED_ANNOUNCEMENTS);
   setStorage(KEY_ANNOUNCEMENTS, [newAnn, ...list]);
+
+  try {
+    supabase
+      .from("announcements")
+      .insert([
+        {
+          id: newAnn.id,
+          school_id: newAnn.school_id,
+          title: newAnn.title,
+          content: newAnn.content,
+          audience: newAnn.audience,
+          priority: newAnn.priority,
+          created_at: newAnn.created_at,
+        },
+      ])
+      .then(() => {});
+  } catch {
+    // Non-blocking fallback
+  }
+
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("attendlix:announcements-updated"));
+  }
+
   return newAnn;
+}
+
+export function deleteAnnouncement(
+  school_id: string,
+  announcementId: string
+): { success: boolean } {
+  initializeStore();
+  const list = getStorage<Announcement[]>(KEY_ANNOUNCEMENTS, SEED_ANNOUNCEMENTS);
+  const target = list.find((a) => a.id === announcementId && a.school_id === school_id);
+  if (!target) return { success: false };
+
+  markSeedIdsDeleted([announcementId]);
+
+  const updated = list.filter((a) => !(a.id === announcementId && a.school_id === school_id));
+  setStorage(KEY_ANNOUNCEMENTS, updated);
+
+  try {
+    supabase
+      .from("announcements")
+      .delete()
+      .eq("id", announcementId)
+      .eq("school_id", school_id)
+      .then(() => {});
+  } catch {
+    // Non-blocking fallback
+  }
+
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("attendlix:announcements-updated"));
+  }
+
+  return { success: true };
 }
 
 // ----------------------------------------------------
@@ -2644,7 +3149,7 @@ const KEY_MESSAGES = "attendlix_chat_messages";
 
 // Seed Student Attendance Records (Historical & Daily)
 export const SEED_ATTENDANCE: AttendanceRecord[] = [
-  { id: "att-seed-00", school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-01", student_name: "Hamza Naveed", roll_no: "01", date: new Date().toISOString().split("T")[0], status: "PRESENT", remarks: "On time (08:05 AM)", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
+  { id: "att-seed-00", school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-01", student_name: "Hamza Naveed", roll_no: "01", date: getTodayDateStr(), status: "PRESENT", remarks: "On time (08:05 AM)", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
   { id: "att-seed-01", school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-01", student_name: "Hamza Naveed", roll_no: "01", date: "2026-11-24", status: "PRESENT", remarks: "On time (08:05 AM)", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
   { id: "att-seed-02", school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-01", student_name: "Hamza Naveed", roll_no: "01", date: "2026-11-23", status: "PRESENT", remarks: "On time (08:08 AM)", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
   { id: "att-seed-03", school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-01", student_name: "Hamza Naveed", roll_no: "01", date: "2026-11-21", status: "PRESENT", remarks: "Saturday Activity Session", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
@@ -3263,14 +3768,7 @@ export function getStudentAttendanceRecords(school_id: string, student_id: strin
   const filtered = all.filter(
     (r) => r.school_id === school_id && r.student_id === student_id
   );
-  if (filtered.length > 0) {
-    return filtered.sort((a, b) => b.date.localeCompare(a.date));
-  }
-  return SEED_ATTENDANCE.map((r, i) => ({
-    ...r,
-    id: `att-synth-${student_id}-${i}`,
-    student_id,
-  })).sort((a, b) => b.date.localeCompare(a.date));
+  return filtered.sort((a, b) => b.date.localeCompare(a.date));
 }
 
 export function saveClassAttendance(
@@ -3611,7 +4109,11 @@ const SEED_FEE_RECORDS: FeeRecord[] = [
     month: "November",
     year: 2026,
     amount: 4500,
-    status: "UNPAID",
+    status: "PENDING_VERIFICATION",
+    submitted_method: "JAZZCASH",
+    submitted_reference: "JC-8841920",
+    submitted_note: "Paid via JazzCash mobile app by father",
+    submitted_at: new Date().toISOString(),
     created_at: new Date().toISOString(),
   },
   {
@@ -3774,11 +4276,78 @@ const SEED_FEE_RECORDS: FeeRecord[] = [
     paid_at: getPastDateStr(34),
     created_at: new Date().toISOString(),
   },
+  {
+    id: "fee-13",
+    school_id: SEED_SCHOOL_ID,
+    student_id: "std-01",
+    student_name: "Hamza Naveed",
+    roll_no: "01",
+    class_id: "cls-01",
+    class_name: "Grade 8",
+    section: "A",
+    parent_whatsapp: "0300-1122334",
+    month: "December",
+    year: 2026,
+    amount: 4500,
+    status: "UNPAID",
+    created_at: new Date().toISOString(),
+  },
 ];
+
+function dispatchFeesUpdated() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("attendlix:fees-updated"));
+  }
+}
+
+function syncFeeRecordToSupabase(record: FeeRecord) {
+  if (!supabase || !record?.id) return;
+  try {
+    const baseRow = {
+      school_id: record.school_id,
+      student_id: record.student_id,
+      month: record.month,
+      year: record.year,
+      amount: record.amount,
+      status: record.status,
+      payment_method: record.payment_method || null,
+      transaction_id: record.transaction_id || null,
+      paid_at: record.paid_at || null,
+    };
+    supabase
+      .from("fee_records")
+      .upsert(
+        [
+          {
+            ...baseRow,
+            submitted_method: record.submitted_method || null,
+            submitted_reference: record.submitted_reference || null,
+            submitted_note: record.submitted_note || null,
+            submitted_at: record.submitted_at || null,
+            rejection_reason: record.rejection_reason || null,
+            rejected_at: record.rejected_at || null,
+            verified_by: record.verified_by || null,
+          },
+        ],
+        { onConflict: "school_id,student_id,month,year" }
+      )
+      .then(({ error }) => {
+        if (error) {
+          // Graceful fallback if optional verification columns haven't been migrated yet
+          supabase
+            .from("fee_records")
+            .upsert([baseRow], { onConflict: "school_id,student_id,month,year" })
+            .then(() => {});
+        }
+      });
+  } catch {
+    // Non-blocking fallback: localStorage remains source of truth offline
+  }
+}
 
 export function getFeeRecords(
   school_id: string,
-  filters?: { month?: string; year?: number; class_id?: string; status?: FeeStatus }
+  filters?: { month?: string; year?: number; class_id?: string; status?: FeeStatus | "ALL" }
 ): FeeRecord[] {
   initializeStore();
   const all = getStorage<FeeRecord[]>(KEY_FEE_RECORDS, SEED_FEE_RECORDS);
@@ -3797,7 +4366,7 @@ export function getFeeRecords(
   if (filters?.class_id && filters.class_id !== "ALL") {
     records = records.filter((r) => r.class_id === filters.class_id);
   }
-  if (filters?.status && filters.status !== "ALL" as any) {
+  if (filters?.status && filters.status !== "ALL") {
     records = records.filter((r) => r.status === filters.status);
   }
 
@@ -3822,6 +4391,159 @@ export function getStudentFeeRecords(school_id: string, student_id: string): Fee
   return all.filter((r) => r.student_id === student_id);
 }
 
+export function getPendingFeeVerifications(school_id: string): FeeRecord[] {
+  initializeStore();
+  return getFeeRecords(school_id, { status: "PENDING_VERIFICATION" }).sort((a, b) =>
+    (b.submitted_at || b.created_at).localeCompare(a.submitted_at || a.created_at)
+  );
+}
+
+export function submitFeePaymentForVerification(
+  school_id: string,
+  student_id: string,
+  opts: {
+    recordId?: string;
+    month: string;
+    year: number;
+    method?: PaymentMethod;
+    reference?: string;
+    note?: string;
+  }
+): { ok: boolean; error?: string; record?: FeeRecord } {
+  initializeStore();
+  const all = getStorage<FeeRecord[]>(KEY_FEE_RECORDS, SEED_FEE_RECORDS);
+  const foundIndex = all.findIndex((r) => {
+    if (r.school_id !== school_id || r.student_id !== student_id) return false;
+    if (opts.recordId && r.id === opts.recordId) return true;
+    return r.month.toLowerCase() === opts.month.toLowerCase() && r.year === opts.year;
+  });
+
+  if (foundIndex !== -1) {
+    const existing = all[foundIndex];
+    if (existing.status === "PAID") {
+      return { ok: false, error: "This fee voucher is already marked as PAID.", record: existing };
+    }
+    if (existing.status === "PENDING_VERIFICATION") {
+      return {
+        ok: false,
+        error: "A payment verification request is already awaiting Principal approval.",
+        record: existing,
+      };
+    }
+
+    const updated: FeeRecord = {
+      ...existing,
+      status: "PENDING_VERIFICATION",
+      submitted_method: opts.method || existing.submitted_method || "JAZZCASH",
+      submitted_reference: opts.reference?.trim() || undefined,
+      submitted_note: opts.note?.trim() || undefined,
+      submitted_at: new Date().toISOString(),
+      rejection_reason: undefined,
+      rejected_at: undefined,
+      verified_by: undefined,
+    };
+    all[foundIndex] = updated;
+    setStorage(KEY_FEE_RECORDS, all);
+    syncFeeRecordToSupabase(updated);
+    dispatchFeesUpdated();
+    return { ok: true, record: updated };
+  }
+
+  const students = getStudents(school_id);
+  const targetStudent = students.find((s) => s.id === student_id);
+  const classes = getClasses(school_id);
+  const targetClass = classes.find((c) => c.id === targetStudent?.class_id);
+
+  const newRecord: FeeRecord = {
+    id: "fee-" + Math.random().toString(36).substring(2, 9),
+    school_id,
+    student_id,
+    student_name: targetStudent?.name || "Student",
+    roll_no: targetStudent?.roll_no || "01",
+    class_id: targetStudent?.class_id || "cls-01",
+    class_name: targetClass?.name || targetStudent?.class_name || "Class",
+    section: targetClass?.section || targetStudent?.section || "A",
+    parent_whatsapp: targetStudent?.parent_whatsapp || "0300-0000000",
+    month: opts.month,
+    year: opts.year,
+    amount: targetStudent?.monthly_fee ?? 4500,
+    status: "PENDING_VERIFICATION",
+    submitted_method: opts.method || "JAZZCASH",
+    submitted_reference: opts.reference?.trim() || undefined,
+    submitted_note: opts.note?.trim() || undefined,
+    submitted_at: new Date().toISOString(),
+    created_at: new Date().toISOString(),
+  };
+  setStorage(KEY_FEE_RECORDS, [newRecord, ...all]);
+  syncFeeRecordToSupabase(newRecord);
+  dispatchFeesUpdated();
+  return { ok: true, record: newRecord };
+}
+
+export function approveFeeVerification(
+  school_id: string,
+  record_id: string,
+  verified_by?: string,
+  overrideMethod?: PaymentMethod,
+  overrideTxnId?: string
+): FeeRecord | null {
+  initializeStore();
+  const all = getStorage<FeeRecord[]>(KEY_FEE_RECORDS, SEED_FEE_RECORDS);
+  const index = all.findIndex((r) => r.id === record_id && r.school_id === school_id);
+  if (index === -1) return null;
+
+  const existing = all[index];
+  const updated: FeeRecord = {
+    ...existing,
+    status: "PAID",
+    payment_method: overrideMethod || existing.submitted_method || existing.payment_method || "CASH",
+    transaction_id:
+      overrideTxnId?.trim() ||
+      existing.submitted_reference ||
+      existing.transaction_id ||
+      `VER-${Math.floor(100000 + Math.random() * 900000)}`,
+    paid_at: new Date().toISOString(),
+    verified_by: verified_by || "Principal",
+    rejection_reason: undefined,
+    rejected_at: undefined,
+  };
+  all[index] = updated;
+  setStorage(KEY_FEE_RECORDS, all);
+  syncFeeRecordToSupabase(updated);
+  dispatchFeesUpdated();
+  return updated;
+}
+
+export function rejectFeeVerification(
+  school_id: string,
+  record_id: string,
+  reason?: string,
+  verified_by?: string
+): FeeRecord | null {
+  initializeStore();
+  const all = getStorage<FeeRecord[]>(KEY_FEE_RECORDS, SEED_FEE_RECORDS);
+  const index = all.findIndex((r) => r.id === record_id && r.school_id === school_id);
+  if (index === -1) return null;
+
+  const existing = all[index];
+  const updated: FeeRecord = {
+    ...existing,
+    status: "REJECTED",
+    payment_method: undefined,
+    transaction_id: undefined,
+    paid_at: undefined,
+    rejection_reason:
+      reason?.trim() || "Payment could not be verified. Please confirm transaction reference and re-submit.",
+    rejected_at: new Date().toISOString(),
+    verified_by: verified_by || "Principal",
+  };
+  all[index] = updated;
+  setStorage(KEY_FEE_RECORDS, all);
+  syncFeeRecordToSupabase(updated);
+  dispatchFeesUpdated();
+  return updated;
+}
+
 export function updateFeeStatus(
   record_id: string,
   status: FeeStatus,
@@ -3839,10 +4561,23 @@ export function updateFeeStatus(
     payment_method: status === "PAID" ? payment_method || "CASH" : undefined,
     transaction_id: status === "PAID" ? transaction_id || undefined : undefined,
     paid_at: status === "PAID" ? new Date().toISOString() : undefined,
+    ...(status === "UNPAID"
+      ? {
+          submitted_method: undefined,
+          submitted_reference: undefined,
+          submitted_note: undefined,
+          submitted_at: undefined,
+          rejection_reason: undefined,
+          rejected_at: undefined,
+          verified_by: undefined,
+        }
+      : {}),
   };
 
   all[index] = updated;
   setStorage(KEY_FEE_RECORDS, all);
+  syncFeeRecordToSupabase(updated);
+  dispatchFeesUpdated();
   return updated;
 }
 
@@ -3876,6 +4611,8 @@ export function payStudentFee(
       paid_at: new Date().toISOString(),
     };
     setStorage(KEY_FEE_RECORDS, all);
+    syncFeeRecordToSupabase(all[foundIndex]);
+    dispatchFeesUpdated();
     return all[foundIndex];
   } else {
     const studentMonthlyFee = targetStudent?.monthly_fee ?? 4500;
@@ -3899,6 +4636,8 @@ export function payStudentFee(
       created_at: new Date().toISOString(),
     };
     setStorage(KEY_FEE_RECORDS, [newRecord, ...all]);
+    syncFeeRecordToSupabase(newRecord);
+    dispatchFeesUpdated();
     return newRecord;
   }
 }
@@ -3917,6 +4656,8 @@ export function adjustFeeRecordAmount(record_id: string, delta: number): FeeReco
     amount: newAmount,
   };
   setStorage(KEY_FEE_RECORDS, all);
+  syncFeeRecordToSupabase(all[index]);
+  dispatchFeesUpdated();
   return all[index];
 }
 
@@ -3931,24 +4672,33 @@ export function updateFeeRecordAmount(record_id: string, newAmount: number): Fee
     amount: Math.max(0, newAmount),
   };
   setStorage(KEY_FEE_RECORDS, all);
+  syncFeeRecordToSupabase(all[index]);
+  dispatchFeesUpdated();
   return all[index];
 }
 
 export function getFeeSummary(school_id: string, month: string = "November", year: number = 2026) {
   const records = getFeeRecords(school_id, { month, year });
-  const students = getStudents(school_id);
+  const students = getStudents(school_id, true);
 
-  const totalStudents = students.length || records.length || 4;
+  const totalStudents = students.length || records.length;
   const paidList = records.filter((r) => r.status === "PAID");
-  const unpaidList = records.filter((r) => r.status === "UNPAID");
+  const pendingVerificationList = records.filter((r) => r.status === "PENDING_VERIFICATION");
+  const unpaidList = records.filter((r) => r.status !== "PAID");
 
   const totalCollectedPKR = paidList.reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
   const totalPendingPKR = unpaidList.reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
+  const pendingVerificationPKR = pendingVerificationList.reduce(
+    (acc, curr) => acc + (Number(curr.amount) || 0),
+    0
+  );
 
   return {
     totalStudents,
     paidCount: paidList.length,
     unpaidCount: unpaidList.length,
+    pendingVerificationCount: pendingVerificationList.length,
+    pendingVerificationPKR,
     totalCollectedPKR,
     totalPendingPKR,
   };
@@ -4522,7 +5272,7 @@ export function formatCurrentTime(d: Date = new Date()): string {
 export function getStaffAttendance(school_id: string, date: string = getTodayDateStr()): StaffAttendanceRecord[] {
   initializeStore();
   const allSaved = getStorage<StaffAttendanceRecord[]>(KEY_STAFF_ATTENDANCE, SEED_STAFF_ATTENDANCE);
-  const staffMembers = getStaff(school_id);
+  const staffMembers = getStaff(school_id, true);
 
   // Match saved record or synthesize an unrecorded / absent placeholder for that day
   return staffMembers.map((staff) => {
@@ -4713,6 +5463,55 @@ export function getStaffAttendanceHistory(
       })),
   ];
   return merged.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+export function getStaffMonthlyAttendanceSummary(
+  school_id: string,
+  user_id: string,
+  year: number,
+  monthIndex0: number // 0 = Jan ... 11 = Dec
+): {
+  present: number;
+  late: number;
+  absent: number;
+  onLeave: number;
+  totalDays: number;
+  records: StaffAttendanceRecord[];
+} {
+  initializeStore();
+  const allSaved = getStorage<StaffAttendanceRecord[]>(KEY_STAFF_ATTENDANCE, SEED_STAFF_ATTENDANCE);
+  const monthPrefix = `${year}-${String(monthIndex0 + 1).padStart(2, "0")}`;
+
+  const monthRecords = allSaved
+    .filter((r) => r.school_id === school_id && r.user_id === user_id && r.date.startsWith(monthPrefix))
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  let present = monthRecords.filter((r) => r.status === "PRESENT").length;
+  const late = monthRecords.filter((r) => r.status === "LATE").length;
+  let absent = monthRecords.filter((r) => r.status === "ABSENT").length;
+  const onLeave = monthRecords.filter((r) => r.status === "ON_LEAVE").length;
+
+  // Consistency with Daily Attendance: if selected month is current month, staff is ACTIVE,
+  // and no record exists yet for today, include today as unmarked/absent.
+  const todayStr = getTodayDateStr();
+  const staffUser = getStaff(school_id).find((s) => s.id === user_id);
+  const isStaffActive = (staffUser?.status || "ACTIVE") === "ACTIVE";
+  if (
+    todayStr.startsWith(monthPrefix) &&
+    isStaffActive &&
+    !monthRecords.some((r) => r.date === todayStr)
+  ) {
+    absent += 1;
+  }
+
+  return {
+    present,
+    late,
+    absent,
+    onLeave,
+    totalDays: present + late + absent + onLeave,
+    records: monthRecords,
+  };
 }
 
 export function teacherCheckIn(
