@@ -27,6 +27,11 @@ import {
 } from "@/lib/types";
 import {
   getTimetables,
+  getSchoolPeriods,
+  resolvePeriodForSlot,
+  formatTime12h,
+  timeToMinutes,
+  DAYS_ORDER,
   getStaffTodayRecord,
   getStaffMonthlyAttendanceSummary,
   getTodayDateStr,
@@ -102,14 +107,25 @@ export default function StaffProfileModal({
     );
   }, [staff, classesList]);
 
+  const schoolPeriods = useMemo(() => {
+    if (!staff) return [];
+    return getSchoolPeriods(staff.school_id);
+  }, [staff]);
+
   const teacherSlots = useMemo(() => {
     if (!staff) return [];
     const allTimetables = getTimetables(staff.school_id);
-    return allTimetables.filter(
-      (s) =>
-        s.teacher_id === staff.id ||
-        s.teacher_name?.trim().toLowerCase() === staff.name.trim().toLowerCase()
-    );
+    return allTimetables
+      .filter(
+        (s) =>
+          s.teacher_id === staff.id ||
+          s.teacher_name?.trim().toLowerCase() === staff.name.trim().toLowerCase()
+      )
+      .sort((a, b) => {
+        const dayDiff = DAYS_ORDER.indexOf(a.day_of_week) - DAYS_ORDER.indexOf(b.day_of_week);
+        if (dayDiff !== 0) return dayDiff;
+        return timeToMinutes(a.start_time) - timeToMinutes(b.start_time);
+      });
   }, [staff]);
 
   const distinctSubjects = useMemo(() => {
@@ -390,32 +406,41 @@ export default function StaffProfileModal({
                     <span>Weekly Timetable Periods</span>
                     <span>{teacherSlots.length} Total</span>
                   </div>
-                  <div className="divide-y divide-slate-100 max-h-44 overflow-y-auto">
-                    {teacherSlots.map((slot) => (
-                      <div
-                        key={slot.id}
-                        className="p-2.5 px-3.5 flex items-center justify-between hover:bg-slate-50/80 transition-colors text-xs"
-                      >
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px]">
-                            {slot.day_of_week}
-                          </span>
-                          <div>
-                            <span className="font-bold text-slate-900">{slot.subject}</span>
-                            <span className="text-slate-400 mx-1.5">•</span>
-                            <span className="text-slate-600">
-                              {slot.class_name} - {slot.section}
+                  <div className="divide-y divide-slate-100 max-h-52 overflow-y-auto">
+                    {teacherSlots.map((slot) => {
+                      const matchedPeriod = resolvePeriodForSlot(schoolPeriods, slot);
+                      const periodLabel = slot.period_label || matchedPeriod?.label;
+                      return (
+                        <div
+                          key={slot.id}
+                          className="p-2.5 px-3.5 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-50/80 transition-colors text-xs"
+                        >
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px]">
+                              {slot.day_of_week}
+                            </span>
+                            {periodLabel && (
+                              <span className="font-bold px-2 py-0.5 rounded bg-slate-900 text-white text-[10px]">
+                                {periodLabel}
+                              </span>
+                            )}
+                            <div>
+                              <span className="font-bold text-slate-900">{slot.subject}</span>
+                              <span className="text-slate-400 mx-1.5">•</span>
+                              <span className="text-slate-600">
+                                {slot.class_name} - {slot.section}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1 font-mono text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                            <Clock className="w-3 h-3 text-emerald-600" />
+                            <span>
+                              {formatTime12h(slot.start_time)} – {formatTime12h(slot.end_time)}
                             </span>
                           </div>
                         </div>
-                        <div className="flex items-center gap-1 font-mono text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                          <Clock className="w-3 h-3 text-emerald-600" />
-                          <span>
-                            {slot.start_time} - {slot.end_time}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               ) : (

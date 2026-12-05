@@ -59,6 +59,10 @@ import {
   CheckSquare,
   Square,
   Printer,
+  ArrowUp,
+  ArrowDown,
+  Coffee,
+  ListOrdered,
 } from "lucide-react";
 import {
   getCurrentUser,
@@ -83,9 +87,17 @@ import {
   getFeeSummary,
   getClassTimetable,
   getTimetables,
+  getSchoolPeriods,
+  saveSchoolPeriods,
+  autoGenerateSchoolPeriods,
+  resolvePeriodForSlot,
+  checkClassPeriodClash,
   checkTeacherClash,
   saveTimetableSlot,
   deleteTimetableSlot,
+  formatTime12h,
+  parseTimeTo24h,
+  timeToMinutes,
   getStaffAttendance,
   getStaffAttendanceStats,
   saveStaffAttendanceRecord,
@@ -116,6 +128,8 @@ import {
   PaymentMethod,
   TimetableSlot,
   DayOfWeek,
+  SchoolPeriod,
+  SchoolPeriodType,
   StaffAttendanceRecord,
   StaffAttendanceStatus,
 } from "@/lib/types";
@@ -174,7 +188,32 @@ export default function PrincipalDashboard() {
   const [selectedStudentForProfile, setSelectedStudentForProfile] = useState<Student | null>(null);
   const [announcementsList, setAnnouncementsList] = useState<Announcement[]>([]);
 
-  // Timetable State
+  // Timetable & School Periods State
+  const [schoolPeriods, setSchoolPeriods] = useState<SchoolPeriod[]>([]);
+  const [draftPeriods, setDraftPeriods] = useState<SchoolPeriod[]>([]);
+  const [periodsDirty, setPeriodsDirty] = useState<boolean>(false);
+  const [showAutoGenPanel, setShowAutoGenPanel] = useState<boolean>(false);
+  const [autoGenConfig, setAutoGenConfig] = useState({
+    startTime: "07:45",
+    periodCount: 6,
+    lectureMinutes: 45,
+    includeAssembly: true,
+    assemblyMinutes: 15,
+    breakAfterPeriod: 3,
+    breakMinutes: 30,
+  });
+  const [newPeriodSlot, setNewPeriodSlot] = useState<{
+    label: string;
+    type: SchoolPeriodType;
+    start_time: string;
+    end_time: string;
+  }>({
+    label: "",
+    type: "TEACHING",
+    start_time: "13:00",
+    end_time: "13:45",
+  });
+
   const [selectedTimetableClass, setSelectedTimetableClass] = useState<string>("");
   const [timetableSlots, setTimetableSlots] = useState<TimetableSlot[]>([]);
   const [showPeriodModal, setShowPeriodModal] = useState<boolean>(false);
@@ -183,12 +222,16 @@ export default function PrincipalDashboard() {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [periodFormData, setPeriodFormData] = useState<{
     day_of_week: DayOfWeek;
+    period_id: string;
+    period_label: string;
     start_time: string;
     end_time: string;
     subject: string;
     teacher_id: string;
   }>({
     day_of_week: "MON",
+    period_id: "",
+    period_label: "",
     start_time: "08:00",
     end_time: "08:45",
     subject: "Mathematics",
@@ -302,7 +345,7 @@ export default function PrincipalDashboard() {
 
   // School Profile & Settings State
   const [profileSubTab, setProfileSubTab] = useState<
-    "school-info" | "timings" | "policies"
+    "school-info" | "timings" | "periods" | "policies"
   >("school-info");
   const [profileNotice, setProfileNotice] = useState<string | null>(null);
   const [profileForm, setProfileForm] = useState({
@@ -414,7 +457,15 @@ export default function PrincipalDashboard() {
     setStudentsList(getStudents(user.school_id));
     setAnnouncementsList(getAnnouncements(user.school_id));
 
-    // Timetable initialization
+    // Timetable & School Periods initialization
+    const loadedPeriods = getSchoolPeriods(user.school_id);
+    setSchoolPeriods(loadedPeriods);
+    setDraftPeriods(loadedPeriods);
+    setPeriodsDirty(false);
+    if (sch?.start_time) {
+      setAutoGenConfig((prev) => ({ ...prev, startTime: parseTimeTo24h(sch.start_time) }));
+    }
+
     const initialClassId = selectedTimetableClass || (cls.length > 0 ? cls[0].id : "");
     if (initialClassId) {
       if (!selectedTimetableClass) setSelectedTimetableClass(initialClassId);
@@ -919,6 +970,11 @@ export default function PrincipalDashboard() {
     setIsPromoting(false);
   };
 
+  const teachingPeriods = useMemo(
+    () => schoolPeriods.filter((p) => p.type === "TEACHING"),
+    [schoolPeriods]
+  );
+
   const refreshTimetable = (classId?: string) => {
     if (!currentUser) return;
     const targetClassId = classId || selectedTimetableClass || (classesList.length > 0 ? classesList[0].id : "");
@@ -931,75 +987,133 @@ export default function PrincipalDashboard() {
     day: DayOfWeek,
     start: string,
     end: string,
+    periodId?: string,
     excludeId?: string
   ) => {
-    if (!currentUser || !teacherId || !day || !start || !end) {
+    if (!currentUser || !day || !start || !end) {
       setClashWarning(null);
       return;
     }
-    const clash = checkTeacherClash(currentUser.school_id, teacherId, day, start, end, excludeId);
-    if (clash.hasClash) {
-      setClashWarning(clash.message || "Teacher clash detected!");
-    } else {
-      setClashWarning(null);
+    if (selectedTimetableClass) {
+      const classClash = checkClassPeriodClash(
+        currentUser.school_id,
+        selectedTimetableClass,
+        day,
+        start,
+        end,
+        periodId,
+        excludeId
+      );
+      if (classClash.hasClash) {
+        setClashWarning(classClash.message || "This class period is already assigned!");
+        return;
+      }
     }
+    if (teacherId) {
+      const clash = checkTeacherClash(currentUser.school_id, teacherId, day, start, end, excludeId);
+      if (clash.hasClash) {
+        setClashWarning(clash.message || "Teacher clash detected!");
+        return;
+      }
+    }
+    setClashWarning(null);
   };
 
   const openCreatePeriod = (day?: DayOfWeek) => {
     const teachers = staffList.filter((s) => s.role === "TEACHER" && (s.status || "ACTIVE") === "ACTIVE");
     const defaultTeacherId = teachers.length > 0 ? teachers[0].id : "";
     const targetDay = day || "MON";
+
+    const activeTeachingPeriods = schoolPeriods.filter((p) => p.type === "TEACHING");
+    const daySlots = timetableSlots.filter((s) => s.day_of_week === targetDay);
+    const firstAvailablePeriod =
+      activeTeachingPeriods.find(
+        (p) =>
+          !daySlots.some(
+            (s) =>
+              s.period_id === p.id ||
+              (parseTimeTo24h(s.start_time) === parseTimeTo24h(p.start_time) &&
+                parseTimeTo24h(s.end_time) === parseTimeTo24h(p.end_time))
+          )
+      ) || activeTeachingPeriods[0];
+
+    const startVal = firstAvailablePeriod?.start_time || "08:00";
+    const endVal = firstAvailablePeriod?.end_time || "08:45";
+    const periodIdVal = firstAvailablePeriod?.id || "";
+    const periodLabelVal = firstAvailablePeriod?.label || "";
+
     setEditingPeriod(null);
     setPeriodFormData({
       day_of_week: targetDay,
-      start_time: "08:00",
-      end_time: "08:45",
+      period_id: periodIdVal,
+      period_label: periodLabelVal,
+      start_time: startVal,
+      end_time: endVal,
       subject: "Mathematics",
       teacher_id: defaultTeacherId,
     });
     setClashWarning(null);
     setShowPeriodModal(true);
-    if (defaultTeacherId) {
-      checkLiveClash(defaultTeacherId, targetDay, "08:00", "08:45");
-    }
+    checkLiveClash(defaultTeacherId, targetDay, startVal, endVal, periodIdVal);
   };
 
   const openEditPeriod = (slot: TimetableSlot) => {
+    const matched = resolvePeriodForSlot(schoolPeriods, slot);
+    const periodIdVal = slot.period_id || matched?.id || "";
+    const periodLabelVal = slot.period_label || matched?.label || "";
+    const startVal = matched?.start_time || slot.start_time;
+    const endVal = matched?.end_time || slot.end_time;
+
     setEditingPeriod(slot);
     setPeriodFormData({
       day_of_week: slot.day_of_week,
-      start_time: slot.start_time,
-      end_time: slot.end_time,
+      period_id: periodIdVal,
+      period_label: periodLabelVal,
+      start_time: startVal,
+      end_time: endVal,
       subject: slot.subject,
       teacher_id: slot.teacher_id,
     });
     setClashWarning(null);
     setShowPeriodModal(true);
+    checkLiveClash(slot.teacher_id, slot.day_of_week, startVal, endVal, periodIdVal, slot.id);
   };
 
   const handleSavePeriod = (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentUser || !selectedTimetableClass) return;
 
-    if (!periodFormData.teacher_id) {
+    if (!periodFormData.period_id && teachingPeriods.length > 0) {
+      setClashWarning(
+        isRtl
+          ? "براہ کرم اسکول کے طے شدہ تدریسی پیریڈز میں سے کوئی ایک منتخب کریں۔"
+          : "Please select a configured Teaching Period from the dropdown."
+      );
+      return;
+    }
+
+    let teacherIdToUse = periodFormData.teacher_id;
+    if (!teacherIdToUse) {
       const teachers = staffList.filter((s) => s.role === "TEACHER" && (s.status || "ACTIVE") === "ACTIVE");
       if (teachers.length > 0) {
-        periodFormData.teacher_id = teachers[0].id;
+        teacherIdToUse = teachers[0].id;
       }
     }
 
     const res = saveTimetableSlot(currentUser.school_id, {
       id: editingPeriod?.id,
       class_id: selectedTimetableClass,
-      teacher_id: periodFormData.teacher_id,
+      teacher_id: teacherIdToUse,
       day_of_week: periodFormData.day_of_week,
+      period_id: periodFormData.period_id || undefined,
+      period_label: periodFormData.period_label || undefined,
       start_time: periodFormData.start_time,
       end_time: periodFormData.end_time,
       subject: periodFormData.subject,
     });
 
     if (!res.success) {
-      setClashWarning(res.error || "Teacher conflict detected for this time slot.");
+      setClashWarning(res.error || "Timetable conflict detected for this period.");
       return;
     }
 
@@ -1009,7 +1123,7 @@ export default function PrincipalDashboard() {
     notify({
       title: "Timetable Slot Saved",
       title_ur: "ٹائم ٹیبل پیریڈ محفوظ",
-      message: `${periodFormData.subject} for ${periodFormData.day_of_week} (${periodFormData.start_time} - ${periodFormData.end_time}) saved.`,
+      message: `${periodFormData.period_label ? `${periodFormData.period_label} — ` : ""}${periodFormData.subject} for ${periodFormData.day_of_week} (${formatTime12h(periodFormData.start_time)} – ${formatTime12h(periodFormData.end_time)}) saved.`,
       message_ur: `ٹائم ٹیبل کا پیریڈ کامیابی سے محفوظ ہو گیا۔`,
       type: "SUCCESS",
       category: "TIMETABLE",
@@ -1025,6 +1139,118 @@ export default function PrincipalDashboard() {
     setFeeActionNotice("✓ Period removed from timetable.");
     setTimeout(() => setFeeActionNotice(null), 3000);
     refreshTimetable(selectedTimetableClass);
+  };
+
+  // School Profile -> Periods Configuration Handlers
+  const handleAddDraftPeriod = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser || !newPeriodSlot.label.trim()) return;
+    if (timeToMinutes(newPeriodSlot.end_time) <= timeToMinutes(newPeriodSlot.start_time)) {
+      setProfileNotice(
+        isRtl ? "اختتام کا وقت آغاز کے وقت سے بعد ہونا چاہیے۔" : "End time must be after start time."
+      );
+      setTimeout(() => setProfileNotice(null), 4000);
+      return;
+    }
+    const created: SchoolPeriod = {
+      id: `prd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      school_id: currentUser.school_id,
+      label: newPeriodSlot.label.trim(),
+      type: newPeriodSlot.type,
+      start_time: newPeriodSlot.start_time,
+      end_time: newPeriodSlot.end_time,
+      order: draftPeriods.length + 1,
+    };
+    setDraftPeriods((prev) => [...prev, created]);
+    setPeriodsDirty(true);
+    setNewPeriodSlot((prev) => ({
+      ...prev,
+      label: "",
+      start_time: prev.end_time,
+      end_time: prev.end_time,
+    }));
+  };
+
+  const handleUpdateDraftPeriod = (
+    id: string,
+    patch: Partial<Pick<SchoolPeriod, "label" | "type" | "start_time" | "end_time">>
+  ) => {
+    setDraftPeriods((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+    setPeriodsDirty(true);
+  };
+
+  const handleMoveDraftPeriod = (index: number, direction: -1 | 1) => {
+    const targetIdx = index + direction;
+    if (targetIdx < 0 || targetIdx >= draftPeriods.length) return;
+    setDraftPeriods((prev) => {
+      const copy = [...prev];
+      const [moved] = copy.splice(index, 1);
+      copy.splice(targetIdx, 0, moved);
+      return copy.map((p, idx) => ({ ...p, order: idx + 1 }));
+    });
+    setPeriodsDirty(true);
+  };
+
+  const handleDeleteDraftPeriod = (id: string) => {
+    setDraftPeriods((prev) =>
+      prev.filter((p) => p.id !== id).map((p, idx) => ({ ...p, order: idx + 1 }))
+    );
+    setPeriodsDirty(true);
+  };
+
+  const handleAutoGeneratePeriods = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser) return;
+    const generated = autoGenerateSchoolPeriods(currentUser.school_id, autoGenConfig);
+    setDraftPeriods(generated);
+    setPeriodsDirty(true);
+    setShowAutoGenPanel(false);
+    setProfileNotice(
+      isRtl
+        ? "✓ پیریڈز خودکار طور پر تیار ہو گئے۔ محفوظ کرنے کے لیے Save Periods پر کلک کریں۔"
+        : `✓ Generated ${generated.length} schedule slots. Review below and click Save Periods to apply.`
+    );
+    setTimeout(() => setProfileNotice(null), 5000);
+  };
+
+  const handleSavePeriodsConfig = () => {
+    if (!currentUser) return;
+    const invalid = draftPeriods.find(
+      (p) => !p.label.trim() || timeToMinutes(p.end_time) <= timeToMinutes(p.start_time)
+    );
+    if (invalid) {
+      setProfileNotice(
+        isRtl
+          ? `براہ کرم "${invalid.label || "Slot"}" کا درست نام اور وقت درج کریں۔`
+          : `Please ensure "${invalid.label || "Period"}" has a label and End Time after Start Time.`
+      );
+      setTimeout(() => setProfileNotice(null), 5000);
+      return;
+    }
+
+    const saved = saveSchoolPeriods(currentUser.school_id, draftPeriods);
+    setSchoolPeriods(saved);
+    setDraftPeriods(saved);
+    setPeriodsDirty(false);
+    refreshTimetable(selectedTimetableClass);
+
+    notify({
+      title: "School Periods Updated",
+      title_ur: "اسکول پیریڈز محفوظ ہو گئے",
+      message: `${saved.filter((p) => p.type === "TEACHING").length} teaching periods & ${
+        saved.filter((p) => p.type !== "TEACHING").length
+      } break/assembly slots saved.`,
+      message_ur: "اسکول کے تمام پیریڈز اور وقفہ کے اوقات کامیابی سے محفوظ ہو گئے۔",
+      type: "SUCCESS",
+      category: "TIMETABLE",
+      target_role: "PRINCIPAL",
+    });
+    setProfileNotice(
+      isRtl
+        ? "✓ اسکول کے پیریڈز اور اوقات کامیابی سے محفوظ ہو گئے!"
+        : "✓ School periods & break schedule saved and synced!"
+    );
+    setTimeout(() => setProfileNotice(null), 4000);
   };
 
   const refreshFees = (
@@ -4377,52 +4603,63 @@ export default function PrincipalDashboard() {
                           </button>
                         </div>
                       ) : (
-                        activeSlots.map((slot) => (
-                          <div
-                            key={slot.id}
-                            className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-emerald-300 transition-all space-y-2 shadow-2xs"
-                          >
-                            <div className="flex items-center justify-between">
-                              <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-mono text-xs font-bold">
-                                {slot.start_time} - {slot.end_time}
-                              </span>
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => openEditPeriod(slot)}
-                                  className="p-2 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-200 min-h-[36px] min-w-[36px] flex items-center justify-center"
-                                  title="Edit Period"
-                                >
-                                  <Edit3 className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeletePeriod(slot.id)}
-                                  className="p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 min-h-[36px] min-w-[36px] flex items-center justify-center"
-                                  title="Delete Period"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
+                        activeSlots.map((slot) => {
+                          const matchedPeriod = resolvePeriodForSlot(schoolPeriods, slot);
+                          const periodTitle = slot.period_label || matchedPeriod?.label;
+                          return (
+                            <div
+                              key={slot.id}
+                              className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-emerald-300 transition-all space-y-2 shadow-2xs"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {periodTitle && (
+                                    <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-[10px] font-bold">
+                                      {periodTitle}
+                                    </span>
+                                  )}
+                                  <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-mono text-xs font-bold">
+                                    {formatTime12h(slot.start_time)} – {formatTime12h(slot.end_time)}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditPeriod(slot)}
+                                    className="p-2 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-200 min-h-[36px] min-w-[36px] flex items-center justify-center"
+                                    title="Edit Period"
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeletePeriod(slot.id)}
+                                    className="p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 min-h-[36px] min-w-[36px] flex items-center justify-center"
+                                    title="Delete Period"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div className="font-extrabold text-slate-900 text-sm">{slot.subject}</div>
+
+                              <div className="text-xs text-slate-600 flex items-center gap-1.5 pt-1 border-t border-slate-200/60">
+                                <Users className="w-3.5 h-3.5 text-slate-400" />
+                                <span>
+                                  Teacher:{" "}
+                                  <button
+                                    type="button"
+                                    onClick={() => openStaffProfile(slot.teacher_id, slot.teacher_name)}
+                                    className="font-bold text-slate-800 cursor-pointer hover:text-emerald-700 hover:underline transition-colors"
+                                  >
+                                    {slot.teacher_name || "Assigned Teacher"}
+                                  </button>
+                                </span>
                               </div>
                             </div>
-
-                            <div className="font-extrabold text-slate-900 text-sm">{slot.subject}</div>
-
-                            <div className="text-xs text-slate-600 flex items-center gap-1.5 pt-1 border-t border-slate-200/60">
-                              <Users className="w-3.5 h-3.5 text-slate-400" />
-                              <span>
-                                Teacher:{" "}
-                                <button
-                                  type="button"
-                                  onClick={() => openStaffProfile(slot.teacher_id, slot.teacher_name)}
-                                  className="font-bold text-slate-800 cursor-pointer hover:text-emerald-700 hover:underline transition-colors"
-                                >
-                                  {slot.teacher_name || "Assigned Teacher"}
-                                </button>
-                              </span>
-                            </div>
-                          </div>
-                        ))
+                          );
+                        })
                       )}
                     </div>
                   </div>
@@ -4485,52 +4722,63 @@ export default function PrincipalDashboard() {
                           </button>
                         </div>
                       ) : (
-                        daySlots.map((slot) => (
-                          <div
-                            key={slot.id}
-                            className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/90 hover:border-emerald-300 transition-all group space-y-1.5 relative shadow-2xs"
-                          >
-                            <div className="flex items-center justify-between">
-                              <span className="px-1.5 py-0.5 rounded bg-emerald-100/70 text-emerald-800 font-mono text-[10px] font-bold">
-                                {slot.start_time} - {slot.end_time}
-                              </span>
-                              <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100 transition-opacity">
+                        daySlots.map((slot) => {
+                          const matchedPeriod = resolvePeriodForSlot(schoolPeriods, slot);
+                          const periodTitle = slot.period_label || matchedPeriod?.label;
+                          return (
+                            <div
+                              key={slot.id}
+                              className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/90 hover:border-emerald-300 transition-all group space-y-1.5 relative shadow-2xs"
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <div className="flex flex-wrap items-center gap-1 min-w-0">
+                                  {periodTitle && (
+                                    <span className="px-1.5 py-0.5 rounded bg-slate-900 text-white text-[9px] font-bold">
+                                      {periodTitle}
+                                    </span>
+                                  )}
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-100/70 text-emerald-800 font-mono text-[10px] font-bold">
+                                    {formatTime12h(slot.start_time)} – {formatTime12h(slot.end_time)}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100 transition-opacity flex-shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditPeriod(slot)}
+                                    className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200/60"
+                                    title="Edit Period"
+                                  >
+                                    <Edit3 className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeletePeriod(slot.id)}
+                                    className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                                    title="Delete Period"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div className="font-bold text-slate-900 text-xs truncate" title={slot.subject}>
+                                {slot.subject}
+                              </div>
+
+                              <div className="text-[11px] text-slate-500 flex items-center gap-1 truncate">
+                                <Users className="w-3 h-3 text-slate-400 flex-shrink-0" />
                                 <button
                                   type="button"
-                                  onClick={() => openEditPeriod(slot)}
-                                  className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200/60"
-                                  title="Edit Period"
+                                  onClick={() => openStaffProfile(slot.teacher_id, slot.teacher_name)}
+                                  className="truncate font-semibold text-slate-700 cursor-pointer hover:text-emerald-700 hover:underline text-start"
+                                  title="View Teacher Profile"
                                 >
-                                  <Edit3 className="w-3 h-3" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeletePeriod(slot.id)}
-                                  className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                                  title="Delete Period"
-                                >
-                                  <Trash2 className="w-3 h-3" />
+                                  {slot.teacher_name || "Assigned Teacher"}
                                 </button>
                               </div>
                             </div>
-
-                            <div className="font-bold text-slate-900 text-xs truncate" title={slot.subject}>
-                              {slot.subject}
-                            </div>
-
-                            <div className="text-[11px] text-slate-500 flex items-center gap-1 truncate">
-                              <Users className="w-3 h-3 text-slate-400 flex-shrink-0" />
-                              <button
-                                type="button"
-                                onClick={() => openStaffProfile(slot.teacher_id, slot.teacher_name)}
-                                className="truncate font-semibold text-slate-700 cursor-pointer hover:text-emerald-700 hover:underline text-left"
-                                title="View Teacher Profile"
-                              >
-                                {slot.teacher_name || "Assigned Teacher"}
-                              </button>
-                            </div>
-                          </div>
-                        ))
+                          );
+                        })
                       )}
                     </div>
                   </div>
@@ -5089,13 +5337,14 @@ export default function PrincipalDashboard() {
               </div>
             )}
 
-            {/* 3 Sub-tab Navigation Bar (Horizontal Scrollable) */}
+            {/* 4 Sub-tab Navigation Bar (Horizontal Scrollable) */}
             <div className="bg-white p-2 rounded-2xl border border-slate-200/80 shadow-2xs">
               <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap scrollbar-none py-1">
                 {[
-                  { id: "school-info", label: t.schoolInfo || "School Info", icon: Building2 },
-                  { id: "timings", label: t.timingsAndCalendar || "Timings & Calendar", icon: Clock },
-                  { id: "policies", label: t.policiesAndQuietHours || "Policies & Quiet Hours", icon: ShieldCheck },
+                  { id: "school-info", label: t.schoolInfo || (isRtl ? "اسکول کی معلومات" : "School Info"), icon: Building2 },
+                  { id: "timings", label: t.timingsAndCalendar || (isRtl ? "اوقات و کیلنڈر" : "Timings & Calendar"), icon: Clock },
+                  { id: "periods", label: isRtl ? "پیریڈز اور وقفہ" : "Periods", icon: ListOrdered },
+                  { id: "policies", label: t.policiesAndQuietHours || (isRtl ? "قواعد اور پالیسیاں" : "Policies & Quiet Hours"), icon: ShieldCheck },
                 ].map((sub) => {
                   const SubIcon = sub.icon;
                   const active = profileSubTab === sub.id;
@@ -5340,7 +5589,413 @@ export default function PrincipalDashboard() {
               </form>
             )}
 
-            {/* Sub-tab 3: Policies & Quiet Hours */}
+            {/* Sub-tab 3: School Periods & Break Schedule */}
+            {profileSubTab === "periods" && (
+              <div className="space-y-5">
+                <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs space-y-5">
+                  {/* Header + Auto-Generate Toggle */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                    <div>
+                      <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
+                        <ListOrdered className="w-5 h-5 text-emerald-600 flex-shrink-0" />
+                        <span>{isRtl ? "اسکول پیریڈز اور وقفہ کا شیڈول" : "Daily School Periods & Break Slots"}</span>
+                      </h3>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {isRtl
+                          ? "تدریسی پیریڈز، اسمبلی اور وقفہ کے اوقات ترتیب دیں۔ ٹائم ٹیبل بناتے وقت صرف تدریسی پیریڈز منتخب ہوں گے۔"
+                          : "Configure teaching periods, morning assembly, and break/recess times. Only Teaching Periods are assignable in Timetable."}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                        {draftPeriods.filter((p) => p.type === "TEACHING").length}{" "}
+                        {isRtl ? "تدریسی پیریڈز" : "Teaching"}
+                      </span>
+                      <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                        {draftPeriods.filter((p) => p.type !== "TEACHING").length}{" "}
+                        {isRtl ? "وقفہ / اسمبلی" : "Break / Assembly"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowAutoGenPanel((prev) => !prev)}
+                        className="px-3.5 py-2 min-h-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer transition-colors"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>{isRtl ? "خودکار پیریڈز بنائیں" : "Auto-Generate Periods"}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Auto-Generate Helper Panel */}
+                  {showAutoGenPanel && (
+                    <form
+                      onSubmit={handleAutoGeneratePeriods}
+                      className="p-4 sm:p-5 rounded-2xl bg-emerald-50/60 border border-emerald-200 space-y-4"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <h4 className="font-extrabold text-slate-900 text-xs sm:text-sm flex items-center gap-1.5">
+                            <Sparkles className="w-4 h-4 text-emerald-600" />
+                            <span>{isRtl ? "خودکار شیڈول جنریٹر" : "Auto-Generate Daily Periods"}</span>
+                          </h4>
+                          <p className="text-[11px] text-slate-600">
+                            {isRtl
+                              ? "آغاز کا وقت، پیریڈز کی تعداد، دورانیہ اور وقفہ درج کر کے فوری شیڈول بنائیں۔"
+                              : "Quickly build all periods and breaks from school start time, lecture duration, and break settings."}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowAutoGenPanel(false)}
+                          className="text-xs font-bold text-slate-500 hover:text-slate-800 px-2 py-1"
+                        >
+                          ✕
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+                        <div>
+                          <label className="block font-semibold text-slate-700 mb-1">
+                            {isRtl ? "آغاز کا وقت" : "Start Time"}
+                          </label>
+                          <input
+                            type="time"
+                            required
+                            value={autoGenConfig.startTime}
+                            onChange={(e) => setAutoGenConfig({ ...autoGenConfig, startTime: e.target.value })}
+                            className="w-full px-3 py-2 min-h-[44px] rounded-xl border border-slate-300 bg-white font-mono font-bold text-xs"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block font-semibold text-slate-700 mb-1">
+                            {isRtl ? "پیریڈز کی تعداد" : "Period Count"}
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={12}
+                            required
+                            value={autoGenConfig.periodCount}
+                            onChange={(e) =>
+                              setAutoGenConfig({ ...autoGenConfig, periodCount: Number(e.target.value) || 6 })
+                            }
+                            className="w-full px-3 py-2 min-h-[44px] rounded-xl border border-slate-300 bg-white font-bold text-xs"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block font-semibold text-slate-700 mb-1">
+                            {isRtl ? "لیکچر دورانیہ (منٹ)" : "Lecture (mins)"}
+                          </label>
+                          <input
+                            type="number"
+                            min={15}
+                            max={120}
+                            required
+                            value={autoGenConfig.lectureMinutes}
+                            onChange={(e) =>
+                              setAutoGenConfig({ ...autoGenConfig, lectureMinutes: Number(e.target.value) || 45 })
+                            }
+                            className="w-full px-3 py-2 min-h-[44px] rounded-xl border border-slate-300 bg-white font-bold text-xs"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block font-semibold text-slate-700 mb-1">
+                            {isRtl ? "کس پیریڈ کے بعد وقفہ" : "Break After Period #"}
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={Math.max(0, autoGenConfig.periodCount - 1)}
+                            value={autoGenConfig.breakAfterPeriod}
+                            onChange={(e) =>
+                              setAutoGenConfig({ ...autoGenConfig, breakAfterPeriod: Number(e.target.value) || 0 })
+                            }
+                            className="w-full px-3 py-2 min-h-[44px] rounded-xl border border-slate-300 bg-white font-bold text-xs"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block font-semibold text-slate-700 mb-1">
+                            {isRtl ? "وقفہ دورانیہ (منٹ)" : "Break (mins)"}
+                          </label>
+                          <input
+                            type="number"
+                            min={5}
+                            max={90}
+                            value={autoGenConfig.breakMinutes}
+                            onChange={(e) =>
+                              setAutoGenConfig({ ...autoGenConfig, breakMinutes: Number(e.target.value) || 30 })
+                            }
+                            className="w-full px-3 py-2 min-h-[44px] rounded-xl border border-slate-300 bg-white font-bold text-xs"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block font-semibold text-slate-700 mb-1">
+                            {isRtl ? "اسمبلی (منٹ)" : "Assembly (mins)"}
+                          </label>
+                          <div className="flex items-center gap-2 min-h-[44px]">
+                            <input
+                              type="checkbox"
+                              checked={autoGenConfig.includeAssembly}
+                              onChange={(e) =>
+                                setAutoGenConfig({ ...autoGenConfig, includeAssembly: e.target.checked })
+                              }
+                              className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                              title={isRtl ? "اسمبلی شامل کریں" : "Include Assembly"}
+                            />
+                            <input
+                              type="number"
+                              min={5}
+                              max={60}
+                              disabled={!autoGenConfig.includeAssembly}
+                              value={autoGenConfig.assemblyMinutes}
+                              onChange={(e) =>
+                                setAutoGenConfig({ ...autoGenConfig, assemblyMinutes: Number(e.target.value) || 15 })
+                              }
+                              className="w-full px-2.5 py-2 min-h-[44px] rounded-xl border border-slate-300 bg-white font-bold text-xs disabled:opacity-50"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex justify-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setShowAutoGenPanel(false)}
+                          className="px-4 py-2 min-h-[44px] rounded-xl bg-white border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
+                        >
+                          {isRtl ? "منسوخ کریں" : "Cancel"}
+                        </button>
+                        <button
+                          type="submit"
+                          className="px-5 py-2 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>{isRtl ? "شیڈول تیار کریں" : "Generate Schedule"}</span>
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
+                  {/* Configured Periods List */}
+                  <div className="space-y-2.5">
+                    {draftPeriods.length === 0 ? (
+                      <div className="p-8 rounded-2xl bg-slate-50 border border-dashed border-slate-300 text-center text-xs text-slate-500">
+                        {isRtl
+                          ? "ابھی کوئی پیریڈ شامل نہیں ہے۔ نیچے فارم سے پیریڈ شامل کریں یا Auto-Generate استعمال کریں۔"
+                          : "No periods configured yet. Use Auto-Generate above or add a slot below."}
+                      </div>
+                    ) : (
+                      draftPeriods.map((period, idx) => {
+                        const isBreakOrAsm = period.type !== "TEACHING";
+                        return (
+                          <div
+                            key={period.id}
+                            className={`p-3 sm:p-3.5 rounded-xl border transition-all grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-center ${
+                              period.type === "BREAK"
+                                ? "bg-amber-50/60 border-amber-200"
+                                : period.type === "ASSEMBLY"
+                                ? "bg-indigo-50/50 border-indigo-200"
+                                : "bg-slate-50/70 border-slate-200"
+                            }`}
+                          >
+                            {/* Order + Reorder Controls */}
+                            <div className="lg:col-span-2 flex items-center gap-1.5">
+                              <span className="w-7 h-7 rounded-lg bg-white border border-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center flex-shrink-0">
+                                {idx + 1}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleMoveDraftPeriod(idx, -1)}
+                                disabled={idx === 0}
+                                className="p-2 min-h-[44px] min-w-[44px] rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center cursor-pointer"
+                                title={isRtl ? "اوپر لے جائیں" : "Move Up"}
+                              >
+                                <ArrowUp className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleMoveDraftPeriod(idx, 1)}
+                                disabled={idx === draftPeriods.length - 1}
+                                className="p-2 min-h-[44px] min-w-[44px] rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center cursor-pointer"
+                                title={isRtl ? "نیچے لے جائیں" : "Move Down"}
+                              >
+                                <ArrowDown className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+
+                            {/* Period / Slot Label */}
+                            <div className="lg:col-span-3">
+                              <label className="block lg:hidden text-[10px] font-bold uppercase text-slate-400 mb-1">
+                                {isRtl ? "نام / لیبل" : "Slot Label"}
+                              </label>
+                              <input
+                                type="text"
+                                value={period.label}
+                                onChange={(e) => handleUpdateDraftPeriod(period.id, { label: e.target.value })}
+                                placeholder="e.g. Period 1, Break, Assembly"
+                                className="w-full px-3 py-2 min-h-[44px] rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                              />
+                            </div>
+
+                            {/* Slot Type */}
+                            <div className="lg:col-span-2">
+                              <label className="block lg:hidden text-[10px] font-bold uppercase text-slate-400 mb-1">
+                                {isRtl ? "قسم" : "Slot Type"}
+                              </label>
+                              <select
+                                value={period.type}
+                                onChange={(e) =>
+                                  handleUpdateDraftPeriod(period.id, { type: e.target.value as SchoolPeriodType })
+                                }
+                                className="w-full px-2.5 py-2 min-h-[44px] rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                              >
+                                <option value="TEACHING">{isRtl ? "تدریسی پیریڈ" : "Teaching Period"}</option>
+                                <option value="BREAK">{isRtl ? "وقفہ / ریسس" : "Break / Recess"}</option>
+                                <option value="ASSEMBLY">{isRtl ? "اسمبلی" : "Assembly"}</option>
+                              </select>
+                            </div>
+
+                            {/* Start & End Time */}
+                            <div className="lg:col-span-4 grid grid-cols-2 gap-2">
+                              <div>
+                                <label className="block lg:hidden text-[10px] font-bold uppercase text-slate-400 mb-1">
+                                  {isRtl ? "آغاز" : "Start"}
+                                </label>
+                                <input
+                                  type="time"
+                                  value={period.start_time}
+                                  onChange={(e) =>
+                                    handleUpdateDraftPeriod(period.id, { start_time: e.target.value })
+                                  }
+                                  className="w-full px-2.5 py-2 min-h-[44px] rounded-xl border border-slate-300 bg-white text-xs font-mono font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                />
+                              </div>
+                              <div>
+                                <label className="block lg:hidden text-[10px] font-bold uppercase text-slate-400 mb-1">
+                                  {isRtl ? "اختتام" : "End"}
+                                </label>
+                                <input
+                                  type="time"
+                                  value={period.end_time}
+                                  onChange={(e) =>
+                                    handleUpdateDraftPeriod(period.id, { end_time: e.target.value })
+                                  }
+                                  className="w-full px-2.5 py-2 min-h-[44px] rounded-xl border border-slate-300 bg-white text-xs font-mono font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                />
+                              </div>
+                              <div className="col-span-2 flex items-center justify-between text-[10px] px-1">
+                                <span className="font-mono font-semibold text-slate-500">
+                                  {formatTime12h(period.start_time)} – {formatTime12h(period.end_time)}
+                                </span>
+                                {isBreakOrAsm && (
+                                  <span className="font-bold text-amber-700">
+                                    {isRtl ? "غیر تدریسی" : "Non-teaching"}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Delete Action */}
+                            <div className="lg:col-span-1 flex justify-end">
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteDraftPeriod(period.id)}
+                                className="p-2 min-h-[44px] min-w-[44px] rounded-xl bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 flex items-center justify-center cursor-pointer transition-colors"
+                                title={isRtl ? "حذف کریں" : "Delete Slot"}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  {/* Add New Period / Break Row */}
+                  <form
+                    onSubmit={handleAddDraftPeriod}
+                    className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3"
+                  >
+                    <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                      <Plus className="w-4 h-4 text-emerald-600" />
+                      <span>{isRtl ? "نیا پیریڈ یا وقفہ شامل کریں" : "Add New Period / Break Slot"}</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs">
+                      <input
+                        type="text"
+                        required
+                        value={newPeriodSlot.label}
+                        onChange={(e) => setNewPeriodSlot({ ...newPeriodSlot, label: e.target.value })}
+                        placeholder={isRtl ? "نام (مثلاً Period 7 یا Break)" : "Label (e.g. Period 7, Break)"}
+                        className="px-3 py-2 min-h-[44px] rounded-xl border border-slate-300 bg-white font-semibold"
+                      />
+                      <select
+                        value={newPeriodSlot.type}
+                        onChange={(e) =>
+                          setNewPeriodSlot({ ...newPeriodSlot, type: e.target.value as SchoolPeriodType })
+                        }
+                        className="px-3 py-2 min-h-[44px] rounded-xl border border-slate-300 bg-white font-semibold cursor-pointer"
+                      >
+                        <option value="TEACHING">{isRtl ? "تدریسی پیریڈ" : "Teaching Period"}</option>
+                        <option value="BREAK">{isRtl ? "وقفہ / ریسس" : "Break / Recess"}</option>
+                        <option value="ASSEMBLY">{isRtl ? "اسمبلی" : "Assembly"}</option>
+                      </select>
+                      <input
+                        type="time"
+                        required
+                        value={newPeriodSlot.start_time}
+                        onChange={(e) => setNewPeriodSlot({ ...newPeriodSlot, start_time: e.target.value })}
+                        className="px-3 py-2 min-h-[44px] rounded-xl border border-slate-300 bg-white font-mono font-bold"
+                      />
+                      <input
+                        type="time"
+                        required
+                        value={newPeriodSlot.end_time}
+                        onChange={(e) => setNewPeriodSlot({ ...newPeriodSlot, end_time: e.target.value })}
+                        className="px-3 py-2 min-h-[44px] rounded-xl border border-slate-300 bg-white font-mono font-bold"
+                      />
+                      <button
+                        type="submit"
+                        className="px-4 py-2 min-h-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Plus className="w-4 h-4 text-emerald-400" />
+                        <span>{isRtl ? "شامل کریں" : "Add Slot"}</span>
+                      </button>
+                    </div>
+                  </form>
+
+                  {/* Save Periods Footer */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100">
+                    <span className="text-xs text-slate-500">
+                      {periodsDirty
+                        ? isRtl
+                          ? "⚠️ غیر محفوظ شدہ تبدیلیاں موجود ہیں۔ براہ کرم محفوظ کریں۔"
+                          : "You have unsaved period changes."
+                        : isRtl
+                        ? "تمام پیریڈز اسکول پروفائل کے ساتھ محفوظ ہیں۔"
+                        : "All periods are synced with your Timetable & Dashboards."}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleSavePeriodsConfig}
+                      className="px-6 py-2.5 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <Save className="w-4 h-4 text-white" />
+                      <span>{isRtl ? "پیریڈز محفوظ کریں" : "Save Periods"}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Sub-tab 4: Policies & Quiet Hours */}
             {profileSubTab === "policies" && (
               <form onSubmit={handleSaveProfile} className="space-y-6">
                 <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs space-y-5">
@@ -6136,7 +6791,7 @@ export default function PrincipalDashboard() {
               <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-800 text-xs space-y-1 animate-pulse">
                 <div className="flex items-center gap-1.5 font-bold text-rose-900">
                   <AlertTriangle className="w-4 h-4 text-rose-600 flex-shrink-0" />
-                  <span>{t.teacherClashDetected || "Teacher Clash Detected!"}</span>
+                  <span>{isRtl ? "ٹائم ٹیبل تصادم / ڈپلیکیٹ پیریڈ" : "Timetable Conflict Detected!"}</span>
                 </div>
                 <p className="text-[11px] leading-relaxed">{clashWarning}</p>
               </div>
@@ -6152,7 +6807,14 @@ export default function PrincipalDashboard() {
                   onChange={(e) => {
                     const newDay = e.target.value as DayOfWeek;
                     setPeriodFormData((prev) => ({ ...prev, day_of_week: newDay }));
-                    checkLiveClash(periodFormData.teacher_id, newDay, periodFormData.start_time, periodFormData.end_time, editingPeriod?.id);
+                    checkLiveClash(
+                      periodFormData.teacher_id,
+                      newDay,
+                      periodFormData.start_time,
+                      periodFormData.end_time,
+                      periodFormData.period_id,
+                      editingPeriod?.id
+                    );
                   }}
                   className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
                 >
@@ -6179,39 +6841,85 @@ export default function PrincipalDashboard() {
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    {t.startTime || "Start Time"} *
+              {/* Configured School Teaching Period Selector (replaces manual Start/End time inputs) */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block font-semibold text-slate-700">
+                    {isRtl ? "اسکول پیریڈ منتخب کریں *" : "Select Teaching Period *"}
                   </label>
-                  <input
-                    type="time"
-                    required
-                    value={periodFormData.start_time}
-                    onChange={(e) => {
-                      const newStart = e.target.value;
-                      setPeriodFormData((prev) => ({ ...prev, start_time: newStart }));
-                      checkLiveClash(periodFormData.teacher_id, periodFormData.day_of_week, newStart, periodFormData.end_time, editingPeriod?.id);
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowPeriodModal(false);
+                      setActiveTab("profile");
+                      setProfileSubTab("periods");
                     }}
-                    className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
-                  />
+                    className="text-[11px] font-bold text-emerald-700 hover:underline cursor-pointer"
+                  >
+                    {isRtl ? "پیریڈز ترتیب دیں ←" : "Configure Periods →"}
+                  </button>
                 </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    {t.endTime || "End Time"} *
-                  </label>
-                  <input
-                    type="time"
-                    required
-                    value={periodFormData.end_time}
-                    onChange={(e) => {
-                      const newEnd = e.target.value;
-                      setPeriodFormData((prev) => ({ ...prev, end_time: newEnd }));
-                      checkLiveClash(periodFormData.teacher_id, periodFormData.day_of_week, periodFormData.start_time, newEnd, editingPeriod?.id);
-                    }}
-                    className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
-                  />
-                </div>
+
+                {teachingPeriods.length === 0 ? (
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+                    {isRtl
+                      ? "کوئی تدریسی پیریڈ ترتیب نہیں دیا گیا۔ پہلے اسکول پروفائل میں پیریڈز شامل کریں۔"
+                      : "No teaching periods configured. Open School Profile → Periods to set up your daily periods."}
+                  </div>
+                ) : (
+                  <>
+                    <select
+                      required
+                      value={periodFormData.period_id}
+                      onChange={(e) => {
+                        const selected = teachingPeriods.find((p) => p.id === e.target.value);
+                        if (!selected) return;
+                        setPeriodFormData((prev) => ({
+                          ...prev,
+                          period_id: selected.id,
+                          period_label: selected.label,
+                          start_time: selected.start_time,
+                          end_time: selected.end_time,
+                        }));
+                        checkLiveClash(
+                          periodFormData.teacher_id,
+                          periodFormData.day_of_week,
+                          selected.start_time,
+                          selected.end_time,
+                          selected.id,
+                          editingPeriod?.id
+                        );
+                      }}
+                      className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white cursor-pointer"
+                    >
+                      {teachingPeriods.map((p) => {
+                        const taken = timetableSlots.find(
+                          (s) =>
+                            s.id !== editingPeriod?.id &&
+                            s.day_of_week === periodFormData.day_of_week &&
+                            (s.period_id === p.id ||
+                              (parseTimeTo24h(s.start_time) === parseTimeTo24h(p.start_time) &&
+                                parseTimeTo24h(s.end_time) === parseTimeTo24h(p.end_time)))
+                        );
+                        return (
+                          <option key={p.id} value={p.id}>
+                            {p.label} ({formatTime12h(p.start_time)} – {formatTime12h(p.end_time)})
+                            {taken ? ` — ${isRtl ? "پہلے سے مختص" : "Taken"}: ${taken.subject}` : ""}
+                          </option>
+                        );
+                      })}
+                    </select>
+
+                    <div className="px-3 py-2 rounded-xl bg-emerald-50/70 border border-emerald-200/80 flex items-center justify-between text-[11px]">
+                      <span className="font-semibold text-emerald-900">
+                        {isRtl ? "مقررہ وقت:" : "Bound Period Timing:"}
+                      </span>
+                      <span className="font-mono font-bold text-emerald-800">
+                        {formatTime12h(periodFormData.start_time)} – {formatTime12h(periodFormData.end_time)}
+                      </span>
+                    </div>
+                  </>
+                )}
               </div>
 
               <div>
@@ -6223,7 +6931,14 @@ export default function PrincipalDashboard() {
                   onChange={(e) => {
                     const newTeacher = e.target.value;
                     setPeriodFormData((prev) => ({ ...prev, teacher_id: newTeacher }));
-                    checkLiveClash(newTeacher, periodFormData.day_of_week, periodFormData.start_time, periodFormData.end_time, editingPeriod?.id);
+                    checkLiveClash(
+                      newTeacher,
+                      periodFormData.day_of_week,
+                      periodFormData.start_time,
+                      periodFormData.end_time,
+                      periodFormData.period_id,
+                      editingPeriod?.id
+                    );
                   }}
                   className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
                 >
@@ -6251,9 +6966,9 @@ export default function PrincipalDashboard() {
                 </button>
                 <button
                   type="submit"
-                  disabled={!!clashWarning}
+                  disabled={!!clashWarning || teachingPeriods.length === 0}
                   className={`px-5 py-2.5 min-h-[44px] rounded-xl text-white text-xs font-bold transition-all ${
-                    clashWarning
+                    clashWarning || teachingPeriods.length === 0
                       ? "bg-slate-300 cursor-not-allowed opacity-60"
                       : "bg-emerald-600 hover:bg-emerald-700 shadow-2xs"
                   }`}

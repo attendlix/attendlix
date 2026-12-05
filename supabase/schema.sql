@@ -422,5 +422,34 @@ ALTER TABLE public.schools ADD COLUMN IF NOT EXISTS rules_and_policies TEXT;
 -- Step 10: User Profile Avatar & Settings
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS avatar_url TEXT;
 
+-- ==============================================================================
+-- ATTENDLIX: Step 11 - School Periods Configuration & Period-Based Timetables
+-- ==============================================================================
+
+ALTER TABLE public.schools ADD COLUMN IF NOT EXISTS periods JSONB DEFAULT '[]'::jsonb;
+
+CREATE TABLE IF NOT EXISTS public.school_periods (
+    id VARCHAR(64) PRIMARY KEY,
+    school_id UUID NOT NULL REFERENCES public.schools(id) ON DELETE CASCADE,
+    label VARCHAR(100) NOT NULL,
+    label_ur VARCHAR(100),
+    type VARCHAR(20) DEFAULT 'TEACHING' NOT NULL,
+    start_time VARCHAR(20) NOT NULL,
+    end_time VARCHAR(20) NOT NULL,
+    sort_order INT DEFAULT 1 NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_school_periods_school ON public.school_periods(school_id, sort_order);
+
+ALTER TABLE public.school_periods ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "School periods strictly scoped by school_id"
+    ON public.school_periods FOR ALL
+    USING (school_id = NULLIF(current_setting('app.current_school_id', true), '')::UUID OR auth.role() = 'service_role');
+
+ALTER TABLE public.timetables ADD COLUMN IF NOT EXISTS period_id VARCHAR(64);
+ALTER TABLE public.timetables ADD COLUMN IF NOT EXISTS period_label VARCHAR(100);
+
 
 

@@ -16,6 +16,8 @@ import {
   PaymentMethod,
   TimetableSlot,
   DayOfWeek,
+  SchoolPeriod,
+  SchoolPeriodType,
   StaffAttendanceRecord,
   StaffAttendanceStatus,
   AppNotification,
@@ -36,6 +38,7 @@ const KEY_CLASSES = "attendlix_classes";
 const KEY_STUDENTS = "attendlix_students";
 const KEY_ANNOUNCEMENTS = "attendlix_announcements";
 const KEY_TIMETABLES = "attendlix_timetables";
+const KEY_SCHOOL_PERIODS = "attendlix_school_periods";
 const KEY_STAFF_ATTENDANCE = "attendlix_staff_attendance";
 const KEY_NOTIFICATIONS = "attendlix_notifications";
 const KEY_STUDENT_REPORTS = "attendlix_student_reports";
@@ -842,7 +845,7 @@ const SEED_TIMETABLES: TimetableSlot[] = [
   { id: "tt-18", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-01", teacher_name: "Ms. Sadia Tariq", day_of_week: "FRI", start_time: "08:00", end_time: "08:45", subject: "Mathematics" },
   { id: "tt-19", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-03", teacher_name: "Ms. Nida", day_of_week: "FRI", start_time: "08:45", end_time: "09:30", subject: "English" },
   { id: "tt-20", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-02", teacher_name: "Sir Kamran", day_of_week: "FRI", start_time: "09:30", end_time: "10:15", subject: "Islamiyat" },
-  { id: "tt-21", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-01", teacher_name: "Ms. Sadia Tariq", day_of_week: "FRI", start_time: "10:30", end_time: "11:15", subject: "Urdu" },
+  { id: "tt-21", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-01", teacher_name: "Ms. Sadia Tariq", day_of_week: "FRI", start_time: "10:45", end_time: "11:30", subject: "Urdu" },
 
   // Saturday - cls-01
   { id: "tt-22", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-02", teacher_name: "Sir Kamran", day_of_week: "SAT", start_time: "08:00", end_time: "08:45", subject: "Computer Science" },
@@ -2460,6 +2463,28 @@ export function updateSchoolProfile(school_id: string, updates: Partial<School>)
   };
 
   setStorage(KEY_SCHOOLS, schools);
+
+  try {
+    const dbPayload: Record<string, any> = {
+      name: schools[index].name,
+      principal_name: schools[index].principal_name,
+      city: schools[index].city,
+      phone: schools[index].phone,
+      email: schools[index].email,
+      address: schools[index].address,
+      start_time: schools[index].start_time,
+      end_time: schools[index].end_time,
+      late_cutoff: schools[index].late_cutoff,
+      quiet_hours_start: schools[index].quiet_hours_start,
+      quiet_hours_end: schools[index].quiet_hours_end,
+      late_fee_amount: schools[index].late_fee_amount,
+      rules_and_policies: schools[index].rules_and_policies,
+    };
+    supabase.from("schools").update(dbPayload).eq("id", schools[index].id).then(() => {});
+  } catch (e) {
+    // Non-blocking offline/schema fallback
+  }
+
   return schools[index];
 }
 
@@ -5041,17 +5066,369 @@ export function updatePrincipalCredentialsBySchool(
 }
 
 // ----------------------------------------------------
-// TIMETABLE SYSTEM (Principal, Teacher & Student)
+// SCHOOL PERIODS & TIMETABLE SYSTEM (Principal, Teacher & Student)
 // ----------------------------------------------------
 
 export const DAYS_ORDER: DayOfWeek[] = ["MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
-function timeToMinutes(t: string): number {
+export function parseTimeTo24h(timeStr?: string): string {
+  if (!timeStr) return "08:00";
+  const raw = timeStr.trim();
+  const amPmMatch = raw.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (amPmMatch) {
+    let h = parseInt(amPmMatch[1], 10) || 0;
+    const m = Math.min(59, Math.max(0, parseInt(amPmMatch[2], 10) || 0));
+    const meridiem = amPmMatch[3].toUpperCase();
+    if (meridiem === "PM" && h < 12) h += 12;
+    if (meridiem === "AM" && h === 12) h = 0;
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+  }
+  const plainMatch = raw.match(/^(\d{1,2}):(\d{2})/);
+  if (plainMatch) {
+    const h = Math.min(23, Math.max(0, parseInt(plainMatch[1], 10) || 0));
+    const m = Math.min(59, Math.max(0, parseInt(plainMatch[2], 10) || 0));
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+  }
+  return "08:00";
+}
+
+export function formatTime12h(timeStr?: string): string {
+  if (!timeStr) return "—";
+  const hhmm = parseTimeTo24h(timeStr);
+  const [hStr, mStr] = hhmm.split(":");
+  const h24 = parseInt(hStr, 10) || 0;
+  const meridiem = h24 >= 12 ? "PM" : "AM";
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${String(h12).padStart(2, "0")}:${mStr} ${meridiem}`;
+}
+
+function minutesToTime24h(totalMins: number): string {
+  const safe = ((Math.round(totalMins) % 1440) + 1440) % 1440;
+  const h = Math.floor(safe / 60);
+  const m = safe % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+export function timeToMinutes(t: string): number {
   if (!t) return 0;
-  const parts = t.split(":");
+  const hhmm = parseTimeTo24h(t);
+  const parts = hhmm.split(":");
   const h = parseInt(parts[0], 10) || 0;
   const m = parseInt(parts[1], 10) || 0;
   return h * 60 + m;
+}
+
+export function buildDefaultSchoolPeriods(school_id: string): SchoolPeriod[] {
+  const prefix = school_id.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 18) || "sch";
+  return [
+    {
+      id: `prd-${prefix}-asm`,
+      school_id,
+      label: "Assembly",
+      label_ur: "اسمبلی",
+      type: "ASSEMBLY",
+      start_time: "07:45",
+      end_time: "08:00",
+      order: 1,
+    },
+    {
+      id: `prd-${prefix}-1`,
+      school_id,
+      label: "Period 1",
+      label_ur: "پیریڈ 1",
+      type: "TEACHING",
+      start_time: "08:00",
+      end_time: "08:45",
+      order: 2,
+    },
+    {
+      id: `prd-${prefix}-2`,
+      school_id,
+      label: "Period 2",
+      label_ur: "پیریڈ 2",
+      type: "TEACHING",
+      start_time: "08:45",
+      end_time: "09:30",
+      order: 3,
+    },
+    {
+      id: `prd-${prefix}-3`,
+      school_id,
+      label: "Period 3",
+      label_ur: "پیریڈ 3",
+      type: "TEACHING",
+      start_time: "09:30",
+      end_time: "10:15",
+      order: 4,
+    },
+    {
+      id: `prd-${prefix}-brk`,
+      school_id,
+      label: "Break / Recess",
+      label_ur: "وقفہ / ریسس",
+      type: "BREAK",
+      start_time: "10:15",
+      end_time: "10:45",
+      order: 5,
+    },
+    {
+      id: `prd-${prefix}-4`,
+      school_id,
+      label: "Period 4",
+      label_ur: "پیریڈ 4",
+      type: "TEACHING",
+      start_time: "10:45",
+      end_time: "11:30",
+      order: 6,
+    },
+    {
+      id: `prd-${prefix}-5`,
+      school_id,
+      label: "Period 5",
+      label_ur: "پیریڈ 5",
+      type: "TEACHING",
+      start_time: "11:30",
+      end_time: "12:15",
+      order: 7,
+    },
+    {
+      id: `prd-${prefix}-6`,
+      school_id,
+      label: "Period 6",
+      label_ur: "پیریڈ 6",
+      type: "TEACHING",
+      start_time: "12:15",
+      end_time: "13:00",
+      order: 8,
+    },
+  ];
+}
+
+export function getSchoolPeriods(school_id?: string): SchoolPeriod[] {
+  initializeStore();
+  const targetSchoolId = school_id || SEED_SCHOOL_ID;
+  const allPeriods = getStorage<SchoolPeriod[]>(KEY_SCHOOL_PERIODS, []);
+  const matching = allPeriods.filter((p) => p.school_id === targetSchoolId);
+
+  if (matching.length > 0) {
+    return [...matching].sort((a, b) => {
+      if ((a.order || 0) !== (b.order || 0)) return (a.order || 0) - (b.order || 0);
+      return timeToMinutes(a.start_time) - timeToMinutes(b.start_time);
+    });
+  }
+
+  // Fallback to school.periods if embedded on School record
+  const schools = getStorage<School[]>(KEY_SCHOOLS, SEED_SCHOOLS);
+  const school = schools.find((s) => s.id === targetSchoolId);
+  if (school?.periods && school.periods.length > 0) {
+    const normalized = school.periods.map((p, idx) => ({
+      ...p,
+      school_id: targetSchoolId,
+      order: p.order || idx + 1,
+    }));
+    setStorage(KEY_SCHOOL_PERIODS, [...allPeriods, ...normalized]);
+    return [...normalized].sort((a, b) => a.order - b.order);
+  }
+
+  // Provision isolated default periods for this tenant
+  const defaults = buildDefaultSchoolPeriods(targetSchoolId);
+  setStorage(KEY_SCHOOL_PERIODS, [...allPeriods, ...defaults]);
+  return defaults;
+}
+
+export function saveSchoolPeriods(school_id: string, periods: SchoolPeriod[]): SchoolPeriod[] {
+  initializeStore();
+  const targetSchoolId = school_id || SEED_SCHOOL_ID;
+
+  const normalized: SchoolPeriod[] = periods.map((p, idx) => ({
+    ...p,
+    id: p.id || `prd-${Date.now()}-${idx + 1}`,
+    school_id: targetSchoolId,
+    label: (p.label || "").trim() || `Period ${idx + 1}`,
+    label_ur: p.label_ur?.trim() || undefined,
+    type: (p.type as SchoolPeriodType) || "TEACHING",
+    start_time: parseTimeTo24h(p.start_time),
+    end_time: parseTimeTo24h(p.end_time),
+    order: idx + 1,
+  }));
+
+  // Update KEY_SCHOOL_PERIODS preserving other tenants
+  const allPeriods = getStorage<SchoolPeriod[]>(KEY_SCHOOL_PERIODS, []);
+  const otherTenantPeriods = allPeriods.filter((p) => p.school_id !== targetSchoolId);
+  setStorage(KEY_SCHOOL_PERIODS, [...otherTenantPeriods, ...normalized]);
+
+  // Also embed on KEY_SCHOOLS record for unified profile persistence
+  const schools = getStorage<School[]>(KEY_SCHOOLS, SEED_SCHOOLS);
+  const schIdx = schools.findIndex((s) => s.id === targetSchoolId);
+  if (schIdx !== -1) {
+    schools[schIdx] = {
+      ...schools[schIdx],
+      periods: normalized,
+    };
+    setStorage(KEY_SCHOOLS, schools);
+  }
+
+  // Keep existing timetable slots bound by period_id synchronized with updated timings/labels
+  const allSlots = getStorage<TimetableSlot[]>(KEY_TIMETABLES, SEED_TIMETABLES);
+  let slotsChanged = false;
+  const periodById = new Map(normalized.map((p) => [p.id, p]));
+  const updatedSlots = allSlots.map((slot) => {
+    if (slot.school_id !== targetSchoolId || !slot.period_id) return slot;
+    const matched = periodById.get(slot.period_id);
+    if (!matched) return slot;
+    if (
+      slot.start_time !== matched.start_time ||
+      slot.end_time !== matched.end_time ||
+      slot.period_label !== matched.label
+    ) {
+      slotsChanged = true;
+      return {
+        ...slot,
+        start_time: matched.start_time,
+        end_time: matched.end_time,
+        period_label: matched.label,
+      };
+    }
+    return slot;
+  });
+  if (slotsChanged) {
+    setStorage(KEY_TIMETABLES, updatedSlots);
+  }
+
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("attendlix:periods-updated"));
+  }
+
+  // Non-blocking Supabase persistence (both schools.periods JSONB and school_periods table)
+  try {
+    supabase
+      .from("schools")
+      .update({ periods: normalized })
+      .eq("id", targetSchoolId)
+      .then(() => {});
+
+    supabase
+      .from("school_periods")
+      .delete()
+      .eq("school_id", targetSchoolId)
+      .then(() => {
+        if (normalized.length > 0) {
+          supabase
+            .from("school_periods")
+            .insert(
+              normalized.map((p) => ({
+                id: p.id,
+                school_id: targetSchoolId,
+                label: p.label,
+                label_ur: p.label_ur || null,
+                type: p.type,
+                start_time: p.start_time,
+                end_time: p.end_time,
+                sort_order: p.order,
+              }))
+            )
+            .then(() => {});
+        }
+      });
+  } catch (e) {
+    // Graceful offline/schema fallback
+  }
+
+  return normalized;
+}
+
+export function autoGenerateSchoolPeriods(
+  school_id: string,
+  options: {
+    startTime: string;
+    periodCount: number;
+    lectureMinutes: number;
+    includeAssembly?: boolean;
+    assemblyMinutes?: number;
+    breakAfterPeriod?: number;
+    breakMinutes?: number;
+  }
+): SchoolPeriod[] {
+  const prefix = school_id.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 14) || "sch";
+  const count = Math.min(12, Math.max(1, Math.round(options.periodCount || 6)));
+  const lectureDur = Math.min(120, Math.max(15, Math.round(options.lectureMinutes || 45)));
+  const assemblyDur = options.includeAssembly ? Math.min(60, Math.max(5, Math.round(options.assemblyMinutes || 15))) : 0;
+  const breakAfter = Math.max(0, Math.round(options.breakAfterPeriod || 0));
+  const breakDur = breakAfter > 0 && breakAfter < count ? Math.min(90, Math.max(5, Math.round(options.breakMinutes || 30))) : 0;
+
+  let cursor = timeToMinutes(options.startTime || "08:00");
+  const generated: SchoolPeriod[] = [];
+  let order = 1;
+
+  if (options.includeAssembly && assemblyDur > 0) {
+    const start = minutesToTime24h(cursor);
+    cursor += assemblyDur;
+    const end = minutesToTime24h(cursor);
+    generated.push({
+      id: `prd-${prefix}-asm-${Date.now().toString(36).slice(-4)}`,
+      school_id,
+      label: "Assembly",
+      label_ur: "اسمبلی",
+      type: "ASSEMBLY",
+      start_time: start,
+      end_time: end,
+      order: order++,
+    });
+  }
+
+  for (let i = 1; i <= count; i++) {
+    const start = minutesToTime24h(cursor);
+    cursor += lectureDur;
+    const end = minutesToTime24h(cursor);
+    generated.push({
+      id: `prd-${prefix}-${i}-${Date.now().toString(36).slice(-4)}`,
+      school_id,
+      label: `Period ${i}`,
+      label_ur: `پیریڈ ${i}`,
+      type: "TEACHING",
+      start_time: start,
+      end_time: end,
+      order: order++,
+    });
+
+    if (breakAfter > 0 && i === breakAfter && i < count && breakDur > 0) {
+      const bStart = minutesToTime24h(cursor);
+      cursor += breakDur;
+      const bEnd = minutesToTime24h(cursor);
+      generated.push({
+        id: `prd-${prefix}-brk-${Date.now().toString(36).slice(-4)}`,
+        school_id,
+        label: "Break / Recess",
+        label_ur: "وقفہ / ریسس",
+        type: "BREAK",
+        start_time: bStart,
+        end_time: bEnd,
+        order: order++,
+      });
+    }
+  }
+
+  return generated;
+}
+
+export function resolvePeriodForSlot(
+  periods: SchoolPeriod[],
+  slot: Pick<TimetableSlot, "period_id" | "period_label" | "start_time" | "end_time">
+): SchoolPeriod | null {
+  if (!periods || periods.length === 0) return null;
+  if (slot.period_id) {
+    const byId = periods.find((p) => p.id === slot.period_id);
+    if (byId) return byId;
+  }
+  const sStart = parseTimeTo24h(slot.start_time);
+  const sEnd = parseTimeTo24h(slot.end_time);
+  const exact = periods.find(
+    (p) => p.type === "TEACHING" && parseTimeTo24h(p.start_time) === sStart && parseTimeTo24h(p.end_time) === sEnd
+  );
+  if (exact) return exact;
+
+  const byStart = periods.find((p) => p.type === "TEACHING" && parseTimeTo24h(p.start_time) === sStart);
+  return byStart || null;
 }
 
 export function getTimetables(school_id?: string): TimetableSlot[] {
@@ -5081,6 +5458,45 @@ export function getTeacherTimetable(school_id: string, teacher_id: string): Time
       if (dayDiff !== 0) return dayDiff;
       return timeToMinutes(a.start_time) - timeToMinutes(b.start_time);
     });
+}
+
+export function checkClassPeriodClash(
+  school_id: string,
+  class_id: string,
+  day_of_week: DayOfWeek,
+  start_time: string,
+  end_time: string,
+  period_id?: string,
+  excludeSlotId?: string
+): { hasClash: boolean; conflictingSlot?: TimetableSlot; message?: string } {
+  const all = getTimetables(school_id);
+  const newStart = timeToMinutes(start_time);
+  const newEnd = timeToMinutes(end_time);
+
+  const conflicting = all.find((slot) => {
+    if (excludeSlotId && slot.id === excludeSlotId) return false;
+    if (slot.class_id !== class_id) return false;
+    if (slot.day_of_week !== day_of_week) return false;
+    if (period_id && slot.period_id && slot.period_id === period_id) return true;
+
+    const existingStart = timeToMinutes(slot.start_time);
+    const existingEnd = timeToMinutes(slot.end_time);
+    return newStart < existingEnd && newEnd > existingStart;
+  });
+
+  if (conflicting) {
+    const classLabel = conflicting.class_name
+      ? `${conflicting.class_name} (${conflicting.section || "A"})`
+      : "this class";
+    const periodLabel = conflicting.period_label ? `${conflicting.period_label} ` : "";
+    return {
+      hasClash: true,
+      conflictingSlot: conflicting,
+      message: `${periodLabel}(${formatTime12h(conflicting.start_time)} – ${formatTime12h(conflicting.end_time)}) is already assigned to ${conflicting.subject} (${conflicting.teacher_name || "Teacher"}) for ${classLabel} on ${day_of_week}.`,
+    };
+  }
+
+  return { hasClash: false };
 }
 
 export function checkTeacherClash(
@@ -5120,7 +5536,7 @@ export function checkTeacherClash(
     return {
       hasClash: true,
       conflictingSlot: conflicting,
-      message: `${teacherName} is already assigned to ${className} (${conflicting.subject}) from ${conflicting.start_time} to ${conflicting.end_time}.`,
+      message: `${teacherName} is already assigned to ${className} (${conflicting.subject}) from ${formatTime12h(conflicting.start_time)} to ${formatTime12h(conflicting.end_time)}.`,
     };
   }
 
@@ -5134,6 +5550,8 @@ export function saveTimetableSlot(
     class_id: string;
     teacher_id: string;
     day_of_week: DayOfWeek;
+    period_id?: string;
+    period_label?: string;
     start_time: string;
     end_time: string;
     subject: string;
@@ -5141,13 +5559,42 @@ export function saveTimetableSlot(
 ): { success: boolean; slot?: TimetableSlot; error?: string } {
   initializeStore();
 
-  // 1. Clash Check
+  const normalizedStart = parseTimeTo24h(data.start_time);
+  const normalizedEnd = parseTimeTo24h(data.end_time);
+  const schoolPeriods = getSchoolPeriods(school_id);
+  const resolvedPeriod = resolvePeriodForSlot(schoolPeriods, {
+    period_id: data.period_id,
+    period_label: data.period_label,
+    start_time: normalizedStart,
+    end_time: normalizedEnd,
+  });
+
+  const effectivePeriodId = data.period_id || resolvedPeriod?.id;
+  const effectivePeriodLabel = data.period_label || resolvedPeriod?.label;
+  const effectiveStart = resolvedPeriod ? resolvedPeriod.start_time : normalizedStart;
+  const effectiveEnd = resolvedPeriod ? resolvedPeriod.end_time : normalizedEnd;
+
+  // 1A. Class Period Duplicate / Overlap Check
+  const classClash = checkClassPeriodClash(
+    school_id,
+    data.class_id,
+    data.day_of_week,
+    effectiveStart,
+    effectiveEnd,
+    effectivePeriodId,
+    data.id
+  );
+  if (classClash.hasClash) {
+    return { success: false, error: classClash.message };
+  }
+
+  // 1B. Teacher Clash Check
   const clash = checkTeacherClash(
     school_id,
     data.teacher_id,
     data.day_of_week,
-    data.start_time,
-    data.end_time,
+    effectiveStart,
+    effectiveEnd,
     data.id
   );
 
@@ -5161,25 +5608,27 @@ export function saveTimetableSlot(
   const staff = getStaff(school_id);
   const foundTeacher = staff.find((s) => s.id === data.teacher_id);
 
-  const all = getTimetables(school_id);
+  const allAllTenants = getStorage<TimetableSlot[]>(KEY_TIMETABLES, SEED_TIMETABLES);
   let savedSlot: TimetableSlot;
 
   if (data.id) {
-    const idx = all.findIndex((s) => s.id === data.id);
+    const idx = allAllTenants.findIndex((s) => s.id === data.id && s.school_id === school_id);
     if (idx !== -1) {
       savedSlot = {
-        ...all[idx],
+        ...allAllTenants[idx],
         class_id: data.class_id,
-        class_name: foundClass?.name || all[idx].class_name || "Grade Class",
-        section: foundClass?.section || all[idx].section || "A",
+        class_name: foundClass?.name || allAllTenants[idx].class_name || "Grade Class",
+        section: foundClass?.section || allAllTenants[idx].section || "A",
         teacher_id: data.teacher_id,
-        teacher_name: foundTeacher?.name || all[idx].teacher_name || "Teacher",
+        teacher_name: foundTeacher?.name || allAllTenants[idx].teacher_name || "Teacher",
         day_of_week: data.day_of_week,
-        start_time: data.start_time,
-        end_time: data.end_time,
+        period_id: effectivePeriodId,
+        period_label: effectivePeriodLabel,
+        start_time: effectiveStart,
+        end_time: effectiveEnd,
         subject: data.subject.trim(),
       };
-      all[idx] = savedSlot;
+      allAllTenants[idx] = savedSlot;
     } else {
       savedSlot = {
         id: data.id,
@@ -5190,12 +5639,14 @@ export function saveTimetableSlot(
         teacher_id: data.teacher_id,
         teacher_name: foundTeacher?.name || "Teacher",
         day_of_week: data.day_of_week,
-        start_time: data.start_time,
-        end_time: data.end_time,
+        period_id: effectivePeriodId,
+        period_label: effectivePeriodLabel,
+        start_time: effectiveStart,
+        end_time: effectiveEnd,
         subject: data.subject.trim(),
         created_at: new Date().toISOString(),
       };
-      all.unshift(savedSlot);
+      allAllTenants.unshift(savedSlot);
     }
   } else {
     savedSlot = {
@@ -5207,31 +5658,42 @@ export function saveTimetableSlot(
       teacher_id: data.teacher_id,
       teacher_name: foundTeacher?.name || "Teacher",
       day_of_week: data.day_of_week,
-      start_time: data.start_time,
-      end_time: data.end_time,
+      period_id: effectivePeriodId,
+      period_label: effectivePeriodLabel,
+      start_time: effectiveStart,
+      end_time: effectiveEnd,
       subject: data.subject.trim(),
       created_at: new Date().toISOString(),
     };
-    all.unshift(savedSlot);
+    allAllTenants.unshift(savedSlot);
   }
 
-  setStorage(KEY_TIMETABLES, all);
+  setStorage(KEY_TIMETABLES, allAllTenants);
 
-  // Async Supabase sync
+  // Async Supabase sync (with fallback if period_id/period_label columns aren't migrated yet)
   try {
+    const baseRow = {
+      id: savedSlot.id.startsWith("tt-") ? undefined : savedSlot.id,
+      school_id: savedSlot.school_id,
+      class_id: savedSlot.class_id,
+      teacher_id: savedSlot.teacher_id,
+      day_of_week: savedSlot.day_of_week,
+      start_time: savedSlot.start_time,
+      end_time: savedSlot.end_time,
+      subject: savedSlot.subject,
+    };
     supabase
       .from("timetables")
       .upsert({
-        id: savedSlot.id.startsWith("tt-") ? undefined : savedSlot.id,
-        school_id: savedSlot.school_id,
-        class_id: savedSlot.class_id,
-        teacher_id: savedSlot.teacher_id,
-        day_of_week: savedSlot.day_of_week,
-        start_time: savedSlot.start_time,
-        end_time: savedSlot.end_time,
-        subject: savedSlot.subject,
+        ...baseRow,
+        period_id: savedSlot.period_id || null,
+        period_label: savedSlot.period_label || null,
       })
-      .then(() => {});
+      .then(({ error }) => {
+        if (error) {
+          supabase.from("timetables").upsert(baseRow).then(() => {});
+        }
+      });
   } catch (e) {
     // offline or schema fallback
   }

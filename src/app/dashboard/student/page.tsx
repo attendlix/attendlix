@@ -58,6 +58,10 @@ import {
   sendTeacherMessage,
   isQuietHoursActive,
   getClassTimetable,
+  getSchoolPeriods,
+  resolvePeriodForSlot,
+  formatTime12h,
+  timeToMinutes,
   getStudentAttendanceRecords,
   getStudentReports,
   getTodayDateStr,
@@ -76,6 +80,7 @@ import {
   PaymentMethod,
   TimetableSlot,
   DayOfWeek,
+  SchoolPeriod,
   AttendanceRecord,
   AttendanceStatus,
   StudentReport,
@@ -131,6 +136,7 @@ export default function StudentDashboard() {
 
   // Timetable State
   const [classTimetable, setClassTimetable] = useState<TimetableSlot[]>([]);
+  const [schoolPeriods, setSchoolPeriods] = useState<SchoolPeriod[]>([]);
   const [selectedDayFilter, setSelectedDayFilter] = useState<DayOfWeek | "ALL">("ALL");
 
   // Exam Results Filter State
@@ -456,6 +462,7 @@ export default function StudentDashboard() {
     setCurrentStudent(student);
     setStaffDirectory(getStaff(user.school_id, true));
     setClassesDirectory(getClasses(user.school_id));
+    setSchoolPeriods(getSchoolPeriods(user.school_id));
 
     if (student) {
       setAnnouncements(getAnnouncementsForAudience(user.school_id, "STUDENT_PARENT"));
@@ -486,11 +493,13 @@ export default function StudentDashboard() {
     window.addEventListener("attendlix:report-added", handleReportUpdate);
     window.addEventListener("attendlix:announcements-updated", handleReportUpdate);
     window.addEventListener("attendlix:fees-updated", handleReportUpdate);
+    window.addEventListener("attendlix:periods-updated", handleReportUpdate);
     window.addEventListener("storage", handleReportUpdate);
     return () => {
       window.removeEventListener("attendlix:report-added", handleReportUpdate);
       window.removeEventListener("attendlix:announcements-updated", handleReportUpdate);
       window.removeEventListener("attendlix:fees-updated", handleReportUpdate);
+      window.removeEventListener("attendlix:periods-updated", handleReportUpdate);
       window.removeEventListener("storage", handleReportUpdate);
     };
   }, []);
@@ -3107,11 +3116,28 @@ export default function StudentDashboard() {
                 );
               }
 
+              const breakPeriods = schoolPeriods.filter((p) => p.type !== "TEACHING");
+
               return (
                 <div className="space-y-4">
                   {daysToDisplay.map((day) => {
                     const slotsForDay = classTimetable.filter((s) => s.day_of_week === day);
                     if (selectedDayFilter === "ALL" && slotsForDay.length === 0) return null;
+
+                    const timelineForDay = [
+                      ...slotsForDay.map((slot) => ({
+                        kind: "LECTURE" as const,
+                        start_time: slot.start_time,
+                        slot,
+                      })),
+                      ...(slotsForDay.length > 0
+                        ? breakPeriods.map((bp) => ({
+                            kind: "BREAK" as const,
+                            start_time: bp.start_time,
+                            period: bp,
+                          }))
+                        : []),
+                    ].sort((a, b) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time));
 
                     return (
                       <div
@@ -3123,7 +3149,7 @@ export default function StudentDashboard() {
                             {isRtl ? dayLabels[day].ur : dayLabels[day].en}
                           </span>
                           <span className="text-[10px] font-bold text-slate-500">
-                            {slotsForDay.length} {slotsForDay.length === 1 ? "Period" : "Periods"}
+                            {slotsForDay.length} {slotsForDay.length === 1 ? (isRtl ? "پیریڈ" : "Period") : (isRtl ? "پیریڈز" : "Periods")}
                           </span>
                         </div>
 
@@ -3133,35 +3159,73 @@ export default function StudentDashboard() {
                               {t.noClassesToday || "No classes scheduled."}
                             </div>
                           ) : (
-                            slotsForDay.map((slot) => (
-                              <div
-                                key={slot.id}
-                                className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
-                              >
-                                <div className="space-y-0.5">
-                                  <div className="font-bold text-slate-900 text-sm">{slot.subject}</div>
-                                  <div className="text-xs text-slate-500 flex items-center gap-1.5">
-                                    <span>
-                                      Teacher:{" "}
-                                      <button
-                                        type="button"
-                                        onClick={() => openTeacherProfile(slot.teacher_id, slot.teacher_name)}
-                                        className="font-bold text-slate-700 cursor-pointer hover:text-emerald-700 hover:underline transition-colors"
-                                        title="View Teacher Profile"
-                                      >
-                                        {slot.teacher_name || "Assigned Teacher"}
-                                      </button>
+                            timelineForDay.map((entry) => {
+                              if (entry.kind === "BREAK") {
+                                return (
+                                  <div
+                                    key={`${day}-${entry.period.id}`}
+                                    className="py-2.5 first:pt-0 last:pb-0"
+                                  >
+                                    <div className="px-3 py-2 rounded-xl bg-amber-50/70 border border-amber-200/80 flex items-center justify-between gap-3">
+                                      <div className="flex items-center gap-2 min-w-0">
+                                        <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold flex-shrink-0">
+                                          {entry.period.type === "ASSEMBLY"
+                                            ? isRtl ? "اسمبلی" : "Assembly"
+                                            : isRtl ? "وقفہ" : "Break"}
+                                        </span>
+                                        <span className="font-bold text-amber-950 text-xs truncate">
+                                          {isRtl && entry.period.label_ur ? entry.period.label_ur : entry.period.label}
+                                        </span>
+                                      </div>
+                                      <span className="px-2.5 py-1 rounded-lg bg-white text-amber-800 border border-amber-200 font-mono text-xs font-bold whitespace-nowrap flex-shrink-0">
+                                        {formatTime12h(entry.period.start_time)} – {formatTime12h(entry.period.end_time)}
+                                      </span>
+                                    </div>
+                                  </div>
+                                );
+                              }
+
+                              const { slot } = entry;
+                              const matchedPeriod = resolvePeriodForSlot(schoolPeriods, slot);
+                              const periodLabel = slot.period_label || matchedPeriod?.label;
+
+                              return (
+                                <div
+                                  key={slot.id}
+                                  className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
+                                >
+                                  <div className="space-y-0.5 min-w-0">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      {periodLabel && (
+                                        <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-[10px] font-bold flex-shrink-0">
+                                          {periodLabel}
+                                        </span>
+                                      )}
+                                      <span className="font-bold text-slate-900 text-sm">{slot.subject}</span>
+                                    </div>
+                                    <div className="text-xs text-slate-500 flex items-center gap-1.5">
+                                      <span>
+                                        {isRtl ? "استاد:" : "Teacher:"}{" "}
+                                        <button
+                                          type="button"
+                                          onClick={() => openTeacherProfile(slot.teacher_id, slot.teacher_name)}
+                                          className="font-bold text-emerald-800 cursor-pointer hover:text-emerald-900 hover:underline transition-colors"
+                                          title={isRtl ? "استاد کا پروفائل دیکھیں" : "View Teacher Profile"}
+                                        >
+                                          {slot.teacher_name || "Assigned Teacher"}
+                                        </button>
+                                      </span>
+                                    </div>
+                                  </div>
+
+                                  <div className="text-end flex-shrink-0">
+                                    <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono text-xs font-bold whitespace-nowrap">
+                                      {formatTime12h(slot.start_time)} – {formatTime12h(slot.end_time)}
                                     </span>
                                   </div>
                                 </div>
-
-                                <div className="text-right">
-                                  <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono text-xs font-bold whitespace-nowrap">
-                                    {slot.start_time} - {slot.end_time}
-                                  </span>
-                                </div>
-                              </div>
-                            ))
+                              );
+                            })
                           )}
                         </div>
                       </div>

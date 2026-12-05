@@ -19,6 +19,8 @@ export interface School {
   start_time?: string;
   end_time?: string;
   late_cutoff?: string;
+  // Configured Daily Periods & Break/Assembly Slots
+  periods?: SchoolPeriod[];
   // Policies & Parent-Teacher Chat Quiet Hours
   quiet_hours_start?: string;
   quiet_hours_end?: string;
@@ -181,6 +183,19 @@ export interface FeeRecord {
 
 export type DayOfWeek = "MON" | "TUE" | "WED" | "THU" | "FRI" | "SAT";
 
+export type SchoolPeriodType = "TEACHING" | "BREAK" | "ASSEMBLY";
+
+export interface SchoolPeriod {
+  id: string;
+  school_id: string;
+  label: string;       // e.g. "Period 1", "Break / Recess", "Assembly"
+  label_ur?: string;   // optional Urdu label
+  type: SchoolPeriodType;
+  start_time: string;  // "08:00" (24h HH:mm)
+  end_time: string;    // "08:45" (24h HH:mm)
+  order: number;
+}
+
 export interface TimetableSlot {
   id: string;
   school_id: string;
@@ -190,6 +205,8 @@ export interface TimetableSlot {
   teacher_id: string;
   teacher_name?: string;
   day_of_week: DayOfWeek;
+  period_id?: string;
+  period_label?: string;
   start_time: string; // "08:00"
   end_time: string;   // "08:45"
   subject: string;
