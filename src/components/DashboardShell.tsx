@@ -398,7 +398,7 @@ export default function DashboardShell({
                           onTabChange(item.id);
                           setMobileDrawerOpen(false);
                         }}
-                        className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold text-left transition-all min-h-[44px] ${
+                        className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold text-start transition-all min-h-[44px] ${
                           isActive
                             ? "bg-white/15 backdrop-blur-sm border border-white/15 text-white font-bold shadow-xs"
                             : "text-emerald-100/75 hover:bg-white/10 hover:text-white"

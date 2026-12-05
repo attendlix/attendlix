@@ -89,7 +89,6 @@ import UserSettingsTab from "@/components/UserSettingsTab";
 import FeeReceiptModal from "@/components/FeeReceiptModal";
 import StaffProfileModal from "@/components/StaffProfileModal";
 import PaginationControls from "@/components/PaginationControls";
-import { SparklineGreenWave, SparklineAmberWave, MiniBarChart, SparklineBluePulse } from "@/components/MiniCharts";
 
 const ATTENDANCE_PAGE_SIZE = 10;
 
@@ -272,6 +271,16 @@ export default function StudentDashboard() {
       ? Math.round(((totalPresentDays + totalLateDays) / totalRecordedDays) * 100)
       : 96;
 
+  const cleanRemarkText = (raw?: string | null): string | null => {
+    if (!raw) return null;
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.length < 2) return null;
+    if (/^(test|testing|dummy|sample|placeholder|asdf|n\/a|na|none|-+|—+)$/i.test(trimmed)) {
+      return null;
+    }
+    return trimmed;
+  };
+
   const getArrivalTiming = (record: AttendanceRecord) => {
     if (record.status === "PRESENT") return "08:05 AM (On time)";
     if (record.status === "LATE") return "08:24 AM (Late)";
@@ -381,6 +390,15 @@ export default function StudentDashboard() {
     return feeRecords.filter((f) => f.status !== "PAID");
   }, [feeRecords]);
 
+  const pendingFeeCount = useMemo(() => {
+    return feeRecords.filter((f) => f.status === "PENDING_VERIFICATION").length;
+  }, [feeRecords]);
+
+  const classTeacherName = useMemo(() => {
+    const cls = classesDirectory.find((c) => c.id === currentStudent?.class_id);
+    return cls?.class_teacher_name || "Ms. Sadia Tariq";
+  }, [classesDirectory, currentStudent?.class_id]);
+
   const totalFeeDue = useMemo(() => {
     return unpaidFeeRecords.reduce((acc, f) => acc + (f.amount || 0), 0);
   }, [unpaidFeeRecords]);
@@ -479,18 +497,22 @@ export default function StudentDashboard() {
 
   const openTeacherProfile = (teacherId?: string, teacherName?: string) => {
     if (!teacherId && !teacherName) return;
-    const cleanName = (teacherName || "").trim().toLowerCase();
+    const strippedName = (teacherName || "").replace(/\s*\(.*?\)\s*/g, "").trim();
+    const cleanName = strippedName.toLowerCase();
     const found =
       staffDirectory.find(
-        (u) => (teacherId && u.id === teacherId) || (cleanName && u.name.trim().toLowerCase() === cleanName)
+        (u) =>
+          (teacherId && u.id === teacherId) ||
+          (cleanName && u.name.trim().toLowerCase() === cleanName) ||
+          (cleanName && u.name.trim().toLowerCase().includes(cleanName))
       ) || null;
     if (found) {
       setSelectedTeacherForProfile(found);
-    } else if (teacherName && currentUser) {
+    } else if (strippedName && currentUser) {
       setSelectedTeacherForProfile({
         id: teacherId || `tch-${cleanName.replace(/\s+/g, "-")}`,
         school_id: currentUser.school_id,
-        name: teacherName.trim(),
+        name: strippedName,
         identifier: "TEACHER",
         role: "TEACHER",
         status: "ACTIVE",
@@ -660,16 +682,16 @@ export default function StudentDashboard() {
   }, [announcements, announcementFilter, announcementSearch]);
 
   const studentNavItems = [
-    { id: "overview", label: t.tabOverview || "Overview & Profile", icon: School },
+    { id: "overview", label: t.tabOverview || "Overview", icon: School },
     { id: "announcements", label: isRtl ? "سرکاری اعلانات" : "Announcements", icon: Megaphone, badge: announcements.length > 0 ? announcements.length : undefined },
     { id: "reports", label: isRtl ? "اساتذہ کی رپورٹس" : "Teacher Remarks", icon: FileText, badge: studentReports.length > 0 ? studentReports.length : undefined },
     { id: "attendance", label: isRtl ? "حاضری کا ریکارڈ" : "Attendance Record", icon: CalendarCheck },
     { id: "homework", label: isRtl ? "ہوم ورک ڈائری" : "Homework Diary", icon: BookOpen },
     { id: "timetable", label: t.tabTimetable || "Timetable", icon: Clock },
     { id: "exams", label: t.tabExams || "Exam Marks", icon: Award },
-    { id: "fees", label: t.tabFees || "Fee Status", icon: CreditCard },
+    { id: "fees", label: isRtl ? "فیس کی صورتحال" : "Fee Status", icon: CreditCard },
     { id: "chat", label: t.tabChat || "Teacher Chat", icon: MessageSquare },
-    { id: "settings", label: t.tabSettings || "Settings", icon: Settings },
+    { id: "settings", label: isRtl ? "سیٹنگز" : "Settings", icon: Settings },
   ];
 
   return (
@@ -697,10 +719,10 @@ export default function StudentDashboard() {
         {/* ========================================================================= */}
         {activeTab === "overview" && (
           <div className="space-y-6">
-            {/* Student Profile Card (Rendered ONLY on Overview) */}
-            <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-3.5">
+            {/* Student Identity Header */}
+            <div className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5 min-w-0">
                   {(currentStudent?.avatar_url || currentUser?.avatar_url) ? (
                     <img
                       src={currentStudent?.avatar_url || currentUser?.avatar_url}
@@ -708,197 +730,237 @@ export default function StudentDashboard() {
                       className="w-12 h-12 rounded-xl object-cover border border-emerald-300 shadow-2xs flex-shrink-0"
                     />
                   ) : (
-                    <div className="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-extrabold text-base border border-emerald-200 flex-shrink-0">
+                    <div className="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-extrabold text-base border border-emerald-200 flex-shrink-0">
                       {currentStudent?.name?.charAt(0) || currentUser?.name?.charAt(0) || "S"}
                     </div>
                   )}
-                  <div>
-                    <h1 className="text-xl font-extrabold text-slate-900">{currentStudent?.name || currentUser?.name}</h1>
-                    <p className="text-xs text-slate-500">
-                      {currentStudent?.class_name} - Section {currentStudent?.section} • Roll #{currentStudent?.roll_no}
+                  <div className="min-w-0 space-y-0.5">
+                    <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 truncate">
+                      {currentStudent?.name || currentUser?.name}
+                    </h1>
+                    <p className="text-xs font-medium text-slate-600">
+                      {currentStudent?.class_name} • {isRtl ? "سیکشن" : "Section"} {currentStudent?.section} •{" "}
+                      {isRtl ? "رول نمبر" : "Roll"} #{currentStudent?.roll_no}
                     </p>
-                    <div className="text-[11px] text-slate-400">{schoolData?.name} ({schoolData?.city})</div>
+                    <div className="text-[11px] text-slate-400 truncate">
+                      {schoolData?.name} ({schoolData?.city})
+                    </div>
                   </div>
                 </div>
 
-                {/* Attendance Badge - Clickable to Attendance Tab */}
-                <div className="flex items-center gap-2 self-start sm:self-auto">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("attendance")}
-                    className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-right transition-colors cursor-pointer"
-                    title="View Full Attendance History"
-                  >
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-emerald-600">
-                      {isRtl ? "حاضری کی شرح" : "Attendance Rate"}
-                    </span>
-                    <span className="text-lg font-extrabold">
-                      {overallAttendancePercent}% {isRtl ? "حاضر" : "Present"}
-                    </span>
-                  </button>
-                </div>
+                {/* Attendance Rate Pill - Clickable to Attendance Tab */}
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("attendance")}
+                  className="px-4 py-2 min-h-[44px] rounded-xl bg-emerald-50 hover:bg-emerald-100/90 border border-emerald-200 text-emerald-900 text-start sm:text-end transition-colors cursor-pointer self-start sm:self-auto flex-shrink-0"
+                  title={isRtl ? "مکمل حاضری ریکارڈ دیکھیں" : "View Full Attendance History"}
+                >
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                    {isRtl ? "حاضری کی شرح" : "Attendance Rate"}
+                  </span>
+                  <span className="text-base sm:text-lg font-extrabold">
+                    {overallAttendancePercent}% {isRtl ? "حاضر" : "Present"}
+                  </span>
+                </button>
               </div>
             </div>
-            {/* Today's Snapshot Quick Action Strip */}
+
+            {/* Today's Snapshot (3 Clean Interactive Cards) */}
             <div className="space-y-3">
-              <div className="flex items-center justify-between px-1">
-                <div className="flex items-center gap-2">
-                  <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                  <h3 className="font-extrabold text-slate-900 text-sm tracking-tight flex items-center gap-1.5">
-                    <span>{isRtl ? "آج کا خلاصہ" : "Today's Snapshot"}</span>
-                    <span className="text-[11px] font-semibold text-slate-500">
-                      • {new Date().toLocaleDateString(isRtl ? "ur-PK" : "en-PK", { weekday: "short", day: "numeric", month: "short" })}
-                    </span>
-                  </h3>
-                </div>
-                <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                  {isRtl ? "فوری رسائی (1-Tap)" : "1-Tap Quick Actions"}
-                </span>
+              <div className="flex items-center justify-between px-0.5">
+                <h3 className="font-extrabold text-slate-900 text-sm tracking-tight flex items-center gap-2">
+                  <span>{isRtl ? "آج کا خلاصہ" : "Today's Snapshot"}</span>
+                  <span className="text-xs font-medium text-slate-400">
+                    • {new Date().toLocaleDateString(isRtl ? "ur-PK" : "en-PK", { weekday: "short", day: "numeric", month: "short" })}
+                  </span>
+                </h3>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                {/* Card 1: Today's Attendance -> switches to attendance */}
-                <div
+                {/* Card 1: Today's Attendance */}
+                <button
+                  type="button"
                   onClick={() => setActiveTab("attendance")}
-                  className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs hover:shadow-md hover:border-emerald-300 transition-all cursor-pointer group active:scale-[0.99] space-y-2 relative overflow-hidden"
+                  className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs hover:shadow-sm hover:border-emerald-300 transition-all cursor-pointer group active:scale-[0.99] flex flex-col justify-between gap-3 text-start"
                   title={isRtl ? "مکمل حاضری ریکارڈ کھولنے کے لیے کلک کریں" : "Click to view full attendance record"}
                 >
-                  <div className="flex items-center justify-between text-slate-400">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                      {isRtl ? "آج کی حاضری" : "Today's Attendance"}
-                    </span>
-                    <div className="p-1.5 rounded-xl bg-emerald-50 text-emerald-700 group-hover:bg-emerald-100 transition-colors">
-                      <CheckCircle2 className="w-4 h-4" />
+                  <div className="space-y-2.5 w-full">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                        <span>{isRtl ? "آج کی حاضری" : "Today's Attendance"}</span>
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          todayAttendance?.status === "PRESENT"
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : todayAttendance?.status === "LATE"
+                            ? "bg-amber-50 text-amber-700 border-amber-200"
+                            : todayAttendance?.status === "ABSENT"
+                            ? "bg-rose-50 text-rose-700 border-rose-200"
+                            : todayAttendance?.status === "LEAVE"
+                            ? "bg-blue-50 text-blue-700 border-blue-200"
+                            : "bg-slate-100 text-slate-600 border-slate-200"
+                        }`}
+                      >
+                        {todayAttendance?.status === "PRESENT"
+                          ? isRtl ? "حاضر" : "On-Time"
+                          : todayAttendance?.status === "LATE"
+                          ? isRtl ? "تاخیر" : "Late"
+                          : todayAttendance?.status === "ABSENT"
+                          ? isRtl ? "غیر حاضر" : "Absent"
+                          : todayAttendance?.status === "LEAVE"
+                          ? isRtl ? "رخصت" : "Leave"
+                          : isRtl ? "زیر التواء" : "Pending"}
+                      </span>
                     </div>
-                  </div>
 
-                  <div className="flex items-end justify-between gap-2">
-                    <div className="text-xl sm:text-2xl font-extrabold text-slate-900">
+                    <div className="text-lg sm:text-xl font-extrabold text-slate-900">
                       {todayAttendance?.status === "PRESENT" ? (
-                        <span className="text-emerald-700">{isRtl ? "حاضر — 08:05 AM" : "Present — 08:05 AM"}</span>
+                        <span className="text-emerald-700">{isRtl ? "حاضر • 08:05 AM" : "Present • 08:05 AM"}</span>
                       ) : todayAttendance?.status === "LATE" ? (
-                        <span className="text-amber-600">{isRtl ? "تاخیر — 08:24 AM" : "Late — 08:24 AM"}</span>
+                        <span className="text-amber-600">{isRtl ? "تاخیر • 08:24 AM" : "Late • 08:24 AM"}</span>
                       ) : todayAttendance?.status === "ABSENT" ? (
-                        <span className="text-rose-600">{isRtl ? "غیر حاضر" : "Absent"}</span>
+                        <span className="text-rose-600">{isRtl ? "غیر حاضر" : "Marked Absent"}</span>
                       ) : todayAttendance?.status === "LEAVE" ? (
-                        <span className="text-blue-600">{isRtl ? "رخصت پر" : "On Leave"}</span>
+                        <span className="text-blue-600">{isRtl ? "منظور شدہ رخصت" : "Approved Leave"}</span>
                       ) : (
                         <span className="text-slate-500">{isRtl ? "ابھی مارک نہیں ہوئی" : "Not Marked Yet"}</span>
                       )}
                     </div>
-                    <SparklineGreenWave className="w-16 h-6 flex-shrink-0" />
                   </div>
 
-                  <div className="text-xs text-slate-500 font-medium flex items-center justify-between pt-1 border-t border-slate-100">
+                  <div className="w-full text-xs text-slate-500 font-medium flex items-center justify-between pt-2.5 border-t border-slate-100">
                     <span className="truncate">
-                      {todayAttendance?.status === "PRESENT"
-                        ? isRtl ? "وقت پر آمد" : "On-Time Arrival"
-                        : todayAttendance?.status === "LATE"
-                        ? isRtl ? "تاخیر سے آمد" : "Late Check-in"
-                        : todayAttendance?.status === "ABSENT"
-                        ? isRtl ? "غیر حاضری الرٹ" : "Marked Absent"
-                        : todayAttendance?.status === "LEAVE"
-                        ? isRtl ? "منظور شدہ رخصت" : "Approved Leave"
-                        : isRtl ? "آج کا رول کال زیر التواء" : "Awaiting class roll-call"}
+                      {todayAttendance
+                        ? isRtl ? "گیٹ لاگ دستیاب ہے" : "Gate check-in logged"
+                        : isRtl ? "رول کال کا انتظار ہے" : "Awaiting roll-call"}
                     </span>
-                    <span className="text-[11px] font-bold text-emerald-700 flex items-center gap-0.5 group-hover:translate-x-0.5 transition-all flex-shrink-0">
+                    <span className="text-xs font-bold text-emerald-700 flex items-center gap-0.5 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 transition-transform flex-shrink-0">
                       <span>{isRtl ? "ریکارڈ دیکھیں" : "View Record"}</span>
                       <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
                     </span>
                   </div>
-                </div>
+                </button>
 
-                {/* Card 2: Today's Homework -> switches to homework filtered to TODAY */}
-                <div
+                {/* Card 2: Today's Homework */}
+                <button
+                  type="button"
                   onClick={() => {
                     setHomeworkDateFilter("TODAY");
                     setCustomCalendarDate("");
                     setActiveTab("homework");
                   }}
-                  className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs hover:shadow-md hover:border-emerald-300 transition-all cursor-pointer group active:scale-[0.99] space-y-2 relative overflow-hidden"
+                  className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs hover:shadow-sm hover:border-emerald-300 transition-all cursor-pointer group active:scale-[0.99] flex flex-col justify-between gap-3 text-start"
                   title={isRtl ? "آج کا ہوم ورک دیکھنے کے لیے کلک کریں" : "Click to view today's homework"}
                 >
-                  <div className="flex items-center justify-between text-slate-400">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                      {isRtl ? "آج کا ہوم ورک" : "Today's Homework"}
-                    </span>
-                    <div className="p-1.5 rounded-xl bg-indigo-50 text-indigo-700 group-hover:bg-indigo-100 transition-colors">
-                      <BookOpen className="w-4 h-4" />
+                  <div className="space-y-2.5 w-full">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                        <BookOpen className="w-3.5 h-3.5 text-indigo-600 flex-shrink-0" />
+                        <span>{isRtl ? "آج کا ہوم ورک" : "Today's Homework"}</span>
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          todayHomeworkCount === 0
+                            ? "bg-slate-100 text-slate-600 border-slate-200"
+                            : todayDoneCount === todayHomeworkCount
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-indigo-50 text-indigo-700 border-indigo-200"
+                        }`}
+                      >
+                        {todayHomeworkCount === 0
+                          ? isRtl ? "کوئی نہیں" : "Clear"
+                          : todayDoneCount === todayHomeworkCount
+                          ? isRtl ? "مکمل" : "All Done"
+                          : `${todayDoneCount}/${todayHomeworkCount} ${isRtl ? "مکمل" : "Done"}`}
+                      </span>
                     </div>
-                  </div>
 
-                  <div className="flex items-end justify-between gap-2">
-                    <div className="text-xl sm:text-2xl font-extrabold text-slate-900">
+                    <div className="text-lg sm:text-xl font-extrabold text-slate-900">
                       {todayHomeworkCount > 0 ? (
                         <span>
-                          {todayHomeworkCount} {todayHomeworkCount === 1 ? (isRtl ? "ٹاسک آج" : "Task Today") : (isRtl ? "ٹاسکس آج" : "Tasks Today")}
+                          {todayHomeworkCount}{" "}
+                          {todayHomeworkCount === 1
+                            ? isRtl ? "ٹاسک آج" : "Task Today"
+                            : isRtl ? "ٹاسکس آج" : "Tasks Today"}
                         </span>
                       ) : (
-                        <span className="text-slate-500 text-lg sm:text-xl font-bold">
-                          {isRtl ? "کوئی ٹاسک نہیں" : "No Tasks Today"}
-                        </span>
+                        <span className="text-slate-500">{isRtl ? "کوئی ٹاسک نہیں" : "No Tasks Today"}</span>
                       )}
                     </div>
-                    <MiniBarChart className="w-14 h-6 flex-shrink-0" />
                   </div>
 
-                  <div className="text-xs text-slate-500 font-medium flex items-center justify-between pt-1 border-t border-slate-100">
+                  <div className="w-full text-xs text-slate-500 font-medium flex items-center justify-between pt-2.5 border-t border-slate-100">
                     <span className="truncate">
-                      {todayHomeworkCount > 0 && todayDoneCount > 0
-                        ? `${todayDoneCount}/${todayHomeworkCount} ${isRtl ? "مکمل شدہ" : "Completed"}`
-                        : isRtl ? "آج کی ڈائری" : "Teacher Assigned"}
+                      {todayHomeworkCount > 0
+                        ? isRtl ? "مضامین کی فہرست کھولیں" : "Assigned by teachers"
+                        : isRtl ? "گزشتہ ڈائری دیکھیں" : "Browse full diary"}
                     </span>
-                    <span className="text-[11px] font-bold text-emerald-700 flex items-center gap-0.5 group-hover:translate-x-0.5 transition-all flex-shrink-0">
+                    <span className="text-xs font-bold text-emerald-700 flex items-center gap-0.5 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 transition-transform flex-shrink-0">
                       <span>{isRtl ? "ڈائری کھولیں" : "Open Diary"}</span>
                       <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
                     </span>
                   </div>
-                </div>
+                </button>
 
-                {/* Card 3: Fee Status -> switches to fees */}
-                <div
+                {/* Card 3: Fee Status */}
+                <button
+                  type="button"
                   onClick={() => setActiveTab("fees")}
-                  className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs hover:shadow-md hover:border-emerald-300 transition-all cursor-pointer group active:scale-[0.99] space-y-2 relative overflow-hidden"
+                  className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs hover:shadow-sm hover:border-emerald-300 transition-all cursor-pointer group active:scale-[0.99] flex flex-col justify-between gap-3 text-start"
                   title={isRtl ? "اسکول فیس کی تفصیلات کے لیے کلک کریں" : "Click to view and pay school fees"}
                 >
-                  <div className="flex items-center justify-between text-slate-400">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                      {isRtl ? "فیس کی صورتحال" : "Fee Status"}
-                    </span>
-                    <div className="p-1.5 rounded-xl bg-amber-50 text-amber-700 group-hover:bg-amber-100 transition-colors">
-                      <CreditCard className="w-4 h-4" />
+                  <div className="space-y-2.5 w-full">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                        <CreditCard className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
+                        <span>{isRtl ? "فیس کی صورتحال" : "Fee Status"}</span>
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          totalFeeDue === 0
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : pendingFeeCount > 0
+                            ? "bg-blue-50 text-blue-700 border-blue-200"
+                            : "bg-amber-50 text-amber-700 border-amber-200"
+                        }`}
+                      >
+                        {totalFeeDue === 0
+                          ? isRtl ? "ادا شدہ" : "Cleared"
+                          : pendingFeeCount > 0
+                          ? isRtl ? "تصدیق زیر التواء" : "Pending Review"
+                          : isRtl ? "واجب الادا" : "Due"}
+                      </span>
                     </div>
-                  </div>
 
-                  <div className="flex items-end justify-between gap-2">
-                    <div className="text-xl sm:text-2xl font-extrabold text-slate-900">
+                    <div className="text-lg sm:text-xl font-extrabold text-slate-900">
                       {totalFeeDue === 0 ? (
-                        <span className="text-emerald-700">Paid ✓</span>
+                        <span className="text-emerald-700">{isRtl ? "فیس ادا شدہ ✓" : "Paid ✓"}</span>
                       ) : (
-                        <span className="text-amber-600">PKR {totalFeeDue.toLocaleString()} Due</span>
+                        <span className="text-amber-700">PKR {totalFeeDue.toLocaleString()}</span>
                       )}
                     </div>
-                    <SparklineAmberWave className="w-16 h-6 flex-shrink-0" />
                   </div>
 
-                  <div className="text-xs text-slate-500 font-medium flex items-center justify-between pt-1 border-t border-slate-100">
+                  <div className="w-full text-xs text-slate-500 font-medium flex items-center justify-between pt-2.5 border-t border-slate-100">
                     <span className="truncate">
                       {totalFeeDue === 0
-                        ? isRtl ? "تمام واجبات کلیئر ہیں" : "All Dues Cleared"
-                        : "Via JazzCash / Easypaisa"}
+                        ? isRtl ? "تمام واجبات کلیئر ہیں" : "All dues cleared"
+                        : isRtl ? "جاز کیش / ایزی پیسہ" : "JazzCash / Easypaisa"}
                     </span>
-                    <span className="text-[11px] font-bold text-emerald-700 flex items-center gap-0.5 group-hover:translate-x-0.5 transition-all flex-shrink-0">
+                    <span className="text-xs font-bold text-emerald-700 flex items-center gap-0.5 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 transition-transform flex-shrink-0">
                       <span>{isRtl ? "فیس تفصیل" : "Fee Details"}</span>
                       <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
                     </span>
                   </div>
-                </div>
+                </button>
               </div>
             </div>
 
-            {/* Teacher Remarks & Student Reports */}
+            {/* Teacher Remarks & Progress Reports */}
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2 px-0.5">
                 <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
                   <FileText className="w-4 h-4 text-emerald-600" />
                   <span>{isRtl ? "اساتذہ کی آراء اور رپورٹس" : "Teacher Remarks & Progress Reports"}</span>
@@ -906,7 +968,7 @@ export default function StudentDashboard() {
                 <button
                   type="button"
                   onClick={() => setActiveTab("reports")}
-                  className="text-xs font-bold text-emerald-700 hover:text-emerald-800 hover:underline flex items-center gap-1"
+                  className="text-xs font-bold text-emerald-700 hover:text-emerald-800 hover:underline flex items-center gap-1 min-h-[36px] cursor-pointer"
                 >
                   <span>{isRtl ? "تمام رپورٹس دیکھیں" : "View All Reports"}</span>
                   <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
@@ -914,13 +976,13 @@ export default function StudentDashboard() {
               </div>
 
               {studentReports.length === 0 ? (
-                <div className="p-4 rounded-xl bg-white border border-slate-200 text-center text-xs text-slate-500 shadow-2xs">
+                <div className="p-5 rounded-2xl bg-white border border-slate-200/90 text-center text-xs text-slate-500 shadow-2xs">
                   {isRtl
-                    ? "اساتذہ کی طرف سے ابھی کوئی مشاہدہ درج نہیں ہوا۔"
-                    : "No teacher remarks recorded yet for this session."}
+                    ? "اساتذہ کی طرف سے اس ٹرم کے لیے ابھی کوئی رپورٹ درج نہیں کی گئی۔"
+                    : "No teacher remarks have been added for this term yet."}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                   {studentReports.slice(0, 2).map((rep) => {
                     const catMap = {
                       ACADEMIC: { label: "Academic Progress", labelUr: "تعلیمی کارکردگی", color: "bg-blue-50 text-blue-700 border-blue-200" },
@@ -930,48 +992,55 @@ export default function StudentDashboard() {
                     }[rep.category] || { label: "General Note", labelUr: "عمومی نوٹ", color: "bg-slate-50 text-slate-700 border-slate-200" };
 
                     const ratingMap = {
-                      EXCELLENT: { label: "⭐ Excellent", color: "bg-emerald-100 text-emerald-800 border-emerald-300" },
-                      GOOD: { label: "👍 Good", color: "bg-blue-100 text-blue-800 border-blue-300" },
-                      NEEDS_ATTENTION: { label: "⚠️ Needs Attention", color: "bg-amber-100 text-amber-800 border-amber-300" },
-                      NEEDS_PRACTICE: { label: "🎯 Needs Practice", color: "bg-purple-100 text-purple-800 border-purple-300" },
-                    }[rep.rating || "GOOD"] || { label: "Note", color: "bg-slate-100 text-slate-800 border-slate-300" };
+                      EXCELLENT: { label: isRtl ? "شاندار" : "Excellent", color: "bg-emerald-50 text-emerald-800 border-emerald-200" },
+                      GOOD: { label: isRtl ? "بہتر" : "Good", color: "bg-blue-50 text-blue-800 border-blue-200" },
+                      NEEDS_ATTENTION: { label: isRtl ? "توجہ طلب" : "Needs Attention", color: "bg-amber-50 text-amber-800 border-amber-200" },
+                      NEEDS_PRACTICE: { label: isRtl ? "مشق درکار" : "Needs Practice", color: "bg-purple-50 text-purple-800 border-purple-200" },
+                    }[rep.rating || "GOOD"] || { label: isRtl ? "نوٹ" : "Note", color: "bg-slate-100 text-slate-800 border-slate-200" };
+
+                    const displayRemark =
+                      cleanRemarkText(rep.remarks) ||
+                      (isRtl
+                        ? "استاد کی جانب سے کلاس روم کی مثبت پیش رفت درج کی گئی۔"
+                        : "Positive classroom progress noted for this term.");
 
                     return (
                       <div
                         key={rep.id}
-                        className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-2 hover:border-emerald-300 transition-all flex flex-col justify-between"
+                        className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-3 hover:border-emerald-300 transition-all flex flex-col justify-between"
                       >
-                        <div className="space-y-1.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${catMap.color}`}>
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${catMap.color}`}>
                               {isRtl ? catMap.labelUr : catMap.label}
                             </span>
                             {rep.rating && (
-                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${ratingMap.color}`}>
+                              <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${ratingMap.color}`}>
                                 {ratingMap.label}
                               </span>
                             )}
                           </div>
-                          <p className="text-xs text-slate-700 font-sans leading-relaxed italic">
-                            "{rep.remarks}"
+                          <p className="text-xs sm:text-[13px] text-slate-700 font-sans leading-relaxed">
+                            “{displayRemark}”
                           </p>
                         </div>
-                        <div className="flex items-center justify-between text-[11px] text-slate-500 pt-2 border-t border-slate-100">
+
+                        <div className="flex items-center justify-between text-xs text-slate-500 pt-2.5 border-t border-slate-100 gap-2">
                           <button
                             type="button"
                             onClick={() => openTeacherProfile(rep.teacher_id, rep.teacher_name)}
-                            className="font-semibold text-slate-800 cursor-pointer hover:text-emerald-700 hover:underline transition-colors text-left"
-                            title="View Teacher Profile"
+                            className="font-semibold text-emerald-800 hover:text-emerald-900 hover:underline underline-offset-2 cursor-pointer transition-colors text-start"
+                            title={isRtl ? "استاد کا پروفائل دیکھیں" : "View Teacher Profile"}
                           >
                             {rep.teacher_name}
                           </button>
                           <button
                             type="button"
                             onClick={() => handleAskTeacherAboutRemark(rep)}
-                            className="inline-flex items-center gap-1 font-bold text-indigo-700 hover:text-indigo-900 transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1.5 font-bold text-indigo-700 hover:text-indigo-900 transition-colors cursor-pointer"
                             title={isRtl ? "استاد سے پوچھیں" : "Ask Teacher"}
                           >
-                            <MessageSquare className="w-3 h-3 text-indigo-600" />
+                            <MessageSquare className="w-3.5 h-3.5 text-indigo-600" />
                             <span>{isRtl ? "استاد سے پوچھیں" : "Ask Teacher"}</span>
                           </button>
                         </div>
@@ -982,9 +1051,9 @@ export default function StudentDashboard() {
               )}
             </div>
 
-            {/* School Announcements - Compact Highlight Strip on Overview */}
+            {/* Latest School Announcement */}
             {announcements.length === 0 ? (
-              <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center flex-shrink-0">
                     <Megaphone className="w-4 h-4" />
@@ -994,31 +1063,32 @@ export default function StudentDashboard() {
                       {isRtl ? "اسکول اعلانات" : "Official Announcements"}
                     </span>
                     <p className="text-xs text-slate-600">
-                      {isRtl ? "فی الوقت کوئی نیا اعلان موجود نہیں ہے۔" : "No active school circulars or announcements at this time."}
+                      {isRtl ? "فی الوقت کوئی نیا اعلان موجود نہیں ہے۔" : "No active school circulars at this time."}
                     </p>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setActiveTab("announcements")}
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-emerald-800 bg-slate-50 hover:bg-slate-100 px-3.5 py-2 rounded-xl border border-slate-200 transition-all flex-shrink-0 self-start sm:self-auto cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-emerald-800 bg-slate-50 hover:bg-slate-100 px-3.5 py-2 min-h-[44px] rounded-xl border border-slate-200 transition-all flex-shrink-0 self-start sm:self-auto cursor-pointer"
                 >
-                  <span>{isRtl ? "تمام اعلانات دیکھیں ←" : "View All Announcements →"}</span>
+                  <span>{isRtl ? "تمام اعلانات دیکھیں" : "View All Announcements"}</span>
+                  <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
                 </button>
               </div>
             ) : (
-              <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-50/90 via-teal-50/60 to-white border border-emerald-200/90 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-emerald-50/80 via-teal-50/40 to-white border border-emerald-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
                 <div className="flex items-start sm:items-center gap-3 min-w-0">
                   <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center flex-shrink-0 shadow-2xs">
                     <Megaphone className="w-4 h-4" />
                   </div>
-                  <div className="min-w-0">
+                  <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
                         {isRtl ? "تازہ ترین اسکول اعلان" : "Latest Announcement"}
                       </span>
                       <span
-                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                           announcements[0].priority === "URGENT"
                             ? "bg-rose-100 text-rose-800 border-rose-300"
                             : announcements[0].priority === "IMPORTANT"
@@ -1027,17 +1097,21 @@ export default function StudentDashboard() {
                         }`}
                       >
                         {announcements[0].priority === "URGENT"
-                          ? `🚨 ${t.priorityUrgent || "URGENT"}`
+                          ? (t.priorityUrgent || "URGENT")
                           : announcements[0].priority === "IMPORTANT"
-                          ? `⚡ ${t.priorityImportant || "IMPORTANT"}`
-                          : `📢 ${t.priorityNormal || "NORMAL"}`}
+                          ? (t.priorityImportant || "IMPORTANT")
+                          : (t.priorityNormal || "NORMAL")}
                       </span>
-                      <span className="text-[10px] text-slate-400">
-                        {new Date(announcements[0].created_at).toLocaleDateString("en-PK", { day: "numeric", month: "short" })}
+                      <span className="text-[11px] text-slate-400">
+                        {new Date(announcements[0].created_at).toLocaleDateString(isRtl ? "ur-PK" : "en-PK", {
+                          day: "numeric",
+                          month: "short",
+                        })}
                       </span>
                     </div>
-                    <p className="text-xs font-bold text-slate-800 truncate mt-0.5 max-w-xl">
-                      {announcements[0].title} — <span className="font-normal text-slate-600">{announcements[0].content}</span>
+                    <p className="text-xs sm:text-[13px] font-bold text-slate-900 truncate max-w-2xl">
+                      {announcements[0].title}{" "}
+                      <span className="font-normal text-slate-600">— {announcements[0].content}</span>
                     </p>
                   </div>
                 </div>
@@ -1045,9 +1119,10 @@ export default function StudentDashboard() {
                 <button
                   type="button"
                   onClick={() => setActiveTab("announcements")}
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 hover:text-emerald-800 bg-white hover:bg-emerald-50 px-3.5 py-2 rounded-xl border border-emerald-200 shadow-2xs transition-all flex-shrink-0 self-start sm:self-auto cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 hover:text-emerald-800 bg-white hover:bg-emerald-50 px-3.5 py-2 min-h-[44px] rounded-xl border border-emerald-200 shadow-2xs transition-all flex-shrink-0 self-start sm:self-auto cursor-pointer"
                 >
-                  <span>{isRtl ? "تمام اعلانات دیکھیں ←" : "View All Announcements →"}</span>
+                  <span>{isRtl ? "تمام اعلانات دیکھیں" : "View All Announcements"}</span>
+                  <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
                 </button>
               </div>
             )}
@@ -1480,164 +1555,158 @@ export default function StudentDashboard() {
             {/* Top 4 Attendance Metric Cards */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               {/* Card 1: Overall % */}
-              <div className="p-4 rounded-2xl bg-white border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-md transition-shadow relative overflow-hidden group">
+              <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                     {isRtl ? "مجموعی حاضری" : "Attendance Rate"}
                   </span>
                   <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
                     <CheckCircle2 className="w-4 h-4" />
                   </div>
                 </div>
-                <div className="mt-2 flex items-baseline gap-2">
+                <div className="flex items-baseline gap-2">
                   <span className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
                     {overallAttendancePercent}%
                   </span>
-                  <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
-                    {overallAttendancePercent >= 90 ? "Excellent" : "Standard"}
+                  <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full">
+                    {overallAttendancePercent >= 90
+                      ? isRtl ? "بہترین" : "Excellent"
+                      : isRtl ? "معیاری" : "Standard"}
                   </span>
                 </div>
-                <div className="mt-2 flex items-center justify-between">
-                  <span className="text-[11px] text-slate-500">
-                    {totalRecordedDays} {isRtl ? "ریکارڈ شدہ دن" : "total days"}
-                  </span>
-                  <SparklineGreenWave />
+                <div className="text-xs text-slate-500">
+                  {totalRecordedDays} {isRtl ? "ریکارڈ شدہ دن" : "total days"}
                 </div>
               </div>
 
               {/* Card 2: Present Days */}
-              <div className="p-4 rounded-2xl bg-white border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-md transition-shadow relative overflow-hidden group">
+              <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                     {isRtl ? "کل حاضر دن" : "Present Days"}
                   </span>
                   <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center">
                     <Check className="w-4 h-4" />
                   </div>
                 </div>
-                <div className="mt-2 flex items-baseline gap-2">
+                <div className="flex items-baseline gap-1.5">
                   <span className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
                     {totalPresentDays}
                   </span>
-                  <span className="text-xs font-semibold text-slate-500">days</span>
+                  <span className="text-xs font-semibold text-slate-500">{isRtl ? "دن" : "days"}</span>
                 </div>
-                <div className="mt-2 flex items-center justify-between">
-                  <span className="text-[11px] text-slate-500">
-                    {isRtl ? "آن ٹائم آمد" : "On-time arrival"}
-                  </span>
-                  <SparklineBluePulse />
+                <div className="text-xs text-slate-500">
+                  {isRtl ? "وقت پر اسکول آمد" : "On-time arrival"}
                 </div>
               </div>
 
               {/* Card 3: Absent Days */}
-              <div className="p-4 rounded-2xl bg-white border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-md transition-shadow relative overflow-hidden group">
+              <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                     {isRtl ? "کل غیر حاضر" : "Absent Days"}
                   </span>
                   <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center">
                     <AlertCircle className="w-4 h-4" />
                   </div>
                 </div>
-                <div className="mt-2 flex items-baseline gap-2">
+                <div className="flex items-baseline gap-1.5">
                   <span className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
                     {totalAbsentDays}
                   </span>
-                  <span className="text-xs font-semibold text-slate-500">days</span>
+                  <span className="text-xs font-semibold text-slate-500">{isRtl ? "دن" : "days"}</span>
                 </div>
-                <div className="mt-2 flex items-center justify-between">
-                  <span className="text-[11px] text-rose-600 font-medium">
-                    {totalAbsentDays === 0 ? "Perfect attendance!" : "Unexcused"}
-                  </span>
-                  <MiniBarChart />
+                <div className={`text-xs font-medium ${totalAbsentDays === 0 ? "text-emerald-700" : "text-rose-600"}`}>
+                  {totalAbsentDays === 0
+                    ? isRtl ? "مکمل حاضری!" : "Perfect attendance"
+                    : isRtl ? "غیر اطلاع شدہ" : "Unexcused absences"}
                 </div>
               </div>
 
               {/* Card 4: Late & Leaves */}
-              <div className="p-4 rounded-2xl bg-white border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-md transition-shadow relative overflow-hidden group">
+              <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                     {isRtl ? "تاخیر و رخصت" : "Late & Leaves"}
                   </span>
                   <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
                     <Clock className="w-4 h-4" />
                   </div>
                 </div>
-                <div className="mt-2 flex items-baseline gap-2">
+                <div className="flex items-baseline gap-2 flex-wrap">
                   <span className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
                     {totalLateDays + totalLeaveDays}
                   </span>
-                  <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">
-                    {totalLateDays} Late • {totalLeaveDays} Leave
+                  <span className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200/80 px-2 py-0.5 rounded-full">
+                    {totalLateDays} {isRtl ? "تاخیر" : "Late"} • {totalLeaveDays} {isRtl ? "رخصت" : "Leave"}
                   </span>
                 </div>
-                <div className="mt-2 flex items-center justify-between">
-                  <span className="text-[11px] text-slate-500">
-                    {isRtl ? "گیٹ پر تاخیر یا منظور شدہ" : "Gate delays / Leaves"}
-                  </span>
-                  <SparklineAmberWave />
+                <div className="text-xs text-slate-500">
+                  {isRtl ? "گیٹ پر تاخیر یا منظور شدہ" : "Gate delays & leaves"}
                 </div>
               </div>
             </div>
 
-            {/* Filter Controls: Date / Calendar Picker, Month Selector & Status Pills */}
-            <div className="p-4 rounded-2xl bg-white border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-3.5">
-              {/* Row 1: Quick Date Pills + Native Calendar Picker + Month Selector */}
+            {/* Decluttered Filter Toolbar: Date Shortcuts, Month Selector & Status Pills */}
+            <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-3.5">
+              {/* Row 1: Date Controls + Month Selector */}
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-bold text-slate-600 flex items-center gap-1.5 mr-1">
-                    <Calendar className="w-3.5 h-3.5 text-emerald-600" />
+                  <span className="text-xs font-bold text-slate-600 flex items-center gap-1.5 me-1">
+                    <Calendar className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
                     <span>{isRtl ? "تاریخ:" : "Date:"}</span>
                   </span>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAttendanceDateMode("ALL");
-                      setAttendanceCalendarDate("");
-                    }}
-                    className={`px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                      attendanceDateMode === "ALL"
-                        ? "bg-[#0B3B2E] text-white shadow-2xs"
-                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                    }`}
-                  >
-                    {isRtl ? "تمام دن" : "All Dates"}
-                  </button>
+                  <div className="inline-flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAttendanceDateMode("ALL");
+                        setAttendanceCalendarDate("");
+                      }}
+                      className={`px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-semibold transition-all cursor-pointer border ${
+                        attendanceDateMode === "ALL"
+                          ? "bg-[#0B3B2E] text-white border-[#0B3B2E] shadow-2xs"
+                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      {isRtl ? "تمام دن" : "All Dates"}
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAttendanceDateMode("TODAY");
-                      setAttendanceCalendarDate(todayDateStr);
-                      setAttendanceMonthFilter("ALL");
-                    }}
-                    className={`px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                      attendanceDateMode === "TODAY"
-                        ? "bg-[#0B3B2E] text-white shadow-2xs"
-                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                    }`}
-                  >
-                    {isRtl ? "آج" : "Today"}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAttendanceDateMode("TODAY");
+                        setAttendanceCalendarDate(todayDateStr);
+                        setAttendanceMonthFilter("ALL");
+                      }}
+                      className={`px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-semibold transition-all cursor-pointer border ${
+                        attendanceDateMode === "TODAY"
+                          ? "bg-[#0B3B2E] text-white border-[#0B3B2E] shadow-2xs"
+                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      {isRtl ? "آج" : "Today"}
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAttendanceDateMode("YESTERDAY");
-                      setAttendanceCalendarDate(yesterdayDateStr);
-                      setAttendanceMonthFilter("ALL");
-                    }}
-                    className={`px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                      attendanceDateMode === "YESTERDAY"
-                        ? "bg-[#0B3B2E] text-white shadow-2xs"
-                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                    }`}
-                  >
-                    {isRtl ? "گزشتہ کل" : "Yesterday"}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAttendanceDateMode("YESTERDAY");
+                        setAttendanceCalendarDate(yesterdayDateStr);
+                        setAttendanceMonthFilter("ALL");
+                      }}
+                      className={`px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-semibold transition-all cursor-pointer border ${
+                        attendanceDateMode === "YESTERDAY"
+                          ? "bg-[#0B3B2E] text-white border-[#0B3B2E] shadow-2xs"
+                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      {isRtl ? "گزشتہ کل" : "Yesterday"}
+                    </button>
+                  </div>
 
-                  <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 min-h-[44px]">
+                  <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 min-h-[44px]">
                     <Calendar className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
                     <input
                       type="date"
@@ -1655,18 +1724,18 @@ export default function StudentDashboard() {
                           setAttendanceDateMode("ALL");
                         }
                       }}
-                      className="text-xs bg-transparent text-slate-800 font-semibold focus:outline-none cursor-pointer min-h-[38px]"
+                      className="text-xs bg-transparent text-slate-800 font-semibold focus:outline-none cursor-pointer min-h-[40px]"
                       title={isRtl ? "کیلنڈر سے کوئی بھی تاریخ منتخب کریں" : "Select any date from calendar"}
                     />
                   </div>
                 </div>
 
-                {/* Month Selector (active when browsing all dates) */}
+                {/* Month Selector */}
                 <div className="flex items-center gap-2">
-                  <label className="text-xs font-bold text-slate-600 flex items-center gap-1.5 flex-shrink-0">
-                    <span>{isRtl ? "مہینہ:" : "Month:"}</span>
+                  <label className="text-xs font-bold text-slate-600 flex-shrink-0">
+                    {isRtl ? "مہینہ:" : "Month:"}
                   </label>
-                  <div className="relative">
+                  <div className="relative flex-1 sm:flex-initial">
                     <select
                       value={attendanceMonthFilter}
                       onChange={(e) => {
@@ -1674,7 +1743,7 @@ export default function StudentDashboard() {
                         setAttendanceDateMode("ALL");
                         setAttendanceCalendarDate("");
                       }}
-                      className="appearance-none ps-3 pe-8 py-2 min-h-[44px] text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-800 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-[#0B3B2E]/20 transition-all cursor-pointer"
+                      className="w-full sm:min-w-[190px] appearance-none ps-3.5 pe-9 py-2 min-h-[44px] text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-800 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-[#0B3B2E]/20 transition-all cursor-pointer"
                     >
                       <option value="ALL">{formatMonthName("ALL")}</option>
                       {availableMonths.map((ym) => (
@@ -1683,13 +1752,16 @@ export default function StudentDashboard() {
                         </option>
                       ))}
                     </select>
-                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 rtl:right-auto rtl:left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-3 rtl:right-auto rtl:left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
                 </div>
               </div>
 
               {/* Row 2: Status Filter Pills */}
-              <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
+              <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
+                <span className="text-xs font-bold text-slate-600 me-1">
+                  {isRtl ? "حالت:" : "Status:"}
+                </span>
                 {[
                   { id: "ALL", label: isRtl ? "تمام" : "All", count: recordsInMonth.length, activeClass: "bg-[#0B3B2E] text-white border-[#0B3B2E]" },
                   { id: "PRESENT", label: isRtl ? "حاضر" : "Present", count: countPresentInMonth, activeClass: "bg-emerald-600 text-white border-emerald-600" },
@@ -1703,7 +1775,7 @@ export default function StudentDashboard() {
                       key={pill.id}
                       type="button"
                       onClick={() => setAttendanceStatusFilter(pill.id as any)}
-                      className={`px-3 py-1.5 min-h-[38px] rounded-xl text-xs font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
+                      className={`px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
                         isActive
                           ? pill.activeClass + " shadow-2xs"
                           : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
@@ -1711,7 +1783,7 @@ export default function StudentDashboard() {
                     >
                       <span>{pill.label}</span>
                       <span
-                        className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                        className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
                           isActive ? "bg-white/25 text-white" : "bg-slate-200/80 text-slate-600"
                         }`}
                       >
@@ -1741,7 +1813,11 @@ export default function StudentDashboard() {
                   </div>
                   <p className="text-xs text-indigo-900/80">
                     {selectedDateAttendanceRecord
-                      ? `${getArrivalTiming(selectedDateAttendanceRecord)}${selectedDateAttendanceRecord.remarks ? ` — ${selectedDateAttendanceRecord.remarks}` : ""}`
+                      ? `${getArrivalTiming(selectedDateAttendanceRecord)}${
+                          cleanRemarkText(selectedDateAttendanceRecord.remarks)
+                            ? ` — ${cleanRemarkText(selectedDateAttendanceRecord.remarks)}`
+                            : ""
+                        }`
                       : isRtl
                       ? "اس تاریخ کے لیے حاضری کا کوئی ریکارڈ دستیاب نہیں ہے (ممکن ہے چھٹی یا ہفتہ وار تعطیل ہو)۔"
                       : "No attendance record was marked for this date (it may be a weekend, holiday, or pending roll-call)."}
@@ -1761,8 +1837,8 @@ export default function StudentDashboard() {
             )}
 
             {/* Attendance Records List / Table */}
-            <div className="rounded-2xl bg-white border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden">
-              <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+            <div className="rounded-2xl bg-white border border-slate-200/90 shadow-2xs overflow-hidden">
+              <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <h3 className="font-bold text-slate-900 text-sm">
                     {selectedAttendanceDateStr
@@ -1787,7 +1863,7 @@ export default function StudentDashboard() {
                       setAttendanceDateMode("ALL");
                       setAttendanceCalendarDate("");
                     }}
-                    className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline cursor-pointer"
+                    className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline cursor-pointer min-h-[36px] px-2"
                   >
                     {isRtl ? "فلٹرز ختم کریں" : "Reset Filters"}
                   </button>
@@ -1833,90 +1909,117 @@ export default function StudentDashboard() {
                     <table className="w-full text-start text-xs">
                       <thead className="bg-slate-50/75 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                         <tr>
-                          <th className="py-3.5 px-4 text-start">Date & Day</th>
-                          <th className="py-3.5 px-4 text-start">Status</th>
-                          <th className="py-3.5 px-4 text-start">Timing / Gate Check</th>
-                          <th className="py-3.5 px-4 text-start">Remarks / Reason</th>
-                          <th className="py-3.5 px-4 text-end">Recorded By</th>
+                          <th className="py-3.5 px-4 text-start">{isRtl ? "تاریخ اور دن" : "Date & Day"}</th>
+                          <th className="py-3.5 px-4 text-start">{isRtl ? "حالت" : "Status"}</th>
+                          <th className="py-3.5 px-4 text-start">{isRtl ? "وقت / گیٹ چیک" : "Timing / Gate Check"}</th>
+                          <th className="py-3.5 px-4 text-start">{isRtl ? "ریمارکس / وجہ" : "Remarks / Reason"}</th>
+                          <th className="py-3.5 px-4 text-end">{isRtl ? "ریکارڈ کنندہ" : "Recorded By"}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 font-sans">
-                        {paginatedAttendance.map((rec) => (
-                          <tr key={rec.id} className="hover:bg-slate-50/60 transition-colors">
-                            <td className="py-3.5 px-4 font-semibold text-slate-900 flex items-center gap-2">
-                              <Calendar className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                              <span>{formatAttendanceDate(rec.date)}</span>
-                            </td>
-                            <td className="py-3.5 px-4">{renderStatusBadge(rec.status)}</td>
-                            <td className="py-3.5 px-4 font-mono text-slate-600">
-                              <span
-                                className={
-                                  rec.status === "LATE"
-                                    ? "text-amber-700 font-bold"
-                                    : rec.status === "ABSENT"
-                                    ? "text-rose-500 font-normal"
-                                    : "text-slate-700"
-                                }
-                              >
-                                {getArrivalTiming(rec)}
-                              </span>
-                            </td>
-                            <td className="py-3.5 px-4 text-slate-600">
-                              {rec.remarks ? (
-                                <span className="italic text-slate-700">“{rec.remarks}”</span>
-                              ) : (
-                                <span className="text-slate-400">—</span>
-                              )}
-                            </td>
-                            <td className="py-3.5 px-4 text-end text-slate-500">
-                              {rec.marked_by || "Ms. Sadia Tariq (Class Teacher)"}
-                            </td>
-                          </tr>
-                        ))}
+                        {paginatedAttendance.map((rec) => {
+                          const cleanRemark = cleanRemarkText(rec.remarks);
+                          const recorderName = (rec.marked_by || classTeacherName).replace(/\s*\(.*?\)\s*/g, "").trim();
+                          return (
+                            <tr key={rec.id} className="hover:bg-slate-50/60 transition-colors">
+                              <td className="py-3.5 px-4 font-semibold text-slate-900 whitespace-nowrap">
+                                <span className="inline-flex items-center gap-2">
+                                  <Calendar className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                                  <span>{formatAttendanceDate(rec.date)}</span>
+                                </span>
+                              </td>
+                              <td className="py-3.5 px-4 whitespace-nowrap">{renderStatusBadge(rec.status)}</td>
+                              <td className="py-3.5 px-4 font-mono text-slate-600 whitespace-nowrap">
+                                <span
+                                  className={
+                                    rec.status === "LATE"
+                                      ? "text-amber-700 font-bold"
+                                      : rec.status === "ABSENT"
+                                      ? "text-rose-500 font-normal"
+                                      : "text-slate-700"
+                                  }
+                                >
+                                  {getArrivalTiming(rec)}
+                                </span>
+                              </td>
+                              <td className="py-3.5 px-4 text-slate-600">
+                                {cleanRemark ? (
+                                  <span className="text-slate-700">{cleanRemark}</span>
+                                ) : (
+                                  <span className="text-slate-400">—</span>
+                                )}
+                              </td>
+                              <td className="py-3.5 px-4 text-end whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={() => openTeacherProfile(undefined, recorderName)}
+                                  className="font-semibold text-emerald-800 hover:text-emerald-900 hover:underline underline-offset-2 cursor-pointer transition-colors"
+                                  title={isRtl ? "استاد کا پروفائل دیکھیں" : "View Teacher Profile"}
+                                >
+                                  {recorderName}
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
 
                   {/* Mobile Cards View */}
                   <div className="block md:hidden divide-y divide-slate-100">
-                    {paginatedAttendance.map((rec) => (
-                      <div key={rec.id} className="p-4 space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
-                            <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                            <span>{formatAttendanceDate(rec.date)}</span>
-                          </span>
-                          {renderStatusBadge(rec.status)}
-                        </div>
-                        <div className="grid grid-cols-2 gap-2 text-[11px] pt-1">
-                          <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
-                            <span className="text-[10px] font-bold uppercase text-slate-400 block">Arrival / Gate</span>
-                            <span
-                              className={`font-mono font-medium ${
-                                rec.status === "LATE"
-                                  ? "text-amber-700 font-bold"
-                                  : rec.status === "ABSENT"
-                                  ? "text-rose-500"
-                                  : "text-slate-700"
-                              }`}
-                            >
-                              {getArrivalTiming(rec)}
+                    {paginatedAttendance.map((rec) => {
+                      const cleanRemark = cleanRemarkText(rec.remarks);
+                      const recorderName = (rec.marked_by || classTeacherName).replace(/\s*\(.*?\)\s*/g, "").trim();
+                      return (
+                        <div key={rec.id} className="p-4 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
+                              <Calendar className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                              <span>{formatAttendanceDate(rec.date)}</span>
                             </span>
+                            {renderStatusBadge(rec.status)}
                           </div>
-                          <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
-                            <span className="text-[10px] font-bold uppercase text-slate-400 block">Recorded By</span>
-                            <span className="text-slate-700 truncate block">
-                              {rec.marked_by ? rec.marked_by.split(" ")[0] + "..." : "Class Teacher"}
+                          <div className="grid grid-cols-2 gap-2 text-[11px]">
+                            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                              <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                                {isRtl ? "آمد / گیٹ" : "Arrival / Gate"}
+                              </span>
+                              <span
+                                className={`font-mono font-medium ${
+                                  rec.status === "LATE"
+                                    ? "text-amber-700 font-bold"
+                                    : rec.status === "ABSENT"
+                                    ? "text-rose-500"
+                                    : "text-slate-700"
+                                }`}
+                              >
+                                {getArrivalTiming(rec)}
+                              </span>
+                            </div>
+                            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                              <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                                {isRtl ? "ریکارڈ کنندہ" : "Recorded By"}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => openTeacherProfile(undefined, recorderName)}
+                                className="font-semibold text-emerald-800 hover:underline truncate block max-w-full text-start cursor-pointer"
+                                title={isRtl ? "استاد کا پروفائل دیکھیں" : "View Teacher Profile"}
+                              >
+                                {recorderName}
+                              </button>
+                            </div>
+                          </div>
+                          <div className="text-[11px] text-slate-600 flex items-start gap-1.5 pt-0.5">
+                            <span className="text-slate-400 font-semibold flex-shrink-0">
+                              {isRtl ? "ریمارکس:" : "Remarks:"}
                             </span>
+                            <span>{cleanRemark || "—"}</span>
                           </div>
                         </div>
-                        {rec.remarks && (
-                          <div className="text-[11px] text-slate-600 italic bg-amber-50/60 p-2 rounded-xl border border-amber-200/60">
-                            Remarks: “{rec.remarks}”
-                          </div>
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </>
               )}
@@ -2394,27 +2497,58 @@ export default function StudentDashboard() {
             };
           };
 
+          const getExamCategoryLabel = (cat: string) => {
+            if (cat === "MID_TERM") return t.midTerm || (isRtl ? "ششماہی امتحان" : "Mid-Term Exam");
+            if (cat === "FINAL_TERM") return t.finalTerm || (isRtl ? "سالانہ امتحان" : "Final Term");
+            if (cat === "MONTHLY_TEST") return t.monthlyTests || (isRtl ? "ماہانہ ٹیسٹ" : "Monthly Test");
+            return isRtl ? "ٹیسٹ" : "Assessment";
+          };
+
+          const groupedExams = filteredExams.reduce<
+            { examName: string; category: string; items: ExamMark[]; obtained: number; total: number }[]
+          >((acc, item) => {
+            const existing = acc.find((g) => g.examName === item.exam_name);
+            const obt = Number(item.obtained_marks) || 0;
+            const tot = Number(item.total_marks) || 0;
+            if (existing) {
+              existing.items.push(item);
+              existing.obtained += obt;
+              existing.total += tot;
+            } else {
+              acc.push({
+                examName: item.exam_name,
+                category: getExamCategory(item),
+                items: [item],
+                obtained: obt,
+                total: tot,
+              });
+            }
+            return acc;
+          }, []);
+
           const overallGrade = getGradeDetails(overallPercentage);
 
           return (
             <div className="space-y-4 sm:space-y-6">
               {/* Header + Filter Bar */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div>
                   <h3 className="font-bold text-slate-900 text-base sm:text-lg flex items-center gap-2">
                     <Award className="w-5 h-5 text-emerald-600" />
                     <span>{t.examResults || "Test & Examination Results"}</span>
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Official verified marks and academic remarks recorded by class teachers.
+                    {isRtl
+                      ? "اساتذہ کے تصدیق شدہ امتحانی نمبر، گریڈ اور تعلیمی مشاہدات۔"
+                      : "Official verified marks and academic remarks recorded by class teachers."}
                   </p>
                 </div>
 
                 {/* Exam Type Selector (Horizontal scroll pills) */}
-                <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none py-1 w-full sm:w-auto">
+                <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap scrollbar-none py-1 w-full lg:w-auto">
                   {[
                     { id: "ALL", label: t.allExams || "All Exams" },
-                    { id: "MID_TERM", label: t.midTerm || "Mid-Term" },
+                    { id: "MID_TERM", label: t.midTerm || "Mid-Term Exam" },
                     { id: "MONTHLY_TEST", label: t.monthlyTests || "Monthly Tests" },
                     { id: "FINAL_TERM", label: t.finalTerm || "Final Term" },
                   ].map((tab) => {
@@ -2427,15 +2561,15 @@ export default function StudentDashboard() {
                         key={tab.id}
                         type="button"
                         onClick={() => setSelectedExamFilter(tab.id)}
-                        className={`px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5 flex-shrink-0 ${
+                        className={`px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5 flex-shrink-0 cursor-pointer ${
                           isActive
-                            ? "bg-slate-900 text-white shadow-2xs font-bold"
+                            ? "bg-slate-900 text-white shadow-2xs"
                             : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
                         }`}
                       >
                         <span>{tab.label}</span>
                         <span
-                          className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                          className={`px-1.5 py-0.5 rounded-full text-[10px] ${
                             isActive ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
                           }`}
                         >
@@ -2458,7 +2592,7 @@ export default function StudentDashboard() {
                       <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
                         {t.performanceSummary || "Performance Overview"}
                       </div>
-                      <div className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                      <div className="text-sm sm:text-base font-bold text-white flex flex-wrap items-center gap-2">
                         <span>{currentStudent?.name || "Student"}</span>
                         <span className="text-xs text-slate-400 font-normal">
                           • Roll #{currentStudent?.roll_no || "01"} • {currentStudent?.class_name || "Grade 8"} ({currentStudent?.section || "A"})
@@ -2468,7 +2602,7 @@ export default function StudentDashboard() {
                   </div>
 
                   <div className="flex items-center gap-2 self-start sm:self-auto">
-                    <span className="px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-400/30 text-emerald-400 text-xs font-bold flex items-center gap-1">
+                    <span className="px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-bold flex items-center gap-1.5">
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>{overallGrade.statusText}</span>
                     </span>
@@ -2489,7 +2623,9 @@ export default function StudentDashboard() {
                       </span>
                     </div>
                     <div className="text-[11px] text-slate-400">
-                      Aggregated across {filteredExams.length} tested subjects
+                      {isRtl
+                        ? `${filteredExams.length} مضامین کا مجموعہ`
+                        : `Aggregated across ${filteredExams.length} subjects`}
                     </div>
                   </div>
 
@@ -2501,7 +2637,6 @@ export default function StudentDashboard() {
                     <div className="text-2xl sm:text-3xl font-extrabold text-emerald-400">
                       {overallPercentage}%
                     </div>
-                    {/* Mini Progress Bar */}
                     <div className="w-full bg-white/10 rounded-full h-1.5 overflow-hidden mt-1.5">
                       <div
                         className={`h-full ${overallGrade.barColor} transition-all duration-500`}
@@ -2524,101 +2659,116 @@ export default function StudentDashboard() {
                       </span>
                     </div>
                     <div className="text-[11px] text-slate-400">
-                      Official grading scale (80%+ is Grade A+)
+                      {isRtl ? "سرکاری گریڈنگ اسکیل (80%+ A+)" : "Official grading scale (80%+ is Grade A+)"}
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Subject Results Grid */}
+              {/* Grouped Subject Results */}
               {filteredExams.length === 0 ? (
                 <div className="p-8 sm:p-12 text-center bg-white rounded-2xl border border-slate-200 shadow-2xs space-y-3">
                   <FileText className="w-8 h-8 text-slate-300 mx-auto" />
-                  <div className="text-sm font-bold text-slate-700">No exam marks found for this filter</div>
-                  <p className="text-xs text-slate-500">Try selecting another exam category or All Exams.</p>
+                  <div className="text-sm font-bold text-slate-700">
+                    {isRtl ? "اس فلٹر کے لیے کوئی امتحانی ریکارڈ نہیں ملا" : "No exam marks found for this filter"}
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    {isRtl ? "دوسرا امتحان منتخب کریں یا تمام امتحانات دیکھیں۔" : "Try selecting another exam category or All Exams."}
+                  </p>
                   <button
                     type="button"
                     onClick={() => setSelectedExamFilter("ALL")}
-                    className="px-4 py-2 min-h-[40px] rounded-xl bg-slate-900 text-white font-semibold text-xs shadow-2xs"
+                    className="px-4 py-2 min-h-[44px] rounded-xl bg-slate-900 text-white font-semibold text-xs shadow-2xs cursor-pointer"
                   >
-                    Show All Exams
+                    {t.allExams || "Show All Exams"}
                   </button>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
-                  {filteredExams.map((res) => {
-                    const pct = Math.round(
-                      (Number(res.obtained_marks) / Number(res.total_marks)) * 100
-                    );
-                    const gradeDetails = getGradeDetails(pct);
+                <div className="space-y-6">
+                  {groupedExams.map((group) => {
+                    const groupPct = group.total > 0 ? Math.round((group.obtained / group.total) * 1000) / 10 : 0;
+                    const groupGrade = getGradeDetails(groupPct);
 
                     return (
-                      <div
-                        key={res.id}
-                        className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs hover:shadow-xs transition-all space-y-3 flex flex-col justify-between"
-                      >
-                        <div className="space-y-2">
-                          {/* Subject Title & Term Badge */}
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <div className="font-extrabold text-slate-900 text-base">{res.subject}</div>
-                              <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5">
-                                <BookOpen className="w-3.5 h-3.5 text-slate-400" />
-                                <span>{res.exam_name}</span>
-                              </div>
-                            </div>
-
-                            <div className="flex flex-col items-end">
-                              <span
-                                className={`px-2.5 py-1 rounded-full text-xs font-bold border ${gradeDetails.badgeBg}`}
-                              >
-                                {pct}% • Grade {gradeDetails.grade}
-                              </span>
-                              <span className="text-[10px] text-slate-400 mt-0.5">
-                                {gradeDetails.label}
-                              </span>
-                            </div>
+                      <div key={group.examName} className="space-y-3">
+                        {/* Group Section Header */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h4 className="font-extrabold text-slate-900 text-sm">{group.examName}</h4>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                              {getExamCategoryLabel(group.category)}
+                            </span>
+                            <span className="text-xs text-slate-400 font-medium">
+                              ({group.items.length} {group.items.length === 1 ? "subject" : "subjects"})
+                            </span>
                           </div>
-
-                          {/* Marks & Visual Progress Bar */}
-                          <div className="space-y-1.5 pt-1">
-                            <div className="flex items-center justify-between text-xs">
-                              <span className="text-slate-500 font-medium">Score Obtained:</span>
-                              <div className="font-bold text-slate-900 text-sm">
-                                {res.obtained_marks}{" "}
-                                <span className="text-slate-400 text-xs font-normal">
-                                  / {res.total_marks}
-                                </span>
-                              </div>
-                            </div>
-
-                            <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
-                              <div
-                                className={`h-full ${gradeDetails.barColor} rounded-full transition-all duration-500`}
-                                style={{ width: `${Math.min(100, pct)}%` }}
-                              />
-                            </div>
+                          <div className="text-xs font-bold text-slate-700 flex items-center gap-2">
+                            <span className="font-mono text-slate-500">
+                              {group.obtained}/{group.total}
+                            </span>
+                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${groupGrade.badgeBg}`}>
+                              {groupPct}% • {groupGrade.grade}
+                            </span>
                           </div>
                         </div>
 
-                        {/* Teacher Remarks Box */}
-                        {res.remarks ? (
-                          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-700 flex items-start gap-2 mt-2">
-                            <Sparkles className="w-3.5 h-3.5 text-amber-500 flex-shrink-0 mt-0.5" />
-                            <div className="space-y-0.5 flex-1">
-                              <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
-                                {t.teacherRemarks || "Teacher Remarks"}:
-                              </span>
-                              <p className="leading-relaxed text-slate-800 text-[11px] sm:text-xs italic">
-                                &ldquo;{res.remarks}&rdquo;
-                              </p>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="p-2.5 rounded-xl bg-slate-50/60 border border-slate-100 text-[11px] text-slate-400 italic">
-                            No teacher remarks recorded for this test.
-                          </div>
-                        )}
+                        {/* Tight, Scannable Subject Cards */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          {group.items.map((res) => {
+                            const totalM = Number(res.total_marks) || 0;
+                            const obtM = Number(res.obtained_marks) || 0;
+                            const pct = totalM > 0 ? Math.round((obtM / totalM) * 100) : 0;
+                            const gradeDetails = getGradeDetails(pct);
+                            const remarkText = cleanRemarkText(res.remarks);
+
+                            return (
+                              <div
+                                key={res.id}
+                                className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs hover:border-slate-300 transition-all space-y-2.5"
+                              >
+                                {/* Row 1: Subject + Exam Type & Grade Pill */}
+                                <div className="flex items-start justify-between gap-3">
+                                  <div className="min-w-0">
+                                    <div className="font-extrabold text-slate-900 text-sm sm:text-base truncate">
+                                      {res.subject}
+                                    </div>
+                                    <div className="text-[11px] text-slate-500 mt-0.5 truncate">
+                                      {res.exam_name}
+                                    </div>
+                                  </div>
+
+                                  <div className="flex items-center gap-2 flex-shrink-0">
+                                    <div className="text-end">
+                                      <span className="font-extrabold text-slate-900 text-sm font-mono">
+                                        {obtM}/{totalM}
+                                      </span>
+                                    </div>
+                                    <span
+                                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold border whitespace-nowrap ${gradeDetails.badgeBg}`}
+                                    >
+                                      {pct}% • {gradeDetails.grade}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                {/* Row 2: Clean Progress Bar */}
+                                <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                                  <div
+                                    className={`h-full ${gradeDetails.barColor} rounded-full transition-all duration-500`}
+                                    style={{ width: `${Math.min(100, pct)}%` }}
+                                  />
+                                </div>
+
+                                {/* Row 3: Optional Teacher Remark (Hidden if empty) */}
+                                {remarkText && (
+                                  <p className="text-xs text-slate-600 leading-relaxed pt-1 border-t border-slate-100">
+                                    “{remarkText}”
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
                     );
                   })}
