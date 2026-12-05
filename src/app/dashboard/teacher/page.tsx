@@ -74,8 +74,11 @@ import { useNotifications } from "@/context/NotificationContext";
 import DashboardShell from "@/components/DashboardShell";
 import UserSettingsTab from "@/components/UserSettingsTab";
 import StudentProfileModal from "@/components/StudentProfileModal";
+import PaginationControls from "@/components/PaginationControls";
 import { SparklineGreenWave, SparklineBluePulse, MiniBarChart, SparklineAmberWave } from "@/components/MiniCharts";
 import { getAbsentAlertWhatsAppUrl, dispatchWhatsAppWebhook, normalizePakistaniPhone } from "@/lib/whatsapp";
+
+const ATTENDANCE_PAGE_SIZE = 10;
 
 export default function TeacherDashboard() {
   const router = useRouter();
@@ -111,6 +114,8 @@ export default function TeacherDashboard() {
   const [attendanceMap, setAttendanceMap] = useState<Record<string, AttendanceStatus>>({});
   const [attendanceSavedNotice, setAttendanceSavedNotice] = useState<string | null>(null);
   const [notifiedAbsentIds, setNotifiedAbsentIds] = useState<string[]>([]);
+  const [classRollSearchQuery, setClassRollSearchQuery] = useState<string>("");
+  const [classRollPage, setClassRollPage] = useState<number>(1);
 
   // Teacher's Own Staff Attendance History State
   const [teacherStaffHistory, setTeacherStaffHistory] = useState<StaffAttendanceRecord[]>([]);
@@ -118,6 +123,7 @@ export default function TeacherDashboard() {
   const [teacherAttStatusFilter, setTeacherAttStatusFilter] = useState<"ALL" | "PRESENT" | "LATE" | "ABSENT" | "ON_LEAVE">("ALL");
   const [teacherAttDateMode, setTeacherAttDateMode] = useState<"ALL" | "TODAY" | "YESTERDAY" | "CUSTOM">("ALL");
   const [teacherAttCalendarDate, setTeacherAttCalendarDate] = useState<string>("");
+  const [myAttPage, setMyAttPage] = useState<number>(1);
 
   // Tab 2: Homework State
   const [homeworkList, setHomeworkList] = useState<Homework[]>([]);
@@ -614,6 +620,39 @@ export default function TeacherDashboard() {
       return true;
     });
   }, [teacherStaffHistory, teacherAttMonthFilter, teacherAttStatusFilter, selectedTeacherAttDateStr]);
+
+  const paginatedTeacherStaffHistory = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredTeacherStaffHistory.length / ATTENDANCE_PAGE_SIZE));
+    const safePage = Math.min(Math.max(1, myAttPage), totalPages);
+    const start = (safePage - 1) * ATTENDANCE_PAGE_SIZE;
+    return filteredTeacherStaffHistory.slice(start, start + ATTENDANCE_PAGE_SIZE);
+  }, [filteredTeacherStaffHistory, myAttPage]);
+
+  useEffect(() => {
+    setMyAttPage(1);
+  }, [teacherAttMonthFilter, teacherAttStatusFilter, teacherAttDateMode, teacherAttCalendarDate]);
+
+  const filteredClassStudents = useMemo(() => {
+    const q = classRollSearchQuery.trim().toLowerCase();
+    if (!q) return classStudents;
+    return classStudents.filter(
+      (st) =>
+        st.name.toLowerCase().includes(q) ||
+        (st.roll_no || "").toLowerCase().includes(q) ||
+        (st.student_id || "").toLowerCase().includes(q)
+    );
+  }, [classStudents, classRollSearchQuery]);
+
+  const paginatedClassStudents = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredClassStudents.length / ATTENDANCE_PAGE_SIZE));
+    const safePage = Math.min(Math.max(1, classRollPage), totalPages);
+    const start = (safePage - 1) * ATTENDANCE_PAGE_SIZE;
+    return filteredClassStudents.slice(start, start + ATTENDANCE_PAGE_SIZE);
+  }, [filteredClassStudents, classRollPage]);
+
+  useEffect(() => {
+    setClassRollPage(1);
+  }, [selectedClassId, selectedDate, classRollSearchQuery]);
 
   const selectedDateTeacherRecord = useMemo(() => {
     if (!selectedTeacherAttDateStr) return null;
@@ -1418,14 +1457,58 @@ export default function TeacherDashboard() {
               </div>
             )}
 
+            {/* Search Filter Toolbar for Class Roll-Call */}
+            {classStudents.length > 0 && (
+              <div className="bg-white p-3 sm:p-3.5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="relative flex-1 max-w-md">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 rtl:left-auto rtl:right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={classRollSearchQuery}
+                    onChange={(e) => setClassRollSearchQuery(e.target.value)}
+                    placeholder={isRtl ? "طالب علم کا نام، رول نمبر یا آئی ڈی تلاش کریں..." : "Search student by name, roll #, or ID..."}
+                    className="w-full ps-9 pe-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 min-h-[44px]"
+                  />
+                  {classRollSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setClassRollSearchQuery("")}
+                      className="absolute right-3 rtl:right-auto rtl:left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600 font-bold cursor-pointer"
+                      aria-label="Clear search"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+                <div className="text-xs font-semibold text-slate-500 px-1">
+                  {isRtl
+                    ? `${filteredClassStudents.length} میں سے ${classStudents.length} طلبہ`
+                    : `${filteredClassStudents.length} of ${classStudents.length} students`}
+                </div>
+              </div>
+            )}
+
             {/* Student Attendance List (Large Tap Targets for 2GB RAM phones) */}
             <div id="class-rollcall-table" className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden shadow-2xs scroll-mt-6">
               {classStudents.length === 0 ? (
                 <div className="p-8 text-center text-xs text-slate-500">
                   No students admitted to this class yet. Switch to Principal view to admit students.
                 </div>
+              ) : filteredClassStudents.length === 0 ? (
+                <div className="p-8 text-center space-y-2">
+                  <div className="text-xs font-bold text-slate-700">
+                    {isRtl ? "کوئی طالب علم نہیں ملا" : "No students match your search"}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setClassRollSearchQuery("")}
+                    className="px-3.5 py-2 min-h-[44px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                  >
+                    {isRtl ? "تلاش صاف کریں" : "Clear Search"}
+                  </button>
+                </div>
               ) : (
-                classStudents.map((st) => {
+                paginatedClassStudents.map((st) => {
                   const status = attendanceMap[st.id] || "PRESENT";
                   return (
                     <div
@@ -1452,7 +1535,7 @@ export default function TeacherDashboard() {
                               setProfileModalInitialTab("overview");
                               setSelectedStudentForProfile(st);
                             }}
-                            className="font-bold text-slate-900 text-xs sm:text-sm truncate text-left cursor-pointer hover:text-emerald-700 hover:underline transition-colors block"
+                            className="font-bold text-slate-900 text-xs sm:text-sm truncate text-start cursor-pointer hover:text-emerald-700 hover:underline transition-colors block"
                             title="View Student Profile"
                           >
                             {st.name}
@@ -1531,6 +1614,14 @@ export default function TeacherDashboard() {
                 })
               )}
             </div>
+
+            <PaginationControls
+              currentPage={classRollPage}
+              totalItems={filteredClassStudents.length}
+              pageSize={ATTENDANCE_PAGE_SIZE}
+              onPageChange={setClassRollPage}
+              isRtl={isRtl}
+            />
 
             {/* Save Button */}
             <div className="sticky bottom-3 z-30 pt-2">
@@ -2144,7 +2235,7 @@ export default function TeacherDashboard() {
                         setTeacherAttDateMode("ALL");
                         setTeacherAttCalendarDate("");
                       }}
-                      className="appearance-none pl-3 pr-8 py-2 min-h-[44px] text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-800 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-[#0B3B2E]/20 transition-all cursor-pointer"
+                      className="appearance-none ps-3 pe-8 py-2 min-h-[44px] text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-800 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-[#0B3B2E]/20 transition-all cursor-pointer"
                     >
                       <option value="ALL">{formatTeacherMonthName("ALL")}</option>
                       {availableTeacherMonths.map((ym) => (
@@ -2153,7 +2244,7 @@ export default function TeacherDashboard() {
                         </option>
                       ))}
                     </select>
-                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 rtl:right-auto rtl:left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
                 </div>
               </div>
@@ -2302,19 +2393,19 @@ export default function TeacherDashboard() {
                 <>
                   {/* Desktop Table View */}
                   <div className="hidden md:block overflow-x-auto">
-                    <table className="w-full text-left text-xs">
+                    <table className="w-full text-start text-xs">
                       <thead className="bg-slate-50/75 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                         <tr>
-                          <th className="py-3.5 px-4">Date & Day</th>
-                          <th className="py-3.5 px-4">Status</th>
-                          <th className="py-3.5 px-4">Check-In Time</th>
-                          <th className="py-3.5 px-4">Check-Out Time</th>
-                          <th className="py-3.5 px-4">Duration</th>
-                          <th className="py-3.5 px-4 text-right">Gate Notes / Remarks</th>
+                          <th className="py-3.5 px-4 text-start">Date & Day</th>
+                          <th className="py-3.5 px-4 text-start">Status</th>
+                          <th className="py-3.5 px-4 text-start">Check-In Time</th>
+                          <th className="py-3.5 px-4 text-start">Check-Out Time</th>
+                          <th className="py-3.5 px-4 text-start">Duration</th>
+                          <th className="py-3.5 px-4 text-end">Gate Notes / Remarks</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 font-sans">
-                        {filteredTeacherStaffHistory.map((rec) => {
+                        {paginatedTeacherStaffHistory.map((rec) => {
                           const durationStr = calculateStaffDuration(rec.check_in_time, rec.check_out_time);
                           return (
                             <tr key={rec.id} className="hover:bg-slate-50/60 transition-colors">
@@ -2352,7 +2443,7 @@ export default function TeacherDashboard() {
                                   {durationStr}
                                 </span>
                               </td>
-                              <td className="py-3.5 px-4 text-right text-slate-500">
+                              <td className="py-3.5 px-4 text-end text-slate-500">
                                 {rec.notes ? (
                                   <span className="italic text-slate-600">“{rec.notes}”</span>
                                 ) : (
@@ -2368,7 +2459,7 @@ export default function TeacherDashboard() {
 
                   {/* Mobile Cards View */}
                   <div className="block md:hidden divide-y divide-slate-100">
-                    {filteredTeacherStaffHistory.map((rec) => {
+                    {paginatedTeacherStaffHistory.map((rec) => {
                       const durationStr = calculateStaffDuration(rec.check_in_time, rec.check_out_time);
                       return (
                         <div key={rec.id} className="p-4 space-y-2.5">
@@ -2413,6 +2504,14 @@ export default function TeacherDashboard() {
                 </>
               )}
             </div>
+
+            <PaginationControls
+              currentPage={myAttPage}
+              totalItems={filteredTeacherStaffHistory.length}
+              pageSize={ATTENDANCE_PAGE_SIZE}
+              onPageChange={setMyAttPage}
+              isRtl={isRtl}
+            />
           </div>
         )}
 

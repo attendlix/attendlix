@@ -88,7 +88,10 @@ import DashboardShell from "@/components/DashboardShell";
 import UserSettingsTab from "@/components/UserSettingsTab";
 import FeeReceiptModal from "@/components/FeeReceiptModal";
 import StaffProfileModal from "@/components/StaffProfileModal";
+import PaginationControls from "@/components/PaginationControls";
 import { SparklineGreenWave, SparklineAmberWave, MiniBarChart, SparklineBluePulse } from "@/components/MiniCharts";
+
+const ATTENDANCE_PAGE_SIZE = 10;
 
 export default function StudentDashboard() {
   const router = useRouter();
@@ -125,6 +128,7 @@ export default function StudentDashboard() {
   const [attendanceStatusFilter, setAttendanceStatusFilter] = useState<"ALL" | "PRESENT" | "ABSENT" | "LATE" | "LEAVE">("ALL");
   const [attendanceDateMode, setAttendanceDateMode] = useState<"ALL" | "TODAY" | "YESTERDAY" | "CUSTOM">("ALL");
   const [attendanceCalendarDate, setAttendanceCalendarDate] = useState<string>("");
+  const [attendancePage, setAttendancePage] = useState<number>(1);
 
   // Timetable State
   const [classTimetable, setClassTimetable] = useState<TimetableSlot[]>([]);
@@ -230,6 +234,17 @@ export default function StudentDashboard() {
       return true;
     });
   }, [attendanceRecords, attendanceMonthFilter, attendanceStatusFilter, selectedAttendanceDateStr]);
+
+  const paginatedAttendance = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredAttendance.length / ATTENDANCE_PAGE_SIZE));
+    const safePage = Math.min(Math.max(1, attendancePage), totalPages);
+    const start = (safePage - 1) * ATTENDANCE_PAGE_SIZE;
+    return filteredAttendance.slice(start, start + ATTENDANCE_PAGE_SIZE);
+  }, [filteredAttendance, attendancePage]);
+
+  useEffect(() => {
+    setAttendancePage(1);
+  }, [attendanceDateMode, attendanceCalendarDate, attendanceMonthFilter, attendanceStatusFilter]);
 
   const selectedDateAttendanceRecord = useMemo(() => {
     if (!selectedAttendanceDateStr) return null;
@@ -1659,7 +1674,7 @@ export default function StudentDashboard() {
                         setAttendanceDateMode("ALL");
                         setAttendanceCalendarDate("");
                       }}
-                      className="appearance-none pl-3 pr-8 py-2 min-h-[44px] text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-800 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-[#0B3B2E]/20 transition-all cursor-pointer"
+                      className="appearance-none ps-3 pe-8 py-2 min-h-[44px] text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-800 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-[#0B3B2E]/20 transition-all cursor-pointer"
                     >
                       <option value="ALL">{formatMonthName("ALL")}</option>
                       {availableMonths.map((ym) => (
@@ -1668,7 +1683,7 @@ export default function StudentDashboard() {
                         </option>
                       ))}
                     </select>
-                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 rtl:right-auto rtl:left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
                 </div>
               </div>
@@ -1815,18 +1830,18 @@ export default function StudentDashboard() {
                 <>
                   {/* Desktop Table View */}
                   <div className="hidden md:block overflow-x-auto">
-                    <table className="w-full text-left text-xs">
+                    <table className="w-full text-start text-xs">
                       <thead className="bg-slate-50/75 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                         <tr>
-                          <th className="py-3.5 px-4">Date & Day</th>
-                          <th className="py-3.5 px-4">Status</th>
-                          <th className="py-3.5 px-4">Timing / Gate Check</th>
-                          <th className="py-3.5 px-4">Remarks / Reason</th>
-                          <th className="py-3.5 px-4 text-right">Recorded By</th>
+                          <th className="py-3.5 px-4 text-start">Date & Day</th>
+                          <th className="py-3.5 px-4 text-start">Status</th>
+                          <th className="py-3.5 px-4 text-start">Timing / Gate Check</th>
+                          <th className="py-3.5 px-4 text-start">Remarks / Reason</th>
+                          <th className="py-3.5 px-4 text-end">Recorded By</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 font-sans">
-                        {filteredAttendance.map((rec) => (
+                        {paginatedAttendance.map((rec) => (
                           <tr key={rec.id} className="hover:bg-slate-50/60 transition-colors">
                             <td className="py-3.5 px-4 font-semibold text-slate-900 flex items-center gap-2">
                               <Calendar className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
@@ -1853,7 +1868,7 @@ export default function StudentDashboard() {
                                 <span className="text-slate-400">—</span>
                               )}
                             </td>
-                            <td className="py-3.5 px-4 text-right text-slate-500">
+                            <td className="py-3.5 px-4 text-end text-slate-500">
                               {rec.marked_by || "Ms. Sadia Tariq (Class Teacher)"}
                             </td>
                           </tr>
@@ -1864,7 +1879,7 @@ export default function StudentDashboard() {
 
                   {/* Mobile Cards View */}
                   <div className="block md:hidden divide-y divide-slate-100">
-                    {filteredAttendance.map((rec) => (
+                    {paginatedAttendance.map((rec) => (
                       <div key={rec.id} className="p-4 space-y-2">
                         <div className="flex items-center justify-between">
                           <span className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
@@ -1906,6 +1921,14 @@ export default function StudentDashboard() {
                 </>
               )}
             </div>
+
+            <PaginationControls
+              currentPage={attendancePage}
+              totalItems={filteredAttendance.length}
+              pageSize={ATTENDANCE_PAGE_SIZE}
+              onPageChange={setAttendancePage}
+              isRtl={isRtl}
+            />
           </div>
         )}
 
