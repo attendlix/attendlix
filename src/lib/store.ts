@@ -4449,6 +4449,12 @@ export function getHomeworkList(school_id: string, class_id: string): Homework[]
   return all.filter((h) => h.school_id === school_id && h.class_id === class_id);
 }
 
+export function getSchoolHomeworkList(school_id: string): Homework[] {
+  initializeStore();
+  const all = getStorage<Homework[]>(KEY_HOMEWORK, SEED_HOMEWORK);
+  return all.filter((h) => h.school_id === school_id);
+}
+
 export function addHomework(
   school_id: string,
   class_id: string,
@@ -4471,6 +4477,9 @@ export function addHomework(
 
   const existing = getStorage<Homework[]>(KEY_HOMEWORK, SEED_HOMEWORK);
   setStorage(KEY_HOMEWORK, [newHw, ...existing]);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("attendlix:homework-updated"));
+  }
   return newHw;
 }
 
@@ -4487,6 +4496,12 @@ export function getExamMarks(school_id: string, class_id: string, exam_name: str
       m.exam_name === exam_name &&
       m.subject === subject
   );
+}
+
+export function getSchoolExamMarks(school_id: string): ExamMark[] {
+  initializeStore();
+  const all = getStorage<ExamMark[]>(KEY_EXAM_MARKS, SEED_EXAM_MARKS);
+  return all.filter((m) => m.school_id === school_id);
 }
 
 export function getStudentExamMarks(school_id: string, student_id: string): ExamMark[] {
