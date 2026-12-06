@@ -451,5 +451,9 @@ CREATE POLICY "School periods strictly scoped by school_id"
 ALTER TABLE public.timetables ADD COLUMN IF NOT EXISTS period_id VARCHAR(64);
 ALTER TABLE public.timetables ADD COLUMN IF NOT EXISTS period_label VARCHAR(100);
 
+-- Step 12: Attendance Late Status & Remarks Support
+ALTER TYPE attendance_status ADD VALUE IF NOT EXISTS 'LATE';
+ALTER TABLE public.attendance ADD COLUMN IF NOT EXISTS remarks TEXT;
+
 
 

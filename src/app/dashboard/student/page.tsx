@@ -320,8 +320,8 @@ export default function StudentDashboard() {
         );
       case "LEAVE":
         return (
-          <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 inline-flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+          <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-50 text-sky-700 border border-sky-200 inline-flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
             <span>{isRtl ? "رخصت" : "LEAVE"}</span>
           </span>
         );
@@ -494,12 +494,14 @@ export default function StudentDashboard() {
     window.addEventListener("attendlix:announcements-updated", handleReportUpdate);
     window.addEventListener("attendlix:fees-updated", handleReportUpdate);
     window.addEventListener("attendlix:periods-updated", handleReportUpdate);
+    window.addEventListener("attendlix:attendance-updated", handleReportUpdate);
     window.addEventListener("storage", handleReportUpdate);
     return () => {
       window.removeEventListener("attendlix:report-added", handleReportUpdate);
       window.removeEventListener("attendlix:announcements-updated", handleReportUpdate);
       window.removeEventListener("attendlix:fees-updated", handleReportUpdate);
       window.removeEventListener("attendlix:periods-updated", handleReportUpdate);
+      window.removeEventListener("attendlix:attendance-updated", handleReportUpdate);
       window.removeEventListener("storage", handleReportUpdate);
     };
   }, []);
@@ -808,7 +810,7 @@ export default function StudentDashboard() {
                             : todayAttendance?.status === "ABSENT"
                             ? "bg-rose-50 text-rose-700 border-rose-200"
                             : todayAttendance?.status === "LEAVE"
-                            ? "bg-blue-50 text-blue-700 border-blue-200"
+                            ? "bg-sky-50 text-sky-700 border-sky-200"
                             : "bg-slate-100 text-slate-600 border-slate-200"
                         }`}
                       >
@@ -832,7 +834,7 @@ export default function StudentDashboard() {
                       ) : todayAttendance?.status === "ABSENT" ? (
                         <span className="text-rose-600">{isRtl ? "غیر حاضر" : "Marked Absent"}</span>
                       ) : todayAttendance?.status === "LEAVE" ? (
-                        <span className="text-blue-600">{isRtl ? "منظور شدہ رخصت" : "Approved Leave"}</span>
+                        <span className="text-sky-700">{isRtl ? "منظور شدہ رخصت" : "Approved Leave"}</span>
                       ) : (
                         <span className="text-slate-500">{isRtl ? "ابھی مارک نہیں ہوئی" : "Not Marked Yet"}</span>
                       )}
@@ -1436,18 +1438,18 @@ export default function StudentDashboard() {
         {/* TAB 2A: COMPLETE DATE-WISE ATTENDANCE LOG */}
         {/* ========================================================================= */}
         {activeTab === "attendance" && (
-          <div className="space-y-6">
-            {/* Header with Title, Leave Action & Quick Switch */}
+          <div className="space-y-5">
+            {/* Top Header & Primary Actions */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
-                  <CalendarCheck className="w-5 h-5 text-emerald-600" />
-                  <span>{isRtl ? "حاضری کا مکمل ریکارڈ اور گیٹ لاگ" : "Attendance Record & Gate Log"}</span>
+                <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 flex items-center gap-2">
+                  <CalendarCheck className="w-5 h-5 text-emerald-700 flex-shrink-0" />
+                  <span>{isRtl ? "حاضری کا ریکارڈ" : "Attendance Record"}</span>
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
                   {isRtl
-                    ? "مکمل تاریخ وار اسکول حاضری، وقت کی پابندی اور چھٹیوں کی تفاصیل"
-                    : "Complete date-by-date check-in history, arrival timings, and leave records."}
+                    ? "اسکول حاضری، گیٹ آمد کے اوقات اور رخصت کا مکمل ریکارڈ"
+                    : "Daily gate check-ins, arrival timings, and leave history."}
                 </p>
               </div>
 
@@ -1455,28 +1457,27 @@ export default function StudentDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowLeaveModal(true)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-[#0B3B2E] hover:bg-[#082C22] text-white shadow-2xs transition-all active:scale-95 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-xl text-xs font-bold bg-[#064E3B] hover:bg-[#053E2F] text-white shadow-2xs transition-all active:scale-95 cursor-pointer"
                   title={isRtl ? "اساتذہ کو رخصت کی اطلاع بھیجیں" : "Inform teacher of leave or absence"}
                 >
                   <Send className="w-3.5 h-3.5 text-emerald-300" />
-                  <span>{isRtl ? "اساتذہ کو مطلع کریں / رخصت نوٹ" : "Inform Teacher / Leave Note"}</span>
+                  <span>{isRtl ? "رخصت نوٹ بھیجیں" : "Inform Teacher / Leave Note"}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setActiveTab("homework")}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition-colors shadow-2xs"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-xl text-xs font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
                 >
                   <BookOpen className="w-3.5 h-3.5 text-emerald-700" />
-                  <span>{isRtl ? "ہوم ورک ڈائری دیکھیں" : "View Homework Diary"}</span>
-                  <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
+                  <span>{isRtl ? "ہوم ورک ڈائری" : "Homework Diary"}</span>
                 </button>
               </div>
             </div>
 
             {/* Leave Success Alert */}
             {leaveSuccessToast && (
-              <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-semibold flex items-center justify-between gap-2 shadow-2xs">
+              <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center justify-between gap-2 shadow-2xs">
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
                   <span>{leaveSuccessToast}</span>
@@ -1484,14 +1485,14 @@ export default function StudentDashboard() {
                 <button
                   type="button"
                   onClick={() => setActiveTab("chat")}
-                  className="text-[11px] font-bold text-emerald-900 underline hover:text-emerald-700 ml-2 shrink-0 cursor-pointer"
+                  className="text-xs font-bold text-emerald-800 underline hover:text-emerald-950 shrink-0 cursor-pointer min-h-[36px] px-2"
                 >
-                  {isRtl ? "چیٹ تھریڈ دیکھیں →" : "View in Chat →"}
+                  {isRtl ? "چیٹ دیکھیں" : "View in Chat"}
                 </button>
               </div>
             )}
 
-            {/* Prominent Today's Attendance Status Banner */}
+            {/* Hero "Today's Attendance" Spotlight Card */}
             <div
               className={`p-4 sm:p-5 rounded-2xl border shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
                 todayAttendance?.status === "PRESENT"
@@ -1501,8 +1502,8 @@ export default function StudentDashboard() {
                   : todayAttendance?.status === "ABSENT"
                   ? "bg-rose-50/70 border-rose-200"
                   : todayAttendance?.status === "LEAVE"
-                  ? "bg-blue-50/70 border-blue-200"
-                  : "bg-slate-50 border-slate-200"
+                  ? "bg-sky-50/70 border-sky-200"
+                  : "bg-white border-slate-200"
               }`}
             >
               <div className="flex items-start sm:items-center gap-3.5">
@@ -1515,8 +1516,8 @@ export default function StudentDashboard() {
                       : todayAttendance?.status === "ABSENT"
                       ? "bg-rose-600 text-white"
                       : todayAttendance?.status === "LEAVE"
-                      ? "bg-blue-600 text-white"
-                      : "bg-slate-200 text-slate-600"
+                      ? "bg-sky-600 text-white"
+                      : "bg-slate-100 text-slate-600"
                   }`}
                 >
                   <CalendarCheck className="w-5 h-5" />
@@ -1524,77 +1525,81 @@ export default function StudentDashboard() {
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                      {isRtl ? `آج کی حاضری (${formatAttendanceDate(todayDateStr)})` : `Today's Attendance • ${formatAttendanceDate(todayDateStr)}`}
+                      {isRtl
+                        ? `آج کی حاضری • ${formatAttendanceDate(todayDateStr)}`
+                        : `Today's Attendance • ${formatAttendanceDate(todayDateStr)}`}
                     </span>
                     {todayAttendance ? (
                       renderStatusBadge(todayAttendance.status)
                     ) : (
-                      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-200/80 text-slate-700 border border-slate-300 inline-flex items-center gap-1.5">
-                        <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />
+                      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200 inline-flex items-center gap-1.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
                         <span>{isRtl ? "ابھی مارک نہیں ہوئی" : "Not Marked Yet"}</span>
                       </span>
                     )}
                   </div>
                   <p className="text-xs text-slate-700 font-medium">
                     {todayAttendance
-                      ? `${getArrivalTiming(todayAttendance)}${todayAttendance.remarks ? ` • ${todayAttendance.remarks}` : ""}`
+                      ? `${getArrivalTiming(todayAttendance)}${
+                          cleanRemarkText(todayAttendance.remarks)
+                            ? ` • ${cleanRemarkText(todayAttendance.remarks)}`
+                            : ""
+                        }`
                       : isRtl
-                      ? "کلاس ٹیچر نے ابھی آج کا رول کال جمع نہیں کروایا۔"
-                      : "Today's class roll-call has not been submitted by your class teacher yet."}
+                      ? "کلاس ٹیچر کی طرف سے آج کا رول کال ابھی جمع نہیں ہوا۔"
+                      : "Today's class roll-call has not been submitted yet."}
                   </p>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAttendanceDateMode("YESTERDAY");
-                    setAttendanceCalendarDate(yesterdayDateStr);
-                    setAttendanceMonthFilter("ALL");
-                    setAttendanceStatusFilter("ALL");
-                  }}
-                  className="px-3.5 py-2 min-h-[44px] rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-                >
-                  {isRtl ? "گزشتہ کل چیک کریں" : "Check Yesterday"}
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setAttendanceDateMode("YESTERDAY");
+                  setAttendanceCalendarDate(yesterdayDateStr);
+                  setAttendanceMonthFilter("ALL");
+                  setAttendanceStatusFilter("ALL");
+                }}
+                className="px-4 py-2 min-h-[44px] rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold shadow-2xs transition-colors cursor-pointer self-start sm:self-center flex-shrink-0"
+              >
+                {isRtl ? "گزشتہ کل دیکھیں" : "View Yesterday"}
+              </button>
             </div>
 
-            {/* Top 4 Attendance Metric Cards */}
+            {/* 4 Clean Summary KPI Cards (No Sparklines, Pure Clarity) */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-              {/* Card 1: Overall % */}
-              <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-1.5">
-                <div className="flex items-center justify-between">
+              {/* KPI 1: Attendance Rate */}
+              <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col justify-between gap-2">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    {isRtl ? "مجموعی حاضری" : "Attendance Rate"}
+                    {isRtl ? "حاضری کی شرح" : "Attendance Rate"}
                   </span>
-                  <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                  <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center flex-shrink-0">
                     <CheckCircle2 className="w-4 h-4" />
                   </div>
                 </div>
-                <div className="flex items-baseline gap-2">
+                <div className="flex items-baseline gap-2 flex-wrap">
                   <span className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
                     {overallAttendancePercent}%
                   </span>
-                  <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full">
+                  <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
                     {overallAttendancePercent >= 90
                       ? isRtl ? "بہترین" : "Excellent"
                       : isRtl ? "معیاری" : "Standard"}
                   </span>
                 </div>
                 <div className="text-xs text-slate-500">
-                  {totalRecordedDays} {isRtl ? "ریکارڈ شدہ دن" : "total days"}
+                  {totalRecordedDays} {isRtl ? "ریکارڈ شدہ دن" : "recorded days"}
                 </div>
               </div>
 
-              {/* Card 2: Present Days */}
-              <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-1.5">
-                <div className="flex items-center justify-between">
+              {/* KPI 2: Present Days */}
+              <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col justify-between gap-2">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    {isRtl ? "کل حاضر دن" : "Present Days"}
+                    {isRtl ? "حاضر دن" : "Present Days"}
                   </span>
-                  <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center">
+                  <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center flex-shrink-0">
                     <Check className="w-4 h-4" />
                   </div>
                 </div>
@@ -1605,17 +1610,17 @@ export default function StudentDashboard() {
                   <span className="text-xs font-semibold text-slate-500">{isRtl ? "دن" : "days"}</span>
                 </div>
                 <div className="text-xs text-slate-500">
-                  {isRtl ? "وقت پر اسکول آمد" : "On-time arrival"}
+                  {isRtl ? "وقت پر اسکول آمد" : "On-time check-ins"}
                 </div>
               </div>
 
-              {/* Card 3: Absent Days */}
-              <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-1.5">
-                <div className="flex items-center justify-between">
+              {/* KPI 3: Absent Days */}
+              <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col justify-between gap-2">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    {isRtl ? "کل غیر حاضر" : "Absent Days"}
+                    {isRtl ? "غیر حاضر دن" : "Absent Days"}
                   </span>
-                  <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center">
+                  <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center flex-shrink-0">
                     <AlertCircle className="w-4 h-4" />
                   </div>
                 </div>
@@ -1627,18 +1632,18 @@ export default function StudentDashboard() {
                 </div>
                 <div className={`text-xs font-medium ${totalAbsentDays === 0 ? "text-emerald-700" : "text-rose-600"}`}>
                   {totalAbsentDays === 0
-                    ? isRtl ? "مکمل حاضری!" : "Perfect attendance"
-                    : isRtl ? "غیر اطلاع شدہ" : "Unexcused absences"}
+                    ? isRtl ? "مکمل حاضری" : "Zero unexcused"
+                    : isRtl ? `${totalAbsentDays} / ${totalRecordedDays} کل دن` : `Unexcused (${totalAbsentDays} of ${totalRecordedDays})`}
                 </div>
               </div>
 
-              {/* Card 4: Late & Leaves */}
-              <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-1.5">
-                <div className="flex items-center justify-between">
+              {/* KPI 4: Late & Leaves */}
+              <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col justify-between gap-2">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                     {isRtl ? "تاخیر و رخصت" : "Late & Leaves"}
                   </span>
-                  <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
+                  <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center flex-shrink-0">
                     <Clock className="w-4 h-4" />
                   </div>
                 </div>
@@ -1646,77 +1651,58 @@ export default function StudentDashboard() {
                   <span className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
                     {totalLateDays + totalLeaveDays}
                   </span>
-                  <span className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200/80 px-2 py-0.5 rounded-full">
+                  <span className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
                     {totalLateDays} {isRtl ? "تاخیر" : "Late"} • {totalLeaveDays} {isRtl ? "رخصت" : "Leave"}
                   </span>
                 </div>
                 <div className="text-xs text-slate-500">
-                  {isRtl ? "گیٹ پر تاخیر یا منظور شدہ" : "Gate delays & leaves"}
+                  {isRtl ? "تاخیر اور منظور شدہ رخصت" : "Gate delays & leaves"}
                 </div>
               </div>
             </div>
 
-            {/* Decluttered Filter Toolbar: Date Shortcuts, Month Selector & Status Pills */}
-            <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-3.5">
-              {/* Row 1: Date Controls + Month Selector */}
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            {/* Single-Row Unified Filter Toolbar */}
+            <div className="p-3.5 sm:p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs">
+              <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+                {/* Date Quick Chips + Calendar Picker */}
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-bold text-slate-600 flex items-center gap-1.5 me-1">
-                    <Calendar className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
-                    <span>{isRtl ? "تاریخ:" : "Date:"}</span>
-                  </span>
-
-                  <div className="inline-flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAttendanceDateMode("ALL");
-                        setAttendanceCalendarDate("");
-                      }}
-                      className={`px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-semibold transition-all cursor-pointer border ${
-                        attendanceDateMode === "ALL"
-                          ? "bg-[#0B3B2E] text-white border-[#0B3B2E] shadow-2xs"
-                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-                      }`}
-                    >
-                      {isRtl ? "تمام دن" : "All Dates"}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAttendanceDateMode("TODAY");
-                        setAttendanceCalendarDate(todayDateStr);
-                        setAttendanceMonthFilter("ALL");
-                      }}
-                      className={`px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-semibold transition-all cursor-pointer border ${
-                        attendanceDateMode === "TODAY"
-                          ? "bg-[#0B3B2E] text-white border-[#0B3B2E] shadow-2xs"
-                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-                      }`}
-                    >
-                      {isRtl ? "آج" : "Today"}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAttendanceDateMode("YESTERDAY");
-                        setAttendanceCalendarDate(yesterdayDateStr);
-                        setAttendanceMonthFilter("ALL");
-                      }}
-                      className={`px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-semibold transition-all cursor-pointer border ${
-                        attendanceDateMode === "YESTERDAY"
-                          ? "bg-[#0B3B2E] text-white border-[#0B3B2E] shadow-2xs"
-                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-                      }`}
-                    >
-                      {isRtl ? "گزشتہ کل" : "Yesterday"}
-                    </button>
-                  </div>
+                  {[
+                    { id: "ALL", label: isRtl ? "تمام دن" : "All Dates" },
+                    { id: "TODAY", label: isRtl ? "آج" : "Today" },
+                    { id: "YESTERDAY", label: isRtl ? "گزشتہ کل" : "Yesterday" },
+                  ].map((chip) => {
+                    const active = attendanceDateMode === chip.id;
+                    return (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        onClick={() => {
+                          if (chip.id === "ALL") {
+                            setAttendanceDateMode("ALL");
+                            setAttendanceCalendarDate("");
+                          } else if (chip.id === "TODAY") {
+                            setAttendanceDateMode("TODAY");
+                            setAttendanceCalendarDate(todayDateStr);
+                            setAttendanceMonthFilter("ALL");
+                          } else {
+                            setAttendanceDateMode("YESTERDAY");
+                            setAttendanceCalendarDate(yesterdayDateStr);
+                            setAttendanceMonthFilter("ALL");
+                          }
+                        }}
+                        className={`px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                          active
+                            ? "bg-[#064E3B] text-white border-[#064E3B] shadow-2xs"
+                            : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                        }`}
+                      >
+                        {chip.label}
+                      </button>
+                    );
+                  })}
 
                   <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 min-h-[44px]">
-                    <Calendar className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                    <Calendar className="w-3.5 h-3.5 text-emerald-700 flex-shrink-0" />
                     <input
                       type="date"
                       value={attendanceCalendarDate}
@@ -1734,17 +1720,14 @@ export default function StudentDashboard() {
                         }
                       }}
                       className="text-xs bg-transparent text-slate-800 font-semibold focus:outline-none cursor-pointer min-h-[40px]"
-                      title={isRtl ? "کیلنڈر سے کوئی بھی تاریخ منتخب کریں" : "Select any date from calendar"}
+                      title={isRtl ? "کیلنڈر سے تاریخ منتخب کریں" : "Pick a specific date"}
                     />
                   </div>
                 </div>
 
-                {/* Month Selector */}
-                <div className="flex items-center gap-2">
-                  <label className="text-xs font-bold text-slate-600 flex-shrink-0">
-                    {isRtl ? "مہینہ:" : "Month:"}
-                  </label>
-                  <div className="relative flex-1 sm:flex-initial">
+                {/* Month Dropdown + Status Dropdown */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:flex items-center gap-2.5">
+                  <div className="relative">
                     <select
                       value={attendanceMonthFilter}
                       onChange={(e) => {
@@ -1752,9 +1735,10 @@ export default function StudentDashboard() {
                         setAttendanceDateMode("ALL");
                         setAttendanceCalendarDate("");
                       }}
-                      className="w-full sm:min-w-[190px] appearance-none ps-3.5 pe-9 py-2 min-h-[44px] text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-800 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-[#0B3B2E]/20 transition-all cursor-pointer"
+                      aria-label={isRtl ? "مہینہ فلٹر" : "Month filter"}
+                      className="w-full xl:w-48 appearance-none ps-3.5 pe-9 py-2 min-h-[44px] text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 transition-all cursor-pointer"
                     >
-                      <option value="ALL">{formatMonthName("ALL")}</option>
+                      <option value="ALL">{isRtl ? "تمام مہینے" : "All Months"}</option>
                       {availableMonths.map((ym) => (
                         <option key={ym} value={ym}>
                           {formatMonthName(ym)}
@@ -1763,44 +1747,33 @@ export default function StudentDashboard() {
                     </select>
                     <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-3 rtl:right-auto rtl:left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
-                </div>
-              </div>
 
-              {/* Row 2: Status Filter Pills */}
-              <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
-                <span className="text-xs font-bold text-slate-600 me-1">
-                  {isRtl ? "حالت:" : "Status:"}
-                </span>
-                {[
-                  { id: "ALL", label: isRtl ? "تمام" : "All", count: recordsInMonth.length, activeClass: "bg-[#0B3B2E] text-white border-[#0B3B2E]" },
-                  { id: "PRESENT", label: isRtl ? "حاضر" : "Present", count: countPresentInMonth, activeClass: "bg-emerald-600 text-white border-emerald-600" },
-                  { id: "ABSENT", label: isRtl ? "غیر حاضر" : "Absent", count: countAbsentInMonth, activeClass: "bg-rose-600 text-white border-rose-600" },
-                  { id: "LATE", label: isRtl ? "تاخیر" : "Late", count: countLateInMonth, activeClass: "bg-amber-600 text-white border-amber-600" },
-                  { id: "LEAVE", label: isRtl ? "رخصت" : "Leave", count: countLeaveInMonth, activeClass: "bg-blue-600 text-white border-blue-600" },
-                ].map((pill) => {
-                  const isActive = attendanceStatusFilter === pill.id;
-                  return (
-                    <button
-                      key={pill.id}
-                      type="button"
-                      onClick={() => setAttendanceStatusFilter(pill.id as any)}
-                      className={`px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-semibold border transition-all flex items-center gap-1.5 cursor-pointer ${
-                        isActive
-                          ? pill.activeClass + " shadow-2xs"
-                          : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
-                      }`}
+                  <div className="relative">
+                    <select
+                      value={attendanceStatusFilter}
+                      onChange={(e) => setAttendanceStatusFilter(e.target.value as any)}
+                      aria-label={isRtl ? "حالت فلٹر" : "Status filter"}
+                      className="w-full xl:w-44 appearance-none ps-3.5 pe-9 py-2 min-h-[44px] text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 transition-all cursor-pointer"
                     >
-                      <span>{pill.label}</span>
-                      <span
-                        className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
-                          isActive ? "bg-white/25 text-white" : "bg-slate-200/80 text-slate-600"
-                        }`}
-                      >
-                        {pill.count}
-                      </span>
-                    </button>
-                  );
-                })}
+                      <option value="ALL">
+                        {isRtl ? `تمام حالات (${recordsInMonth.length})` : `All Statuses (${recordsInMonth.length})`}
+                      </option>
+                      <option value="PRESENT">
+                        {isRtl ? `حاضر (${countPresentInMonth})` : `Present (${countPresentInMonth})`}
+                      </option>
+                      <option value="ABSENT">
+                        {isRtl ? `غیر حاضر (${countAbsentInMonth})` : `Absent (${countAbsentInMonth})`}
+                      </option>
+                      <option value="LATE">
+                        {isRtl ? `تاخیر (${countLateInMonth})` : `Late (${countLateInMonth})`}
+                      </option>
+                      <option value="LEAVE">
+                        {isRtl ? `رخصت (${countLeaveInMonth})` : `Leave (${countLeaveInMonth})`}
+                      </option>
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-3 rtl:right-auto rtl:left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+                </div>
               </div>
             </div>
 

@@ -3777,12 +3777,28 @@ const SEED_MESSAGES: ChatMessage[] = [
 // ----------------------------------------------------
 export function getDailyAttendance(school_id: string, class_id: string, date: string): Record<string, AttendanceStatus> {
   initializeStore();
-  const all = getStorage<AttendanceRecord[]>(KEY_ATTENDANCE, []);
+  const all = getStorage<AttendanceRecord[]>(KEY_ATTENDANCE, SEED_ATTENDANCE);
   const matching = all.filter((r) => r.school_id === school_id && r.class_id === class_id && r.date === date);
 
   const res: Record<string, AttendanceStatus> = {};
   matching.forEach((r) => {
     res[r.student_id] = r.status;
+  });
+  return res;
+}
+
+export function getDailyAttendanceDetails(
+  school_id: string,
+  class_id: string,
+  date: string
+): Record<string, { status: AttendanceStatus; remarks?: string }> {
+  initializeStore();
+  const all = getStorage<AttendanceRecord[]>(KEY_ATTENDANCE, SEED_ATTENDANCE);
+  const matching = all.filter((r) => r.school_id === school_id && r.class_id === class_id && r.date === date);
+
+  const res: Record<string, { status: AttendanceStatus; remarks?: string }> = {};
+  matching.forEach((r) => {
+    res[r.student_id] = { status: r.status, remarks: r.remarks };
   });
   return res;
 }
@@ -3800,11 +3816,13 @@ export function saveClassAttendance(
   school_id: string,
   class_id: string,
   date: string,
-  records: { student_id: string; status: AttendanceStatus; student_name?: string; roll_no?: string }[],
-  isOffline: boolean = false
+  records: { student_id: string; status: AttendanceStatus; student_name?: string; roll_no?: string; remarks?: string }[],
+  isOffline: boolean = false,
+  markedBy?: string
 ): { savedCount: number; absentCount: number; isOffline: boolean } {
   initializeStore();
 
+  const nowIso = new Date().toISOString();
   const newRecords: AttendanceRecord[] = records.map((r) => ({
     id: "att-" + Math.random().toString(36).substring(2, 9),
     school_id,
@@ -3814,17 +3832,19 @@ export function saveClassAttendance(
     roll_no: r.roll_no,
     date,
     status: r.status,
-    synced_at: new Date().toISOString(),
+    remarks: r.remarks?.trim() || undefined,
+    marked_by: markedBy || undefined,
+    synced_at: nowIso,
     is_offline_pending: isOffline,
   }));
 
-  // Store in main attendance records (upsert by student_id & date)
-  const existing = getStorage<AttendanceRecord[]>(KEY_ATTENDANCE, []);
+  // Store in main attendance records (upsert by student_id & date, scoped to school_id)
+  const existing = getStorage<AttendanceRecord[]>(KEY_ATTENDANCE, SEED_ATTENDANCE);
   const studentIds = new Set(records.map((r) => r.student_id));
   const filtered = existing.filter((r) => !(r.school_id === school_id && r.date === date && studentIds.has(r.student_id)));
   setStorage(KEY_ATTENDANCE, [...newRecords, ...filtered]);
 
-  // If offline, also enqueue into the offline queue
+  // If offline, enqueue into offline queue; if online, sync asynchronously to Supabase
   if (isOffline) {
     const queue = getStorage<any[]>(KEY_OFFLINE_ATTENDANCE_QUEUE, []);
     queue.push({
@@ -3833,9 +3853,31 @@ export function saveClassAttendance(
       class_id,
       date,
       records: newRecords,
-      timestamp: new Date().toISOString(),
+      timestamp: nowIso,
     });
     setStorage(KEY_OFFLINE_ATTENDANCE_QUEUE, queue);
+  } else {
+    try {
+      const upsertRows = newRecords.map((r) => ({
+        school_id: r.school_id,
+        class_id: r.class_id,
+        student_id: r.student_id,
+        date: r.date,
+        status: r.status,
+        remarks: r.remarks || null,
+        synced_at: nowIso,
+      }));
+      supabase
+        .from("attendance")
+        .upsert(upsertRows, { onConflict: "school_id,student_id,date" })
+        .then(() => {});
+    } catch (e) {
+      // Non-blocking local-first fallback
+    }
+  }
+
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("attendlix:attendance-updated"));
   }
 
   const absentCount = records.filter((r) => r.status === "ABSENT").length;
