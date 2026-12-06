@@ -4306,6 +4306,12 @@ export function getStudentAttendanceRecords(school_id: string, student_id: strin
   return filtered.sort((a, b) => b.date.localeCompare(a.date));
 }
 
+export function getSchoolAttendanceRecords(school_id: string): AttendanceRecord[] {
+  initializeStore();
+  const all = getStorage<AttendanceRecord[]>(KEY_ATTENDANCE, SEED_ATTENDANCE);
+  return all.filter((r) => r.school_id === school_id);
+}
+
 export function saveClassAttendance(
   school_id: string,
   class_id: string,
@@ -6598,6 +6604,12 @@ export function getStaffAttendanceStats(school_id: string, date: string = getTod
     onLeave,
     absent,
   };
+}
+
+export function getSchoolStaffAttendanceRecords(school_id: string): StaffAttendanceRecord[] {
+  initializeStore();
+  const allSaved = getStorage<StaffAttendanceRecord[]>(KEY_STAFF_ATTENDANCE, SEED_STAFF_ATTENDANCE);
+  return allSaved.filter((r) => r.school_id === school_id);
 }
 
 export function saveStaffAttendanceRecord(
