@@ -264,7 +264,7 @@ export default function StudentProfileModal({
     .toUpperCase();
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-fadeIn overscroll-contain">
+    <div className="fixed inset-0 z-[55] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-fadeIn overscroll-contain">
       <div className="w-full max-w-2xl max-h-[90vh] overflow-hidden bg-white rounded-2xl border border-slate-200 shadow-2xl flex flex-col animate-scaleUp">
         {/* ========================================================================= */}
         {/* 1. TOP HEADER BANNER (FOREST EMERALD GRADIENT) */}

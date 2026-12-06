@@ -46,6 +46,7 @@ const KEY_STAFF_ATTENDANCE = "attendlix_staff_attendance";
 const KEY_NOTIFICATIONS = "attendlix_notifications";
 const KEY_STUDENT_REPORTS = "attendlix_student_reports";
 const KEY_DELETED_SEED_IDS = "attendlix_deleted_seed_ids";
+const KEY_READ_RECEIPTS = "attendlix_item_read_receipts";
 
 // Default Seed Schools
 const SEED_SCHOOL_ID = "school-beacon-001";
@@ -2554,7 +2555,184 @@ export function addClass(school_id: string, name: string, section: string, class
   const existing = getStorage<SchoolClass[]>(KEY_CLASSES, SEED_CLASSES);
   const updated = [newClass, ...existing];
   setStorage(KEY_CLASSES, updated);
+
+  // Non-blocking Supabase insert
+  try {
+    supabase
+      .from("classes")
+      .insert([
+        {
+          id: newClass.id,
+          school_id,
+          name: newClass.name,
+          section: newClass.section,
+          class_teacher_name: newClass.class_teacher_name,
+          created_at: newClass.created_at,
+        },
+      ])
+      .then(() => {});
+  } catch {
+    // non-blocking fallback
+  }
+
   return newClass;
+}
+
+export function updateClass(
+  school_id: string,
+  classId: string,
+  updates: { name: string; section: string; class_teacher_name?: string }
+): { success: boolean; classItem?: SchoolClass; error?: string } {
+  initializeStore();
+  const cleanName = (updates.name || "").trim();
+  const cleanSection = (updates.section || "").trim().toUpperCase();
+  const cleanTeacher = updates.class_teacher_name?.trim() || "Unassigned";
+
+  if (!cleanName || !cleanSection) {
+    return { success: false, error: "Class Name and Section are required." };
+  }
+
+  const allClasses = getStorage<SchoolClass[]>(KEY_CLASSES, SEED_CLASSES);
+  const idx = allClasses.findIndex((c) => c.id === classId && c.school_id === school_id);
+  if (idx === -1) {
+    return { success: false, error: "Class record not found." };
+  }
+
+  const duplicate = allClasses.find(
+    (c) =>
+      c.school_id === school_id &&
+      c.id !== classId &&
+      c.name.trim().toLowerCase() === cleanName.toLowerCase() &&
+      c.section.trim().toUpperCase() === cleanSection
+  );
+  if (duplicate) {
+    return {
+      success: false,
+      error: `${duplicate.name} (Section ${duplicate.section}) already exists in this school.`,
+    };
+  }
+
+  const updatedClass: SchoolClass = {
+    ...allClasses[idx],
+    name: cleanName,
+    section: cleanSection,
+    class_teacher_name: cleanTeacher,
+  };
+  allClasses[idx] = updatedClass;
+  setStorage(KEY_CLASSES, allClasses);
+
+  // Sync class metadata across enrolled students, timetables, and fee records in the same tenant
+  const allStudents = getStorage<Student[]>(KEY_STUDENTS, SEED_STUDENTS);
+  let studentsChanged = false;
+  const syncedStudents = allStudents.map((st) => {
+    if (st.school_id === school_id && st.class_id === classId) {
+      studentsChanged = true;
+      return { ...st, class_name: cleanName, section: cleanSection };
+    }
+    return st;
+  });
+  if (studentsChanged) setStorage(KEY_STUDENTS, syncedStudents);
+
+  const allSlots = getStorage<TimetableSlot[]>(KEY_TIMETABLES, SEED_TIMETABLES);
+  let slotsChanged = false;
+  const syncedSlots = allSlots.map((slot) => {
+    if (slot.school_id === school_id && slot.class_id === classId) {
+      slotsChanged = true;
+      return { ...slot, class_name: cleanName, section: cleanSection };
+    }
+    return slot;
+  });
+  if (slotsChanged) setStorage(KEY_TIMETABLES, syncedSlots);
+
+  const allFees = getStorage<FeeRecord[]>(KEY_FEE_RECORDS, SEED_FEE_RECORDS);
+  let feesChanged = false;
+  const syncedFees = allFees.map((f) => {
+    if (f.school_id === school_id && f.class_id === classId) {
+      feesChanged = true;
+      return { ...f, class_name: cleanName, section: cleanSection };
+    }
+    return f;
+  });
+  if (feesChanged) setStorage(KEY_FEE_RECORDS, syncedFees);
+
+  // Non-blocking Supabase updates
+  try {
+    supabase
+      .from("classes")
+      .update({
+        name: cleanName,
+        section: cleanSection,
+        class_teacher_name: cleanTeacher,
+      })
+      .eq("id", classId)
+      .eq("school_id", school_id)
+      .then(() => {});
+    supabase
+      .from("students")
+      .update({ class_name: cleanName, section: cleanSection })
+      .eq("class_id", classId)
+      .eq("school_id", school_id)
+      .then(() => {});
+    supabase
+      .from("timetables")
+      .update({ class_name: cleanName, section: cleanSection })
+      .eq("class_id", classId)
+      .eq("school_id", school_id)
+      .then(() => {});
+  } catch {
+    // non-blocking fallback
+  }
+
+  return { success: true, classItem: updatedClass };
+}
+
+export function deleteClass(
+  school_id: string,
+  classId: string
+): { success: boolean; deletedName?: string; enrolledCount?: number; error?: string } {
+  initializeStore();
+  const allClasses = getStorage<SchoolClass[]>(KEY_CLASSES, SEED_CLASSES);
+  const target = allClasses.find((c) => c.id === classId && c.school_id === school_id);
+  if (!target) {
+    return { success: false, error: "Class record not found." };
+  }
+
+  // Guard: block accidental deletion if students are still enrolled in this class
+  const allStudents = getStorage<Student[]>(KEY_STUDENTS, SEED_STUDENTS);
+  const enrolledCount = allStudents.filter(
+    (s) => s.school_id === school_id && s.class_id === classId
+  ).length;
+
+  if (enrolledCount > 0) {
+    return {
+      success: false,
+      enrolledCount,
+      error: `Cannot delete ${target.name} (${target.section}) because ${enrolledCount} student(s) are still enrolled. Please transfer or remove all enrolled students first.`,
+    };
+  }
+
+  markSeedIdsDeleted([target.id]);
+  setStorage(
+    KEY_CLASSES,
+    allClasses.filter((c) => !(c.school_id === school_id && c.id === target.id))
+  );
+
+  // Remove orphaned timetable slots for this empty class
+  const allSlots = getStorage<TimetableSlot[]>(KEY_TIMETABLES, SEED_TIMETABLES);
+  setStorage(
+    KEY_TIMETABLES,
+    allSlots.filter((slot) => !(slot.school_id === school_id && slot.class_id === target.id))
+  );
+
+  // Non-blocking Supabase cleanup
+  try {
+    supabase.from("timetables").delete().eq("class_id", target.id).eq("school_id", school_id).then(() => {});
+    supabase.from("classes").delete().eq("id", target.id).eq("school_id", school_id).then(() => {});
+  } catch {
+    // non-blocking fallback
+  }
+
+  return { success: true, deletedName: `${target.name} (${target.section})` };
 }
 
 // ----------------------------------------------------
@@ -2801,6 +2979,177 @@ export function addStudent(
   return { student: newStudent, rawPassword: generatedPassword };
 }
 
+export function updateStudentDetails(
+  school_id: string,
+  studentId: string,
+  data: {
+    name: string;
+    roll_no: string;
+    parent_whatsapp: string;
+    monthly_fee?: number;
+    class_id?: string;
+  }
+): { success: boolean; student?: Student; error?: string } {
+  initializeStore();
+  const cleanName = (data.name || "").trim();
+  const cleanRoll = (data.roll_no || "").trim();
+  const cleanPhone = (data.parent_whatsapp || "").trim();
+  if (!cleanName || !cleanRoll) {
+    return { success: false, error: "Student Name and Roll Number are required." };
+  }
+
+  const allStudents = getStorage<Student[]>(KEY_STUDENTS, SEED_STUDENTS);
+  const idx = allStudents.findIndex(
+    (s) => s.school_id === school_id && (s.id === studentId || s.student_id === studentId)
+  );
+  if (idx === -1) {
+    return { success: false, error: "Student record not found." };
+  }
+
+  const current = allStudents[idx];
+  let targetClassId = current.class_id;
+  let targetClassName = current.class_name;
+  let targetSection = current.section;
+
+  if (data.class_id && data.class_id !== current.class_id) {
+    const targetCls = getClasses(school_id).find((c) => c.id === data.class_id);
+    if (!targetCls) {
+      return { success: false, error: "Target class/section not found." };
+    }
+    targetClassId = targetCls.id;
+    targetClassName = targetCls.name;
+    targetSection = targetCls.section;
+  }
+
+  const nextFee =
+    typeof data.monthly_fee === "number" && !isNaN(data.monthly_fee)
+      ? Math.max(0, data.monthly_fee)
+      : current.monthly_fee;
+
+  const updatedStudent: Student = {
+    ...current,
+    name: cleanName,
+    roll_no: cleanRoll,
+    parent_whatsapp: cleanPhone,
+    monthly_fee: nextFee,
+    class_id: targetClassId,
+    class_name: targetClassName,
+    section: targetSection,
+  };
+
+  allStudents[idx] = updatedStudent;
+  setStorage(KEY_STUDENTS, allStudents);
+
+  // Sync linked STUDENT_PARENT user account
+  const users = getStorage<User[]>(KEY_USERS, SEED_USERS);
+  let usersChanged = false;
+  const updatedUsers = users.map((u) => {
+    if (
+      u.school_id === school_id &&
+      u.role === "STUDENT_PARENT" &&
+      (u.identifier === updatedStudent.student_id || u.id === updatedStudent.id)
+    ) {
+      usersChanged = true;
+      return {
+        ...u,
+        name: cleanName,
+        phone: cleanPhone || u.phone,
+      };
+    }
+    return u;
+  });
+  if (usersChanged) setStorage(KEY_USERS, updatedUsers);
+
+  // Sync UNPAID fee records metadata for this student
+  const fees = getStorage<FeeRecord[]>(KEY_FEE_RECORDS, SEED_FEE_RECORDS);
+  let feesChanged = false;
+  const syncedFees = fees.map((f) => {
+    if (f.school_id === school_id && f.student_id === updatedStudent.id) {
+      feesChanged = true;
+      return {
+        ...f,
+        student_name: cleanName,
+        roll_no: cleanRoll,
+        parent_whatsapp: cleanPhone || f.parent_whatsapp,
+        class_id: targetClassId,
+        class_name: targetClassName,
+        section: targetSection,
+        ...(f.status === "UNPAID" && typeof nextFee === "number" ? { amount: nextFee } : {}),
+      };
+    }
+    return f;
+  });
+  if (feesChanged) setStorage(KEY_FEE_RECORDS, syncedFees);
+
+  // Non-blocking Supabase updates
+  try {
+    supabase
+      .from("students")
+      .update({
+        name: cleanName,
+        roll_no: cleanRoll,
+        parent_whatsapp: cleanPhone,
+        monthly_fee: nextFee,
+        class_id: targetClassId,
+        class_name: targetClassName,
+        section: targetSection,
+      })
+      .eq("id", updatedStudent.id)
+      .eq("school_id", school_id)
+      .then(() => {});
+
+    supabase
+      .from("users")
+      .update({ name: cleanName, phone: cleanPhone })
+      .eq("identifier", updatedStudent.student_id)
+      .eq("school_id", school_id)
+      .then(() => {});
+  } catch {
+    // non-blocking fallback
+  }
+
+  return { success: true, student: updatedStudent };
+}
+
+export function transferStudentToClass(
+  school_id: string,
+  studentId: string,
+  targetClassId: string,
+  newRollNo?: string
+): { success: boolean; student?: Student; targetClassName?: string; error?: string } {
+  initializeStore();
+  const targetCls = getClasses(school_id).find((c) => c.id === targetClassId);
+  if (!targetCls) {
+    return { success: false, error: "Destination class/section not found." };
+  }
+
+  const allStudents = getStorage<Student[]>(KEY_STUDENTS, SEED_STUDENTS);
+  const existing = allStudents.find(
+    (s) => s.school_id === school_id && (s.id === studentId || s.student_id === studentId)
+  );
+  if (!existing) {
+    return { success: false, error: "Student record not found." };
+  }
+
+  const res = updateStudentDetails(school_id, existing.id, {
+    name: existing.name,
+    roll_no: newRollNo?.trim() || existing.roll_no,
+    parent_whatsapp: existing.parent_whatsapp,
+    monthly_fee: existing.monthly_fee,
+    class_id: targetCls.id,
+  });
+
+  if (!res.success || !res.student) {
+    return { success: false, error: res.error || "Unable to transfer student." };
+  }
+
+  return {
+    success: true,
+    student: res.student,
+    targetClassName: `${targetCls.name} (${targetCls.section})`,
+  };
+}
+
 export function updateStudent(
   studentId: string,
   updates: Partial<Student>
@@ -3009,6 +3358,26 @@ export function bulkPromoteStudents(
   });
 
   setStorage(KEY_STUDENTS, updatedStudents);
+
+  // Sync class metadata on fee records for promoted/transferred students
+  const feeRecords = getStorage<FeeRecord[]>(KEY_FEE_RECORDS, SEED_FEE_RECORDS);
+  let feesUpdated = false;
+  const studentSet = new Set(studentIds);
+  const updatedFees = feeRecords.map((f) => {
+    if (f.school_id === school_id && studentSet.has(f.student_id)) {
+      feesUpdated = true;
+      const newRoll = newRollNumbers && newRollNumbers[f.student_id] ? newRollNumbers[f.student_id].trim() : f.roll_no;
+      return {
+        ...f,
+        class_id: targetClass.id,
+        class_name: targetClass.name,
+        section: targetClass.section,
+        roll_no: newRoll || f.roll_no,
+      };
+    }
+    return f;
+  });
+  if (feesUpdated) setStorage(KEY_FEE_RECORDS, updatedFees);
 
   // Non-blocking sync to Supabase students table
   try {
@@ -6634,6 +7003,184 @@ export function addStudentReport(
   }
 
   return newReport;
+}
+
+// ---------------------------------------------------------------------------
+// PERSISTENT READ RECEIPTS (ANNOUNCEMENTS & TEACHER REMARKS)
+// ---------------------------------------------------------------------------
+
+export type ReadItemType = "ANNOUNCEMENT" | "REMARK";
+
+interface StoredReadReceiptMap {
+  [scopeKey: string]: string[];
+}
+
+function buildReadReceiptScopeKey(
+  school_id: string,
+  reader_id: string,
+  item_type: ReadItemType
+): string {
+  return `${school_id}::${reader_id}::${item_type}`;
+}
+
+export function getReadItemIds(
+  school_id: string,
+  reader_id: string,
+  item_type: ReadItemType
+): string[] {
+  if (!school_id || !reader_id) return [];
+  const all = getStorage<StoredReadReceiptMap>(KEY_READ_RECEIPTS, {});
+  const scopeKey = buildReadReceiptScopeKey(school_id, reader_id, item_type);
+  const list = all[scopeKey];
+  return Array.isArray(list) ? list : [];
+}
+
+function saveReadItemIdsLocal(
+  school_id: string,
+  reader_id: string,
+  item_type: ReadItemType,
+  ids: string[]
+): string[] {
+  const uniqueIds = Array.from(new Set(ids.filter(Boolean)));
+  const all = getStorage<StoredReadReceiptMap>(KEY_READ_RECEIPTS, {});
+  const scopeKey = buildReadReceiptScopeKey(school_id, reader_id, item_type);
+  setStorage(KEY_READ_RECEIPTS, {
+    ...all,
+    [scopeKey]: uniqueIds,
+  });
+
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent("attendlix:read-receipts-updated", {
+        detail: { school_id, reader_id, item_type, ids: uniqueIds },
+      })
+    );
+  }
+
+  return uniqueIds;
+}
+
+export async function syncReadItemIdsFromSupabase(
+  school_id: string,
+  reader_id: string,
+  item_type: ReadItemType
+): Promise<string[]> {
+  const localIds = getReadItemIds(school_id, reader_id, item_type);
+  if (!school_id || !reader_id) return localIds;
+
+  try {
+    const { data, error } = await supabase
+      .from("read_receipts")
+      .select("item_id")
+      .eq("school_id", school_id)
+      .eq("reader_id", reader_id)
+      .eq("item_type", item_type);
+
+    if (error || !Array.isArray(data)) {
+      return localIds;
+    }
+
+    const remoteIds = data
+      .map((row: { item_id?: string }) => row.item_id)
+      .filter((id): id is string => typeof id === "string" && id.length > 0);
+
+    const merged = Array.from(new Set([...localIds, ...remoteIds]));
+    if (merged.length !== localIds.length) {
+      return saveReadItemIdsLocal(school_id, reader_id, item_type, merged);
+    }
+    return merged;
+  } catch {
+    return localIds;
+  }
+}
+
+export function markItemAsRead(
+  school_id: string,
+  reader_id: string,
+  item_type: ReadItemType,
+  item_id: string
+): string[] {
+  if (!school_id || !reader_id || !item_id) {
+    return getReadItemIds(school_id, reader_id, item_type);
+  }
+
+  const current = getReadItemIds(school_id, reader_id, item_type);
+  if (current.includes(item_id)) return current;
+
+  const updated = saveReadItemIdsLocal(school_id, reader_id, item_type, [...current, item_id]);
+
+  // Non-blocking sync to Supabase read_receipts table
+  try {
+    (async () => {
+      try {
+        await supabase.from("read_receipts").upsert(
+          [
+            {
+              id: `rr-${school_id}-${reader_id}-${item_type}-${item_id}`,
+              school_id,
+              reader_id,
+              item_type,
+              item_id,
+              read_at: new Date().toISOString(),
+            },
+          ],
+          { onConflict: "school_id,reader_id,item_type,item_id" }
+        );
+      } catch {
+        // non-blocking
+      }
+    })();
+  } catch {
+    // non-blocking
+  }
+
+  return updated;
+}
+
+export function markAllItemsAsRead(
+  school_id: string,
+  reader_id: string,
+  item_type: ReadItemType,
+  item_ids: string[]
+): string[] {
+  if (!school_id || !reader_id || item_ids.length === 0) {
+    return getReadItemIds(school_id, reader_id, item_type);
+  }
+
+  const current = getReadItemIds(school_id, reader_id, item_type);
+  const pendingIds = item_ids.filter((id) => Boolean(id) && !current.includes(id));
+  if (pendingIds.length === 0) return current;
+
+  const updated = saveReadItemIdsLocal(school_id, reader_id, item_type, [
+    ...current,
+    ...pendingIds,
+  ]);
+
+  // Non-blocking batch sync to Supabase read_receipts table
+  try {
+    const nowIso = new Date().toISOString();
+    const rows = pendingIds.map((item_id) => ({
+      id: `rr-${school_id}-${reader_id}-${item_type}-${item_id}`,
+      school_id,
+      reader_id,
+      item_type,
+      item_id,
+      read_at: nowIso,
+    }));
+    (async () => {
+      try {
+        await supabase
+          .from("read_receipts")
+          .upsert(rows, { onConflict: "school_id,reader_id,item_type,item_id" });
+      } catch {
+        // non-blocking
+      }
+    })();
+  } catch {
+    // non-blocking
+  }
+
+  return updated;
 }
 
 

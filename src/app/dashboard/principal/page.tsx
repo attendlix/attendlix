@@ -63,6 +63,7 @@ import {
   ArrowDown,
   Coffee,
   ListOrdered,
+  ArrowRightLeft,
 } from "lucide-react";
 import {
   getCurrentUser,
@@ -71,10 +72,14 @@ import {
   getOverviewStats,
   getClasses,
   addClass,
+  updateClass,
+  deleteClass,
   getStaff,
   addStaff,
   getStudents,
   addStudent,
+  updateStudentDetails,
+  transferStudentToClass,
   getAnnouncements,
   addAnnouncement,
   getFeeRecords,
@@ -290,12 +295,16 @@ export default function PrincipalDashboard() {
   const [announcementsPage, setAnnouncementsPage] = useState(1);
 
   const [confirmDeleteModal, setConfirmDeleteModal] = useState<{
-    type: "STAFF" | "STUDENT" | "ANNOUNCEMENT" | "SUBJECT";
+    type: "STAFF" | "STUDENT" | "ANNOUNCEMENT" | "SUBJECT" | "CLASS";
     id: string;
     title: string;
     description: string;
   } | null>(null);
   const [directoryActionNotice, setDirectoryActionNotice] = useState<string | null>(null);
+  const [classActionNotice, setClassActionNotice] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
 
   // Modals & Action States
   const [markPaidModal, setMarkPaidModal] = useState<{ record: FeeRecord; method: PaymentMethod; txnId: string } | null>(null);
@@ -303,9 +312,42 @@ export default function PrincipalDashboard() {
   const [feeActionNotice, setFeeActionNotice] = useState<string | null>(null);
 
   const [showClassModal, setShowClassModal] = useState(false);
+  const [addClassError, setAddClassError] = useState<string | null>(null);
   const [newClassName, setNewClassName] = useState("");
   const [newClassSection, setNewClassSection] = useState("A");
   const [newClassTeacher, setNewClassTeacher] = useState("");
+
+  // Class Profile, Edit Class, Delete Guard & Student Roster Management States
+  const [selectedClassProfileId, setSelectedClassProfileId] = useState<string | null>(null);
+  const [classRosterSearchQuery, setClassRosterSearchQuery] = useState("");
+  const [classRosterPage, setClassRosterPage] = useState(1);
+  const [selectedRosterIds, setSelectedRosterIds] = useState<string[]>([]);
+  const [rosterBulkTargetClassId, setRosterBulkTargetClassId] = useState("");
+  const [editingClassModal, setEditingClassModal] = useState<{
+    id: string;
+    name: string;
+    section: string;
+    class_teacher_name: string;
+  } | null>(null);
+  const [editClassError, setEditClassError] = useState<string | null>(null);
+  const [blockedDeleteClassModal, setBlockedDeleteClassModal] = useState<{
+    classItem: SchoolClass;
+    enrolledCount: number;
+  } | null>(null);
+  const [editingStudentModal, setEditingStudentModal] = useState<{
+    id: string;
+    name: string;
+    roll_no: string;
+    parent_whatsapp: string;
+    monthly_fee: number;
+  } | null>(null);
+  const [editStudentError, setEditStudentError] = useState<string | null>(null);
+  const [transferStudentModal, setTransferStudentModal] = useState<{
+    student: Student;
+    targetClassId: string;
+    newRollNo: string;
+  } | null>(null);
+  const [transferStudentError, setTransferStudentError] = useState<string | null>(null);
 
   const [showStaffModal, setShowStaffModal] = useState(false);
   const [staffFormData, setStaffFormData] = useState({
@@ -719,6 +761,40 @@ export default function PrincipalDashboard() {
     setClassesPage(1);
   }, [classSearchQuery]);
 
+  // Derived live Class Profile & paginated Roster (10 students per page)
+  const selectedClassProfile = useMemo(
+    () => classesList.find((c) => c.id === selectedClassProfileId) || null,
+    [classesList, selectedClassProfileId]
+  );
+
+  const classProfileAllStudents = useMemo(() => {
+    if (!selectedClassProfileId) return [];
+    return studentsList
+      .filter((s) => s.class_id === selectedClassProfileId)
+      .sort((a, b) => (a.roll_no || "").localeCompare(b.roll_no || "", undefined, { numeric: true }));
+  }, [studentsList, selectedClassProfileId]);
+
+  const filteredClassRoster = useMemo(() => {
+    const q = classRosterSearchQuery.trim().toLowerCase();
+    if (!q) return classProfileAllStudents;
+    return classProfileAllStudents.filter(
+      (s) =>
+        s.name.toLowerCase().includes(q) ||
+        (s.roll_no || "").toLowerCase().includes(q) ||
+        (s.student_id || "").toLowerCase().includes(q) ||
+        (s.parent_whatsapp || "").toLowerCase().includes(q)
+    );
+  }, [classProfileAllStudents, classRosterSearchQuery]);
+
+  const paginatedClassRoster = useMemo(() => {
+    const start = (classRosterPage - 1) * PAGE_SIZE;
+    return filteredClassRoster.slice(start, start + PAGE_SIZE);
+  }, [filteredClassRoster, classRosterPage]);
+
+  useEffect(() => {
+    setClassRosterPage(1);
+  }, [classRosterSearchQuery, selectedClassProfileId]);
+
   useEffect(() => {
     setStaffMgmtPage(1);
   }, [staffMgmtSearchQuery, staffMgmtStatusFilter]);
@@ -804,6 +880,7 @@ export default function PrincipalDashboard() {
     } else if (confirmDeleteModal.type === "STUDENT") {
       const res = deleteStudent(currentUser.school_id, confirmDeleteModal.id);
       if (res.success) {
+        setSelectedRosterIds((prev) => prev.filter((id) => id !== confirmDeleteModal.id));
         if (selectedStudentForProfile?.id === confirmDeleteModal.id) {
           setSelectedStudentForProfile(null);
         }
@@ -818,6 +895,13 @@ export default function PrincipalDashboard() {
         });
         setDirectoryActionNotice(`✓ ${res.deletedName || "Student"} deleted permanently.`);
         setTimeout(() => setDirectoryActionNotice(null), 4000);
+        if (selectedClassProfileId) {
+          setClassActionNotice({
+            type: "success",
+            message: `✓ ${res.deletedName || "Student"} removed from class roster.`,
+          });
+          setTimeout(() => setClassActionNotice(null), 4000);
+        }
       }
     } else if (confirmDeleteModal.type === "ANNOUNCEMENT") {
       const res = deleteAnnouncement(currentUser.school_id, confirmDeleteModal.id);
@@ -856,6 +940,35 @@ export default function PrincipalDashboard() {
           : "✓ Subject deleted from School Directory and all active dropdowns."
       );
       setTimeout(() => setProfileNotice(null), 4500);
+    } else if (confirmDeleteModal.type === "CLASS") {
+      const res = deleteClass(currentUser.school_id, confirmDeleteModal.id);
+      if (res.success) {
+        if (selectedClassProfileId === confirmDeleteModal.id) {
+          setSelectedClassProfileId(null);
+        }
+        notify({
+          title: "Class Deleted",
+          title_ur: "کلاس حذف کر دی گئی",
+          message: `${res.deletedName || "Class"} removed from school classes.`,
+          message_ur: `کلاس اسکول کی فہرست سے حذف کر دی گئی۔`,
+          type: "INFO",
+          category: "SYSTEM",
+          target_role: "PRINCIPAL",
+        });
+        setClassActionNotice({
+          type: "success",
+          message: isRtl
+            ? `✓ ${res.deletedName || "کلاس"} کامیابی سے حذف کر دی گئی۔`
+            : `✓ ${res.deletedName || "Class"} permanently removed.`,
+        });
+        setTimeout(() => setClassActionNotice(null), 4500);
+      } else {
+        setClassActionNotice({
+          type: "error",
+          message: res.error || "Unable to delete class.",
+        });
+        setTimeout(() => setClassActionNotice(null), 5000);
+      }
     }
 
     setConfirmDeleteModal(null);
@@ -1642,21 +1755,250 @@ export default function PrincipalDashboard() {
   const handleAddClass = (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentUser) return;
-    addClass(currentUser.school_id, newClassName, newClassSection, newClassTeacher);
+    setAddClassError(null);
+
+    const cleanName = newClassName.trim();
+    const cleanSection = newClassSection.trim().toUpperCase();
+    const duplicate = classesList.find(
+      (c) =>
+        c.name.trim().toLowerCase() === cleanName.toLowerCase() &&
+        c.section.trim().toUpperCase() === cleanSection
+    );
+    if (duplicate) {
+      setAddClassError(
+        isRtl
+          ? `${duplicate.name} (Section ${duplicate.section}) پہلے سے موجود ہے۔`
+          : `${duplicate.name} (Section ${duplicate.section}) already exists in this school.`
+      );
+      return;
+    }
+
+    addClass(currentUser.school_id, cleanName, cleanSection, newClassTeacher);
     notify({
       title: "Class Created",
       title_ur: "نئی کلاس شامل کی گئی",
-      message: `${newClassName} (${newClassSection}) added to school classes.`,
-      message_ur: `${newClassName} کلاس کامیابی سے شامل کر دی گئی۔`,
+      message: `${cleanName} (${cleanSection}) added to school classes.`,
+      message_ur: `${cleanName} کلاس کامیابی سے شامل کر دی گئی۔`,
       type: "SUCCESS",
       category: "SYSTEM",
       target_role: "PRINCIPAL",
     });
+    setClassActionNotice({
+      type: "success",
+      message: isRtl
+        ? `✓ ${cleanName} (سیکشن ${cleanSection}) شامل کر دی گئی۔`
+        : `✓ Added ${cleanName} (Section ${cleanSection}) to Classes & Sections.`,
+    });
+    setTimeout(() => setClassActionNotice(null), 4000);
     setNewClassName("");
     setNewClassSection("A");
     setNewClassTeacher("");
+    setAddClassError(null);
     setShowClassModal(false);
     refreshAll();
+  };
+
+  const openClassProfile = (cls: SchoolClass) => {
+    setSelectedClassProfileId(cls.id);
+    setClassRosterSearchQuery("");
+    setClassRosterPage(1);
+    setSelectedRosterIds([]);
+    const otherClasses = classesList.filter((c) => c.id !== cls.id);
+    setRosterBulkTargetClassId(otherClasses[0]?.id || "");
+  };
+
+  const openEditClassModal = (cls: SchoolClass) => {
+    setEditClassError(null);
+    setEditingClassModal({
+      id: cls.id,
+      name: cls.name,
+      section: cls.section,
+      class_teacher_name:
+        cls.class_teacher_name && cls.class_teacher_name !== "Unassigned"
+          ? cls.class_teacher_name
+          : "",
+    });
+  };
+
+  const handleSaveEditClass = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser || !editingClassModal) return;
+    setEditClassError(null);
+
+    const res = updateClass(currentUser.school_id, editingClassModal.id, {
+      name: editingClassModal.name,
+      section: editingClassModal.section,
+      class_teacher_name: editingClassModal.class_teacher_name,
+    });
+    if (!res.success || !res.classItem) {
+      setEditClassError(res.error || "Unable to update class.");
+      return;
+    }
+
+    notify({
+      title: "Class Updated",
+      title_ur: "کلاس کی تفصیلات اپ ڈیٹ ہو گئیں",
+      message: `${res.classItem.name} (Section ${res.classItem.section}) updated successfully.`,
+      message_ur: `${res.classItem.name} کی معلومات اپ ڈیٹ کر دی گئیں۔`,
+      type: "SUCCESS",
+      category: "SYSTEM",
+      target_role: "PRINCIPAL",
+    });
+    setClassActionNotice({
+      type: "success",
+      message: isRtl
+        ? `✓ ${res.classItem.name} (سیکشن ${res.classItem.section}) اپ ڈیٹ ہو گئی۔`
+        : `✓ Updated ${res.classItem.name} (Section ${res.classItem.section}).`,
+    });
+    setTimeout(() => setClassActionNotice(null), 4000);
+    setEditingClassModal(null);
+    refreshAll();
+  };
+
+  const handleRequestDeleteClass = (cls: SchoolClass) => {
+    if (!currentUser) return;
+    const enrolledCount = studentsList.filter((s) => s.class_id === cls.id).length;
+    if (enrolledCount > 0) {
+      setBlockedDeleteClassModal({ classItem: cls, enrolledCount });
+      return;
+    }
+
+    setConfirmDeleteModal({
+      type: "CLASS",
+      id: cls.id,
+      title: isRtl
+        ? `کیا ${cls.name} (سیکشن ${cls.section}) حذف کریں؟`
+        : `Delete ${cls.name} (Section ${cls.section})?`,
+      description: isRtl
+        ? `یہ خالی کلاس اور اس کا ٹائم ٹیبل ہمیشہ کے لیے حذف ہو جائے گا۔`
+        : `This empty class has 0 enrolled students. Confirm to permanently remove ${cls.name} (Section ${cls.section}) from your school.`,
+    });
+  };
+
+  const openEditStudentModal = (st: Student) => {
+    setEditStudentError(null);
+    setEditingStudentModal({
+      id: st.id,
+      name: st.name,
+      roll_no: st.roll_no,
+      parent_whatsapp: st.parent_whatsapp || "",
+      monthly_fee: typeof st.monthly_fee === "number" ? st.monthly_fee : 4500,
+    });
+  };
+
+  const handleSaveEditStudent = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser || !editingStudentModal) return;
+    setEditStudentError(null);
+
+    const res = updateStudentDetails(currentUser.school_id, editingStudentModal.id, {
+      name: editingStudentModal.name,
+      roll_no: editingStudentModal.roll_no,
+      parent_whatsapp: editingStudentModal.parent_whatsapp,
+      monthly_fee: Number(editingStudentModal.monthly_fee) || 0,
+    });
+    if (!res.success || !res.student) {
+      setEditStudentError(res.error || "Unable to update student record.");
+      return;
+    }
+
+    if (selectedStudentForProfile?.id === res.student.id) {
+      setSelectedStudentForProfile(res.student);
+    }
+    setClassActionNotice({
+      type: "success",
+      message: isRtl
+        ? `✓ ${res.student.name} کی معلومات اپ ڈیٹ ہو گئیں۔`
+        : `✓ Updated profile details for ${res.student.name} (Roll #${res.student.roll_no}).`,
+    });
+    setTimeout(() => setClassActionNotice(null), 4000);
+    setEditingStudentModal(null);
+    refreshAll();
+  };
+
+  const openTransferStudentModal = (st: Student) => {
+    setTransferStudentError(null);
+    const otherClass = classesList.find((c) => c.id !== st.class_id);
+    setTransferStudentModal({
+      student: st,
+      targetClassId: otherClass?.id || "",
+      newRollNo: st.roll_no,
+    });
+  };
+
+  const handleConfirmSingleStudentTransfer = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser || !transferStudentModal) return;
+    setTransferStudentError(null);
+
+    if (!transferStudentModal.targetClassId) {
+      setTransferStudentError(
+        isRtl
+          ? "براہ کرم منتقلی کے لیے کوئی دوسری کلاس منتخب کریں۔"
+          : "Please select a destination class/section."
+      );
+      return;
+    }
+
+    const res = transferStudentToClass(
+      currentUser.school_id,
+      transferStudentModal.student.id,
+      transferStudentModal.targetClassId,
+      transferStudentModal.newRollNo
+    );
+    if (!res.success || !res.student) {
+      setTransferStudentError(res.error || "Unable to transfer student.");
+      return;
+    }
+
+    setSelectedRosterIds((prev) => prev.filter((id) => id !== transferStudentModal.student.id));
+    notify({
+      title: "Student Transferred",
+      title_ur: "طالب علم منتقل ہو گیا",
+      message: `${res.student.name} moved to ${res.targetClassName}.`,
+      message_ur: `${res.student.name} کو نئی کلاس میں منتقل کر دیا گیا۔`,
+      type: "SUCCESS",
+      category: "ADMISSION",
+      target_role: "PRINCIPAL",
+    });
+    setClassActionNotice({
+      type: "success",
+      message: isRtl
+        ? `✓ ${res.student.name} کو ${res.targetClassName} میں منتقل کر دیا گیا۔`
+        : `✓ Transferred ${res.student.name} to ${res.targetClassName}.`,
+    });
+    setTimeout(() => setClassActionNotice(null), 4500);
+    setTransferStudentModal(null);
+    refreshAll();
+  };
+
+  const handleRosterBulkTransfer = () => {
+    if (!currentUser || selectedRosterIds.length === 0 || !rosterBulkTargetClassId) return;
+    const res = bulkPromoteStudents(
+      currentUser.school_id,
+      selectedRosterIds,
+      rosterBulkTargetClassId
+    );
+    if (res.success) {
+      notify({
+        title: "Students Transferred",
+        title_ur: "طلباء منتقل ہو گئے",
+        message: `${res.promotedCount} student(s) transferred to ${res.targetClassName}.`,
+        message_ur: `${res.promotedCount} طلباء کو کامیابی سے منتقل کر دیا گیا۔`,
+        type: "SUCCESS",
+        category: "ADMISSION",
+        target_role: "PRINCIPAL",
+      });
+      setClassActionNotice({
+        type: "success",
+        message: isRtl
+          ? `✓ ${res.promotedCount} طلباء کو ${res.targetClassName} میں منتقل کر دیا گیا۔`
+          : `✓ Transferred ${res.promotedCount} student(s) to ${res.targetClassName}.`,
+      });
+      setTimeout(() => setClassActionNotice(null), 5000);
+      setSelectedRosterIds([]);
+      refreshAll();
+    }
   };
 
   const handleAddStaff = (e: React.FormEvent) => {
@@ -3051,22 +3393,56 @@ export default function PrincipalDashboard() {
         {/* TAB 3: CLASSES & SECTIONS MANAGEMENT (PRINCIPAL ONLY) */}
         {/* ========================================================================= */}
         {activeTab === "classes" && !isAccountant && (
-          <div className="space-y-6">
+          <div className="space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">Classes & Sections</h2>
-                <p className="text-xs sm:text-sm text-slate-500">
-                  Configure grades, sections, and assign class teachers for attendance and exams.
+                <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">
+                  {isRtl ? "کلاسز اور سیکشنز" : "Classes & Sections"}
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                  {isRtl
+                    ? "کلاسز، سیکشنز، کلاس ٹیچرز اور طلباء کے روسٹر کا نظم کریں۔"
+                    : "Manage grades, sections, class teachers, and enrolled student rosters."}
                 </p>
               </div>
               <button
-                onClick={() => setShowClassModal(true)}
-                className="px-4 py-2.5 rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-semibold text-xs shadow-2xs flex items-center gap-1.5 min-h-[44px] transition-all cursor-pointer"
+                type="button"
+                onClick={() => {
+                  setAddClassError(null);
+                  setShowClassModal(true);
+                }}
+                className="px-4 py-2.5 rounded-xl bg-[#064E3B] hover:bg-[#053D2E] text-white font-bold text-xs shadow-2xs flex items-center justify-center gap-1.5 min-h-[44px] transition-all cursor-pointer self-start sm:self-auto"
               >
                 <Plus className="w-4 h-4 text-emerald-300" />
-                <span>Add New Class / Section</span>
+                <span>{isRtl ? "نئی کلاس / سیکشن شامل کریں" : "Add New Class / Section"}</span>
               </button>
             </div>
+
+            {classActionNotice && (
+              <div
+                className={`p-3.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 shadow-2xs ${
+                  classActionNotice.type === "error"
+                    ? "bg-rose-50 border-rose-300 text-rose-800"
+                    : "bg-emerald-50 border-emerald-300 text-emerald-900"
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  {classActionNotice.type === "error" ? (
+                    <AlertTriangle className="w-4 h-4 text-rose-600 flex-shrink-0" />
+                  ) : (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                  )}
+                  <span>{classActionNotice.message}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setClassActionNotice(null)}
+                  className="px-2 py-1 text-xs font-bold opacity-70 hover:opacity-100 cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
 
             {/* Classes Instant Search Bar */}
             {classesList.length > 0 && (
@@ -3082,13 +3458,13 @@ export default function PrincipalDashboard() {
                         ? "کلاس، سیکشن یا کلاس ٹیچر تلاش کریں..."
                         : "Search by class name, section, or assigned teacher..."
                     }
-                    className="w-full pl-9 pr-9 rtl:pl-9 rtl:pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 min-h-[44px]"
+                    className="w-full ps-9 pe-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20 min-h-[44px]"
                   />
                   {classSearchQuery && (
                     <button
                       type="button"
                       onClick={() => setClassSearchQuery("")}
-                      className="absolute right-3 rtl:right-auto rtl:left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
+                      className="absolute right-2 rtl:right-auto rtl:left-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-xs text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
                       aria-label="Clear search"
                     >
                       ✕
@@ -3096,7 +3472,7 @@ export default function PrincipalDashboard() {
                   )}
                 </div>
                 <div className="text-xs font-semibold text-slate-500">
-                  {filteredClasses.length} of {classesList.length} {isRtl ? "کلاسز" : "classes"}
+                  {filteredClasses.length} {isRtl ? "از" : "of"} {classesList.length} {isRtl ? "کلاسز" : "classes"}
                 </div>
               </div>
             )}
@@ -3119,25 +3495,30 @@ export default function PrincipalDashboard() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setShowClassModal(true)}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-bold text-xs min-h-[44px] shadow-sm transition-all cursor-pointer"
+                  onClick={() => {
+                    setAddClassError(null);
+                    setShowClassModal(true);
+                  }}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#064E3B] hover:bg-[#053D2E] text-white font-bold text-xs min-h-[44px] shadow-sm transition-all cursor-pointer"
                 >
                   <Plus className="w-4 h-4 text-emerald-300" />
                   <span>{isRtl ? "+ پہلی کلاس بنائیں" : "+ Add First Class"}</span>
                 </button>
               </div>
             ) : filteredClasses.length === 0 ? (
-              <div className="p-10 rounded-2xl bg-white border border-slate-200 text-center space-y-2 shadow-2xs">
+              <div className="p-10 rounded-2xl bg-white border border-slate-200 text-center space-y-2.5 shadow-2xs">
                 <Search className="w-8 h-8 text-slate-300 mx-auto" />
                 <p className="text-sm font-semibold text-slate-600">
-                  No classes or sections match &ldquo;{classSearchQuery}&rdquo;.
+                  {isRtl
+                    ? `"${classSearchQuery}" سے کوئی کلاس یا سیکشن نہیں ملا۔`
+                    : `No classes or sections match "${classSearchQuery}".`}
                 </p>
                 <button
                   type="button"
                   onClick={() => setClassSearchQuery("")}
-                  className="text-xs font-bold text-emerald-700 hover:underline cursor-pointer"
+                  className="px-4 py-2 min-h-[44px] rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
                 >
-                  Clear search
+                  {isRtl ? "تلاش صاف کریں" : "Clear search"}
                 </button>
               </div>
             ) : (
@@ -3149,78 +3530,124 @@ export default function PrincipalDashboard() {
                       key={cls.id}
                       className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-3"
                     >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 font-bold text-xs flex items-center justify-center">
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openClassProfile(cls)}
+                          className="flex items-center gap-2.5 min-w-0 text-start cursor-pointer group"
+                        >
+                          <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200/70 text-[#064E3B] font-extrabold text-xs flex items-center justify-center flex-shrink-0">
                             {cls.name.charAt(0)}
                           </div>
-                          <span className="font-extrabold text-slate-900 text-sm">{cls.name}</span>
-                        </div>
-                        <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 text-xs font-bold border border-slate-200">
-                          Section {cls.section}
+                          <span className="font-extrabold text-slate-900 group-hover:text-[#064E3B] group-hover:underline text-sm truncate">
+                            {cls.name}
+                          </span>
+                        </button>
+                        <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 text-xs font-bold border border-slate-200 flex-shrink-0">
+                          {isRtl ? `سیکشن ${cls.section}` : `Section ${cls.section}`}
                         </span>
                       </div>
 
-                      <div className="flex items-center justify-between text-xs text-slate-600 pt-1 border-t border-slate-100">
-                        <span>In-Charge Teacher:</span>
+                      <div className="flex items-center justify-between text-xs text-slate-600 pt-2 border-t border-slate-100">
+                        <span>{isRtl ? "کلاس ٹیچر:" : "In-Charge Teacher:"}</span>
                         {cls.class_teacher_name && cls.class_teacher_name !== "Unassigned" ? (
                           <button
                             type="button"
                             onClick={() => openStaffProfile(undefined, cls.class_teacher_name)}
-                            className="font-bold text-emerald-800 cursor-pointer hover:underline transition-colors"
-                            title="View Teacher Profile"
+                            className="font-bold text-[#064E3B] cursor-pointer hover:underline transition-colors"
+                            title={isRtl ? "استاد کا پروفائل دیکھیں" : "View Teacher Profile"}
                           >
                             {cls.class_teacher_name}
                           </button>
                         ) : (
-                          <span className="font-semibold text-slate-400">Unassigned</span>
+                          <span className="font-semibold text-slate-400">
+                            {isRtl ? "غیر مختص" : "Unassigned"}
+                          </span>
                         )}
                       </div>
 
                       <div className="flex items-center justify-between text-xs text-slate-600">
-                        <span>Enrolled Students:</span>
-                        <span className="font-extrabold text-slate-900">{cls.student_count || 0}</span>
+                        <span>{isRtl ? "رجسٹرڈ طلبہ:" : "Enrolled Students:"}</span>
+                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-[#064E3B] font-extrabold">
+                          {cls.student_count || 0}
+                        </span>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setStudentFormData((prev) => ({ ...prev, class_id: cls.id }));
-                          setShowStudentModal(true);
-                        }}
-                        className="w-full py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 min-h-[44px] transition-all cursor-pointer"
-                      >
-                        <UserPlus className="w-4 h-4 text-emerald-400" />
-                        <span>+ Admit Student to this Class</span>
-                      </button>
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => openClassProfile(cls)}
+                          className="min-h-[44px] min-w-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 text-slate-700 hover:text-[#064E3B] flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer transition-colors"
+                          title={isRtl ? "کلاس پروفائل دیکھیں" : "View Class Profile"}
+                        >
+                          <Eye className="w-4 h-4" />
+                          <span>{isRtl ? "پروفائل" : "View"}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditClassModal(cls)}
+                          className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center justify-center cursor-pointer transition-colors"
+                          title={isRtl ? "کلاس میں ترمیم کریں" : "Edit Class"}
+                          aria-label="Edit Class"
+                        >
+                          <Edit3 className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRequestDeleteClass(cls)}
+                          className="min-h-[44px] min-w-[44px] rounded-xl border border-rose-200 bg-white hover:bg-rose-50 text-rose-600 flex items-center justify-center cursor-pointer transition-colors"
+                          title={isRtl ? "کلاس حذف کریں" : "Delete Class"}
+                          aria-label="Delete Class"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStudentFormData((prev) => ({ ...prev, class_id: cls.id }));
+                            setShowStudentModal(true);
+                          }}
+                          className="flex-1 py-2.5 px-3 rounded-xl bg-[#064E3B] hover:bg-[#053D2E] text-white font-bold text-xs flex items-center justify-center gap-1.5 min-h-[44px] transition-all cursor-pointer"
+                        >
+                          <UserPlus className="w-4 h-4 text-emerald-300 flex-shrink-0" />
+                          <span>{isRtl ? "+ داخلہ" : "+ Admit to Class"}</span>
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
 
                 {/* 2. Desktop Table (>= 768px) */}
                 <div className="hidden md:block bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
-                  <table className="w-full text-left text-xs sm:text-sm">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                  <table className="w-full text-start text-xs sm:text-sm">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold text-xs uppercase tracking-wider">
                       <tr>
-                        <th className="py-3 px-4 sm:px-6">Class Name</th>
-                        <th className="py-3 px-4">Section</th>
-                        <th className="py-3 px-4">In-Charge Teacher</th>
-                        <th className="py-3 px-4 text-center">Enrolled Students</th>
-                        <th className="py-3 px-4 text-right">Actions</th>
+                        <th className="py-3.5 px-5 text-start">{isRtl ? "کلاس کا نام" : "Class Name"}</th>
+                        <th className="py-3.5 px-4 text-start">{isRtl ? "سیکشن" : "Section"}</th>
+                        <th className="py-3.5 px-4 text-start">{isRtl ? "کلاس ٹیچر" : "In-Charge Teacher"}</th>
+                        <th className="py-3.5 px-4 text-center">{isRtl ? "کل طلبہ" : "Enrolled Students"}</th>
+                        <th className="py-3.5 px-5 text-end">{isRtl ? "اقدامات" : "Actions"}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {paginatedClasses.map((cls) => (
-                        <tr key={cls.id} className="hover:bg-slate-50/60 transition-colors">
-                          <td className="py-3.5 px-4 sm:px-6 font-bold text-slate-900 flex items-center gap-2">
-                            <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-semibold text-xs">
-                              {cls.name.charAt(0)}
-                            </div>
-                            <span>{cls.name}</span>
+                        <tr key={cls.id} className="hover:bg-slate-50/70 transition-colors">
+                          <td className="py-3.5 px-5">
+                            <button
+                              type="button"
+                              onClick={() => openClassProfile(cls)}
+                              className="font-bold text-slate-900 hover:text-[#064E3B] hover:underline flex items-center gap-2.5 text-start cursor-pointer group"
+                              title={isRtl ? "کلاس پروفائل اور طلبہ کی فہرست کھولیں" : "Open Class Profile & Roster"}
+                            >
+                              <div className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200/70 text-[#064E3B] flex items-center justify-center font-bold text-xs flex-shrink-0 group-hover:bg-emerald-100 transition-colors">
+                                {cls.name.charAt(0)}
+                              </div>
+                              <span>{cls.name}</span>
+                            </button>
                           </td>
                           <td className="py-3.5 px-4">
-                            <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-semibold text-xs">
-                              Section {cls.section}
+                            <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-800 font-bold text-xs border border-slate-200/80">
+                              {isRtl ? `سیکشن ${cls.section}` : `Section ${cls.section}`}
                             </span>
                           </td>
                           <td className="py-3.5 px-4 text-slate-600">
@@ -3228,28 +3655,66 @@ export default function PrincipalDashboard() {
                               <button
                                 type="button"
                                 onClick={() => openStaffProfile(undefined, cls.class_teacher_name)}
-                                className="font-bold text-slate-800 cursor-pointer hover:text-emerald-700 hover:underline transition-colors text-left"
-                                title="View Teacher Profile"
+                                className="font-bold text-slate-800 cursor-pointer hover:text-[#064E3B] hover:underline transition-colors text-start"
+                                title={isRtl ? "استاد کا پروفائل دیکھیں" : "View Teacher Profile"}
                               >
                                 {cls.class_teacher_name}
                               </button>
                             ) : (
-                              <span className="text-slate-400">Unassigned</span>
+                              <span className="text-slate-400">{isRtl ? "غیر مختص" : "Unassigned"}</span>
                             )}
                           </td>
                           <td className="py-3.5 px-4 text-center">
-                            <span className="font-bold text-slate-900">{cls.student_count || 0}</span>
-                          </td>
-                          <td className="py-3.5 px-4 text-right">
                             <button
-                              onClick={() => {
-                                setStudentFormData((prev) => ({ ...prev, class_id: cls.id }));
-                                setShowStudentModal(true);
-                              }}
-                              className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 underline cursor-pointer"
+                              type="button"
+                              onClick={() => openClassProfile(cls)}
+                              className="inline-flex items-center justify-center px-3 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-[#064E3B] font-extrabold text-xs cursor-pointer transition-colors"
+                              title={isRtl ? "طلبہ کی فہرست دیکھیں" : "View enrolled roster"}
                             >
-                              + Admit to Class
+                              {cls.student_count || 0}
                             </button>
+                          </td>
+                          <td className="py-3 px-5">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => openClassProfile(cls)}
+                                className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 bg-white hover:bg-emerald-50 hover:border-emerald-300 text-slate-600 hover:text-[#064E3B] flex items-center justify-center cursor-pointer transition-colors"
+                                title={isRtl ? "کلاس پروفائل دیکھیں" : "View Class Profile"}
+                                aria-label="View Class Profile"
+                              >
+                                <Eye className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openEditClassModal(cls)}
+                                className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 hover:text-slate-900 flex items-center justify-center cursor-pointer transition-colors"
+                                title={isRtl ? "کلاس میں ترمیم کریں" : "Edit Class"}
+                                aria-label="Edit Class"
+                              >
+                                <Edit3 className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRequestDeleteClass(cls)}
+                                className="min-h-[44px] min-w-[44px] rounded-xl border border-rose-200 bg-white hover:bg-rose-50 text-rose-600 flex items-center justify-center cursor-pointer transition-colors"
+                                title={isRtl ? "کلاس حذف کریں" : "Delete Class"}
+                                aria-label="Delete Class"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setStudentFormData((prev) => ({ ...prev, class_id: cls.id }));
+                                  setShowStudentModal(true);
+                                }}
+                                className="px-3.5 py-2 min-h-[44px] rounded-xl bg-emerald-50 hover:bg-[#064E3B] text-[#064E3B] hover:text-white border border-emerald-200 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+                              >
+                                <UserPlus className="w-3.5 h-3.5 flex-shrink-0" />
+                                <span>{isRtl ? "+ داخلہ" : "+ Admit to Class"}</span>
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -6775,46 +7240,70 @@ export default function PrincipalDashboard() {
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overscroll-contain">
           <div className="w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain m-2 p-5 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-bold text-slate-900 text-base">Add New Class / Section</h3>
+              <h3 className="font-bold text-slate-900 text-base">
+                {isRtl ? "نئی کلاس / سیکشن شامل کریں" : "Add New Class / Section"}
+              </h3>
               <button
-                onClick={() => setShowClassModal(false)}
-                className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-base font-semibold"
+                type="button"
+                onClick={() => {
+                  setAddClassError(null);
+                  setShowClassModal(false);
+                }}
+                className="w-9 h-9 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-base font-semibold cursor-pointer"
               >
                 ✕
               </button>
             </div>
+            {addClassError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-rose-600 flex-shrink-0" />
+                <span>{addClassError}</span>
+              </div>
+            )}
             <form onSubmit={handleAddClass} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Class / Grade Name *</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {isRtl ? "کلاس / گریڈ کا نام *" : "Class / Grade Name *"}
+                </label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. Grade 9 (Computer Science)"
                   value={newClassName}
-                  onChange={(e) => setNewClassName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  onChange={(e) => {
+                    setNewClassName(e.target.value);
+                    if (addClassError) setAddClassError(null);
+                  }}
+                  className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Section *</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {isRtl ? "سیکشن *" : "Section *"}
+                </label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. A, B, Green"
                   value={newClassSection}
-                  onChange={(e) => setNewClassSection(e.target.value)}
-                  className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  onChange={(e) => {
+                    setNewClassSection(e.target.value);
+                    if (addClassError) setAddClassError(null);
+                  }}
+                  className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Assigned Teacher</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {isRtl ? "کلاس ٹیچر" : "In-Charge Teacher"}
+                </label>
                 <input
                   type="text"
                   list="active-teachers-list"
                   placeholder="e.g. Sir Kamran"
                   value={newClassTeacher}
                   onChange={(e) => setNewClassTeacher(e.target.value)}
-                  className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20"
                 />
                 <datalist id="active-teachers-list">
                   {staffList
@@ -6827,16 +7316,723 @@ export default function PrincipalDashboard() {
               <div className="sticky bottom-0 bg-white flex justify-end gap-2 pt-2 border-t border-slate-100 z-10">
                 <button
                   type="button"
-                  onClick={() => setShowClassModal(false)}
-                  className="px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 shadow-2xs"
+                  onClick={() => {
+                    setAddClassError(null);
+                    setShowClassModal(false);
+                  }}
+                  className="px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 shadow-2xs cursor-pointer"
                 >
-                  Cancel
+                  {isRtl ? "منسوخ" : "Cancel"}
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 min-h-[44px] rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white text-xs font-bold shadow-2xs cursor-pointer"
+                  className="px-5 py-2.5 min-h-[44px] rounded-xl bg-[#064E3B] hover:bg-[#053D2E] text-white text-xs font-bold shadow-2xs cursor-pointer"
                 >
-                  Save Class
+                  {isRtl ? "کلاس محفوظ کریں" : "Save Class"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: COMPLETE CLASS PROFILE & ROSTER MANAGEMENT */}
+      {selectedClassProfile && (() => {
+        const otherTargetClasses = classesList.filter((c) => c.id !== selectedClassProfile.id);
+        const allPageIdsSelected =
+          paginatedClassRoster.length > 0 &&
+          paginatedClassRoster.every((st) => selectedRosterIds.includes(st.id));
+
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overscroll-contain">
+            <div className="w-full max-w-4xl max-h-[92vh] flex flex-col bg-[#F8FAFC] rounded-2xl border border-slate-200 shadow-2xl overflow-hidden animate-scaleUp">
+              {/* Header Summary */}
+              <div className="bg-white border-b border-slate-200 p-4 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="flex items-start gap-3.5 min-w-0">
+                  <div className="w-12 h-12 rounded-2xl bg-[#064E3B] text-white font-extrabold text-base flex items-center justify-center flex-shrink-0 shadow-xs">
+                    {selectedClassProfile.name.charAt(0)}
+                  </div>
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-extrabold text-slate-900 text-lg sm:text-xl truncate">
+                        {selectedClassProfile.name}
+                      </h3>
+                      <span className="px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-800 text-xs font-bold">
+                        {isRtl ? `سیکشن ${selectedClassProfile.section}` : `Section ${selectedClassProfile.section}`}
+                      </span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[#064E3B] text-xs font-bold">
+                        {classProfileAllStudents.length} {isRtl ? "طلبہ" : classProfileAllStudents.length === 1 ? "Student" : "Students"}
+                      </span>
+                    </div>
+
+                    <div className="text-xs text-slate-500 flex flex-wrap items-center gap-1.5">
+                      <span>{isRtl ? "کلاس ٹیچر:" : "In-Charge Teacher:"}</span>
+                      {selectedClassProfile.class_teacher_name &&
+                      selectedClassProfile.class_teacher_name !== "Unassigned" ? (
+                        <button
+                          type="button"
+                          onClick={() => openStaffProfile(undefined, selectedClassProfile.class_teacher_name)}
+                          className="font-bold text-[#064E3B] hover:underline cursor-pointer"
+                        >
+                          {selectedClassProfile.class_teacher_name}
+                        </button>
+                      ) : (
+                        <span className="font-semibold text-slate-400">
+                          {isRtl ? "غیر مختص" : "Unassigned"}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Header Quick Actions */}
+                <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => openEditClassModal(selectedClassProfile)}
+                    className="px-3.5 py-2 min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>{isRtl ? "ترمیم" : "Edit Class"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStudentFormData((prev) => ({ ...prev, class_id: selectedClassProfile.id }));
+                      setShowStudentModal(true);
+                    }}
+                    className="px-3.5 py-2 min-h-[44px] rounded-xl bg-[#064E3B] hover:bg-[#053D2E] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                  >
+                    <UserPlus className="w-3.5 h-3.5 text-emerald-300" />
+                    <span>{isRtl ? "+ نیا طالب علم" : "+ Admit Student"}</span>
+                  </button>
+                  {classProfileAllStudents.length > 0 && otherTargetClasses.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedRosterIds((prev) =>
+                          prev.length === classProfileAllStudents.length
+                            ? []
+                            : classProfileAllStudents.map((s) => s.id)
+                        );
+                      }}
+                      className="px-3.5 py-2 min-h-[44px] rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-[#064E3B] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <ArrowRightLeft className="w-3.5 h-3.5" />
+                      <span>
+                        {selectedRosterIds.length === classProfileAllStudents.length
+                          ? isRtl
+                            ? "انتخاب ختم کریں"
+                            : "Deselect All"
+                          : isRtl
+                          ? "تمام منتخب / منتقل کریں"
+                          : "Bulk Transfer"}
+                      </span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedClassProfileId(null)}
+                    className="w-11 h-11 min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-500 flex items-center justify-center text-base font-bold cursor-pointer"
+                    aria-label="Close Class Profile"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              {/* Scrollable Body */}
+              <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+                {/* Roster Search Bar */}
+                <div className="bg-white p-3 sm:p-3.5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="relative flex-1 max-w-md">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 rtl:left-auto rtl:right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={classRosterSearchQuery}
+                      onChange={(e) => setClassRosterSearchQuery(e.target.value)}
+                      placeholder={
+                        isRtl
+                          ? "نام، رول نمبر، آئی ڈی یا والدین کا نمبر تلاش کریں..."
+                          : "Search roster by name, roll #, ID, or parent phone..."
+                      }
+                      className="w-full ps-9 pe-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20 min-h-[44px]"
+                    />
+                    {classRosterSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setClassRosterSearchQuery("")}
+                        className="absolute right-2 rtl:right-auto rtl:left-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-xs text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-3 text-xs font-semibold text-slate-500">
+                    {paginatedClassRoster.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (allPageIdsSelected) {
+                            const pageIds = new Set(paginatedClassRoster.map((s) => s.id));
+                            setSelectedRosterIds((prev) => prev.filter((id) => !pageIds.has(id)));
+                          } else {
+                            setSelectedRosterIds((prev) =>
+                              Array.from(new Set([...prev, ...paginatedClassRoster.map((s) => s.id)]))
+                            );
+                          }
+                        }}
+                        className="px-3 py-2 min-h-[44px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        {allPageIdsSelected ? (
+                          <CheckSquare className="w-4 h-4 text-[#064E3B]" />
+                        ) : (
+                          <Square className="w-4 h-4 text-slate-400" />
+                        )}
+                        <span>{isRtl ? "اس صفحہ کو منتخب کریں" : "Select Page"}</span>
+                      </button>
+                    )}
+                    <span>
+                      {filteredClassRoster.length} {isRtl ? "از" : "of"} {classProfileAllStudents.length}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Bulk Transfer Strip (Visible when >= 1 student selected) */}
+                {selectedRosterIds.length > 0 && (
+                  <div className="p-3.5 sm:p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="text-xs font-bold text-[#064E3B] flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-[#064E3B] flex-shrink-0" />
+                      <span>
+                        {isRtl
+                          ? `${selectedRosterIds.length} طلبہ منتقلی کے لیے منتخب`
+                          : `${selectedRosterIds.length} student(s) selected for bulk transfer`}
+                      </span>
+                    </div>
+
+                    {otherTargetClasses.length === 0 ? (
+                      <span className="text-xs text-amber-800 font-semibold">
+                        {isRtl
+                          ? "منتقلی کے لیے کوئی دوسری کلاس دستیاب نہیں ہے۔"
+                          : "Create another class/section first to transfer students."}
+                      </span>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          value={rosterBulkTargetClassId}
+                          onChange={(e) => setRosterBulkTargetClassId(e.target.value)}
+                          className="px-3 py-2 min-h-[44px] rounded-xl border border-emerald-300 bg-white text-xs font-bold text-slate-800 cursor-pointer"
+                        >
+                          {otherTargetClasses.map((cls) => (
+                            <option key={cls.id} value={cls.id}>
+                              {cls.name} ({cls.section})
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={handleRosterBulkTransfer}
+                          disabled={!rosterBulkTargetClassId}
+                          className="px-4 py-2 min-h-[44px] rounded-xl bg-[#064E3B] hover:bg-[#053D2E] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <ArrowRightLeft className="w-3.5 h-3.5" />
+                          <span>{isRtl ? "منتقل کریں" : "Transfer Selected"}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedRosterIds([])}
+                          className="px-3 py-2 min-h-[44px] rounded-xl bg-white border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
+                        >
+                          {isRtl ? "صاف کریں" : "Clear"}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Enrolled Students Roster List (10 per page) */}
+                {classProfileAllStudents.length === 0 ? (
+                  <div className="p-10 rounded-2xl bg-white border border-slate-200 text-center space-y-3">
+                    <Users className="w-9 h-9 text-slate-300 mx-auto" />
+                    <div className="text-sm font-bold text-slate-700">
+                      {isRtl ? "اس کلاس میں ابھی کوئی طالب علم نہیں" : "No Enrolled Students in This Class"}
+                    </div>
+                    <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                      {isRtl
+                        ? "طالب علم داخل کرنے کے لیے اوپر داخلہ بٹن دبائیں، یا اس خالی کلاس کو حذف کریں۔"
+                        : "Admit a new student to this class or transfer students here from another section."}
+                    </p>
+                  </div>
+                ) : filteredClassRoster.length === 0 ? (
+                  <div className="p-8 rounded-2xl bg-white border border-slate-200 text-center space-y-2">
+                    <div className="text-xs font-bold text-slate-700">
+                      {isRtl ? "تلاش سے کوئی طالب علم نہیں ملا" : "No students match your search"}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setClassRosterSearchQuery("")}
+                      className="px-4 py-2 min-h-[44px] rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 cursor-pointer"
+                    >
+                      {isRtl ? "تلاش صاف کریں" : "Clear Search"}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden shadow-2xs">
+                    {paginatedClassRoster.map((st) => {
+                      const isChecked = selectedRosterIds.includes(st.id);
+                      const isInactive = (st.status || "ACTIVE") !== "ACTIVE";
+                      return (
+                        <div
+                          key={st.id}
+                          className={`p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                            isChecked ? "bg-emerald-50/50" : "hover:bg-slate-50/60"
+                          }`}
+                        >
+                          {/* Selection + Roll # + Name + Parent Contact */}
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSelectedRosterIds((prev) =>
+                                  prev.includes(st.id)
+                                    ? prev.filter((id) => id !== st.id)
+                                    : [...prev, st.id]
+                                )
+                              }
+                              className="w-10 h-11 min-h-[44px] flex items-center justify-center text-slate-500 hover:text-[#064E3B] cursor-pointer flex-shrink-0"
+                              aria-label={`Select ${st.name}`}
+                            >
+                              {isChecked ? (
+                                <CheckSquare className="w-4 h-4 text-[#064E3B]" />
+                              ) : (
+                                <Square className="w-4 h-4 text-slate-400" />
+                              )}
+                            </button>
+
+                            <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center font-extrabold text-xs text-slate-700 flex-shrink-0">
+                              #{st.roll_no}
+                            </div>
+
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedStudentForProfile(st)}
+                                  className="font-bold text-slate-900 hover:text-[#064E3B] hover:underline text-sm truncate text-start cursor-pointer"
+                                >
+                                  {st.name}
+                                </button>
+                                {isInactive && (
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-bold">
+                                    {st.status}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                <span className="font-mono">{st.student_id}</span>
+                                <span>•</span>
+                                <span>
+                                  {st.parent_whatsapp ? `Parent: ${st.parent_whatsapp}` : "No parent contact"}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Per-Student Actions: Edit, Transfer Class, Delete */}
+                          <div className="flex items-center justify-end gap-1.5 flex-shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => openEditStudentModal(st)}
+                              className="px-3 py-2 min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                              title={isRtl ? "طالب علم میں ترمیم کریں" : "Edit Student"}
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>{isRtl ? "ترمیم" : "Edit"}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openTransferStudentModal(st)}
+                              disabled={otherTargetClasses.length === 0}
+                              className={`px-3 py-2 min-h-[44px] rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+                                otherTargetClasses.length === 0
+                                  ? "border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed"
+                                  : "border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-[#064E3B] cursor-pointer"
+                              }`}
+                              title={isRtl ? "دوسری کلاس میں منتقل کریں" : "Transfer Class / Section"}
+                            >
+                              <ArrowRightLeft className="w-3.5 h-3.5" />
+                              <span>{isRtl ? "منتقل" : "Transfer"}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setConfirmDeleteModal({
+                                  type: "STUDENT",
+                                  id: st.id,
+                                  title: isRtl
+                                    ? `کیا ${st.name} کو حذف کریں؟`
+                                    : `Delete Student "${st.name}"?`,
+                                  description: isRtl
+                                    ? `یہ ریکارڈ اور اس کا پورٹل لاگ ان مستقل طور پر حذف ہو جائے گا۔`
+                                    : `This permanently removes ${st.name} (Roll #${st.roll_no}) from ${selectedClassProfile.name} (${selectedClassProfile.section}) and revokes parent portal access.`,
+                                })
+                              }
+                              className="min-h-[44px] min-w-[44px] rounded-xl border border-rose-200 bg-white hover:bg-rose-50 text-rose-600 flex items-center justify-center cursor-pointer"
+                              title={isRtl ? "طالب علم حذف کریں" : "Delete Student"}
+                              aria-label={`Delete ${st.name}`}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <PaginationControls
+                  currentPage={classRosterPage}
+                  totalItems={filteredClassRoster.length}
+                  pageSize={PAGE_SIZE}
+                  onPageChange={setClassRosterPage}
+                  isRtl={isRtl}
+                />
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* MODAL: EDIT CLASS */}
+      {editingClassModal && (
+        <div className="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overscroll-contain">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain m-2 p-5 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="font-bold text-slate-900 text-base">
+                {isRtl ? "کلاس کی تفصیلات میں ترمیم کریں" : "Edit Class / Section"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditClassError(null);
+                  setEditingClassModal(null);
+                }}
+                className="w-9 h-9 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-base font-semibold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            {editClassError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-rose-600 flex-shrink-0" />
+                <span>{editClassError}</span>
+              </div>
+            )}
+            <form onSubmit={handleSaveEditClass} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {isRtl ? "کلاس کا نام *" : "Class / Grade Name *"}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editingClassModal.name}
+                  onChange={(e) => {
+                    setEditingClassModal({ ...editingClassModal, name: e.target.value });
+                    if (editClassError) setEditClassError(null);
+                  }}
+                  className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {isRtl ? "سیکشن *" : "Section *"}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editingClassModal.section}
+                  onChange={(e) => {
+                    setEditingClassModal({ ...editingClassModal, section: e.target.value });
+                    if (editClassError) setEditClassError(null);
+                  }}
+                  className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {isRtl ? "کلاس ٹیچر" : "In-Charge Teacher"}
+                </label>
+                <input
+                  type="text"
+                  list="active-teachers-edit-list"
+                  placeholder={isRtl ? "مثلاً سر کامران" : "e.g. Sir Kamran (or leave blank for Unassigned)"}
+                  value={editingClassModal.class_teacher_name}
+                  onChange={(e) =>
+                    setEditingClassModal({ ...editingClassModal, class_teacher_name: e.target.value })
+                  }
+                  className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20"
+                />
+                <datalist id="active-teachers-edit-list">
+                  {staffList
+                    .filter((s) => s.role === "TEACHER" && (s.status || "ACTIVE") === "ACTIVE")
+                    .map((tItem) => (
+                      <option key={tItem.id} value={tItem.name} />
+                    ))}
+                </datalist>
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditClassError(null);
+                    setEditingClassModal(null);
+                  }}
+                  className="px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
+                >
+                  {isRtl ? "منسوخ" : "Cancel"}
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 min-h-[44px] rounded-xl bg-[#064E3B] hover:bg-[#053D2E] text-white text-xs font-bold shadow-2xs cursor-pointer"
+                >
+                  {isRtl ? "تبدیلیاں محفوظ کریں" : "Save Changes"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: BLOCKED DELETE GUARD FOR NON-EMPTY CLASS */}
+      {blockedDeleteClassModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md p-6 bg-white rounded-2xl border border-slate-200 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center flex-shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="font-bold text-slate-900 text-base">
+                  {isRtl
+                    ? "طلبہ کی موجودگی میں کلاس حذف نہیں ہو سکتی"
+                    : "Cannot Delete Class with Enrolled Students"}
+                </h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  {isRtl
+                    ? `${blockedDeleteClassModal.classItem.name} (سیکشن ${blockedDeleteClassModal.classItem.section}) میں اس وقت ${blockedDeleteClassModal.enrolledCount} طلبہ رجسٹرڈ ہیں۔ کلاس حذف کرنے سے پہلے ان طلبہ کو دوسری کلاس میں منتقل کریں یا حذف کریں۔`
+                    : `${blockedDeleteClassModal.classItem.name} (Section ${blockedDeleteClassModal.classItem.section}) still has ${blockedDeleteClassModal.enrolledCount} enrolled student(s). Transfer or remove all enrolled students first so no student records are orphaned.`}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setBlockedDeleteClassModal(null)}
+                className="px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
+              >
+                {isRtl ? "بند کریں" : "Close"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = blockedDeleteClassModal.classItem;
+                  setBlockedDeleteClassModal(null);
+                  openClassProfile(target);
+                }}
+                className="px-4 py-2.5 min-h-[44px] rounded-xl bg-[#064E3B] hover:bg-[#053D2E] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <ArrowRightLeft className="w-3.5 h-3.5" />
+                <span>{isRtl ? "روسٹر کھولیں اور طلبہ منتقل کریں" : "Open Roster & Transfer Students"}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: EDIT STUDENT DETAILS */}
+      {editingStudentModal && (
+        <div className="fixed inset-0 z-[60] bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overscroll-contain">
+          <div className="w-full max-w-md p-5 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="font-bold text-slate-900 text-base">
+                {isRtl ? "طالب علم کی معلومات میں ترمیم کریں" : "Edit Student Details"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingStudentModal(null)}
+                className="w-9 h-9 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-base font-semibold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            {editStudentError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                {editStudentError}
+              </div>
+            )}
+            <form onSubmit={handleSaveEditStudent} className="space-y-3.5 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  {isRtl ? "طالب علم کا نام *" : "Student Full Name *"}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editingStudentModal.name}
+                  onChange={(e) =>
+                    setEditingStudentModal({ ...editingStudentModal, name: e.target.value })
+                  }
+                  className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    {isRtl ? "رول نمبر *" : "Roll Number *"}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editingStudentModal.roll_no}
+                    onChange={(e) =>
+                      setEditingStudentModal({ ...editingStudentModal, roll_no: e.target.value })
+                    }
+                    className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    {isRtl ? "ماہانہ فیس (PKR)" : "Monthly Fee (PKR)"}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={editingStudentModal.monthly_fee}
+                    onChange={(e) =>
+                      setEditingStudentModal({
+                        ...editingStudentModal,
+                        monthly_fee: Number(e.target.value),
+                      })
+                    }
+                    className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  {isRtl ? "والدین کا واٹس ایپ نمبر" : "Parent WhatsApp / Phone"}
+                </label>
+                <input
+                  type="text"
+                  value={editingStudentModal.parent_whatsapp}
+                  onChange={(e) =>
+                    setEditingStudentModal({
+                      ...editingStudentModal,
+                      parent_whatsapp: e.target.value,
+                    })
+                  }
+                  placeholder="e.g. 0300-1234567"
+                  className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setEditingStudentModal(null)}
+                  className="px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
+                >
+                  {isRtl ? "منسوخ" : "Cancel"}
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 min-h-[44px] rounded-xl bg-[#064E3B] hover:bg-[#053D2E] text-white text-xs font-bold cursor-pointer"
+                >
+                  {isRtl ? "محفوظ کریں" : "Save Student"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: TRANSFER SINGLE STUDENT TO ANOTHER CLASS / SECTION */}
+      {transferStudentModal && (
+        <div className="fixed inset-0 z-[60] bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overscroll-contain">
+          <div className="w-full max-w-md p-5 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-bold text-slate-900 text-base">
+                  {isRtl ? "طالب علم کو دوسری کلاس میں منتقل کریں" : "Transfer Class / Section"}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {transferStudentModal.student.name} ({transferStudentModal.student.class_name} • Section{" "}
+                  {transferStudentModal.student.section})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTransferStudentModal(null)}
+                className="w-9 h-9 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-base font-semibold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            {transferStudentError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                {transferStudentError}
+              </div>
+            )}
+            <form onSubmit={handleConfirmSingleStudentTransfer} className="space-y-4 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  {isRtl ? "نئی کلاس / سیکشن منتخب کریں *" : "Destination Class / Section *"}
+                </label>
+                <select
+                  required
+                  value={transferStudentModal.targetClassId}
+                  onChange={(e) =>
+                    setTransferStudentModal({ ...transferStudentModal, targetClassId: e.target.value })
+                  }
+                  className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 bg-white font-semibold text-slate-900 cursor-pointer"
+                >
+                  {classesList
+                    .filter((c) => c.id !== transferStudentModal.student.class_id)
+                    .map((cls) => (
+                      <option key={cls.id} value={cls.id}>
+                        {cls.name} (Section {cls.section})
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  {isRtl ? "نیا رول نمبر (اختیاری)" : "Roll Number in New Class"}
+                </label>
+                <input
+                  type="text"
+                  value={transferStudentModal.newRollNo}
+                  onChange={(e) =>
+                    setTransferStudentModal({ ...transferStudentModal, newRollNo: e.target.value })
+                  }
+                  className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setTransferStudentModal(null)}
+                  className="px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
+                >
+                  {isRtl ? "منسوخ" : "Cancel"}
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 min-h-[44px] rounded-xl bg-[#064E3B] hover:bg-[#053D2E] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ArrowRightLeft className="w-3.5 h-3.5" />
+                  <span>{isRtl ? "منتقل کریں" : "Confirm Transfer"}</span>
                 </button>
               </div>
             </form>
@@ -7165,7 +8361,7 @@ export default function PrincipalDashboard() {
 
       {/* MODAL: ADMIT STUDENT */}
       {showStudentModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overscroll-contain">
+        <div className="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overscroll-contain">
           <div className="w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain m-2 p-5 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="font-bold text-slate-900 text-base">Admit Student & Link Parent</h3>
