@@ -758,9 +758,32 @@ export default function PrincipalDashboard() {
   }, [studentsList, studentClassFilter, studentStatusFilter, studentSearchQuery]);
 
   const paginatedStudents = useMemo(() => {
-    const start = (studentsPage - 1) * PAGE_SIZE;
+    const totalPages = Math.max(1, Math.ceil(filteredStudents.length / PAGE_SIZE));
+    const safePage = Math.min(Math.max(1, studentsPage), totalPages);
+    const start = (safePage - 1) * PAGE_SIZE;
     return filteredStudents.slice(start, start + PAGE_SIZE);
   }, [filteredStudents, studentsPage]);
+
+  const studentDirectoryStats = useMemo(() => {
+    const byClass: Record<string, number> = {};
+    let active = 0;
+    let suspended = 0;
+    let inactive = 0;
+    for (const s of studentsList) {
+      byClass[s.class_id] = (byClass[s.class_id] || 0) + 1;
+      const st = (s.status as AccountStatus) || "ACTIVE";
+      if (st === "SUSPENDED") suspended += 1;
+      else if (st === "INACTIVE") inactive += 1;
+      else active += 1;
+    }
+    return {
+      total: studentsList.length,
+      active,
+      suspended,
+      inactive,
+      byClass,
+    };
+  }, [studentsList]);
 
   const filteredFeeRecords = useMemo(() => {
     const q = feeSearchQuery.trim().toLowerCase();
@@ -1891,12 +1914,14 @@ export default function PrincipalDashboard() {
     window.addEventListener("attendlix:attendance-updated", handleLiveSync);
     window.addEventListener("attendlix:periods-updated", handleLiveSync);
     window.addEventListener("attendlix:announcements-updated", handleLiveSync);
+    window.addEventListener("attendlix:students-updated", handleLiveSync);
     window.addEventListener("storage", handleLiveSync);
     return () => {
       window.removeEventListener("attendlix:fees-updated", handleLiveSync);
       window.removeEventListener("attendlix:attendance-updated", handleLiveSync);
       window.removeEventListener("attendlix:periods-updated", handleLiveSync);
       window.removeEventListener("attendlix:announcements-updated", handleLiveSync);
+      window.removeEventListener("attendlix:students-updated", handleLiveSync);
       window.removeEventListener("storage", handleLiveSync);
     };
   }, []);
@@ -5290,572 +5315,649 @@ export default function PrincipalDashboard() {
         )}
 
         {/* ========================================================================= */}
-        {/* TAB 5: STUDENT ADMISSIONS (PRINCIPAL ONLY) */}
+        {/* TAB 5: STUDENT ADMISSIONS (PRINCIPAL ONLY — CALM ROSTER & CLASS DROPDOWN) */}
         {/* ========================================================================= */}
-        {activeTab === "students" && !isAccountant && (
-          <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">Student Admissions</h2>
-                <p className="text-xs sm:text-sm text-slate-500">
-                  Register new students, assign classes, and link parents via WhatsApp for instant attendance & fee notices.
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleOpenPromoteModal}
-                  className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-2xs flex items-center gap-1.5 transition-all cursor-pointer"
-                  title="Bulk promote students from one class to next grade"
-                >
-                  <TrendingUp className="w-4 h-4" />
-                  <span>{isRtl ? "کلاس پروموٹ کریں" : "Promote Class"}</span>
-                </button>
-                <button
-                  onClick={() => {
-                    setCreatedStudentCreds(null);
-                    setShowStudentModal(true);
-                  }}
-                  className="px-4 py-2.5 rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-semibold text-xs shadow-2xs flex items-center gap-1.5 min-h-[44px] transition-all cursor-pointer"
-                >
-                  <UserPlus className="w-4 h-4 text-emerald-300" />
-                  <span>Admit New Student</span>
-                </button>
-              </div>
-            </div>
+        {activeTab === "students" && !isAccountant && (() => {
+          const hasActiveStudentFilter =
+            studentClassFilter !== "ALL" ||
+            studentStatusFilter !== "ALL" ||
+            studentSearchQuery.trim() !== "";
 
-            {promotionNotice && (
-              <div className="p-3.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs font-semibold flex items-center justify-between gap-2 shadow-2xs">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-indigo-600 flex-shrink-0" />
-                  <span>{promotionNotice}</span>
-                </div>
-                <button
-                  onClick={() => setPromotionNotice(null)}
-                  className="text-indigo-700 hover:text-indigo-900 text-xs font-bold cursor-pointer"
-                >
-                  ✕
-                </button>
-              </div>
-            )}
+          const getStatusSelectStyles = (st: AccountStatus) => {
+            if (st === "SUSPENDED") {
+              return "bg-rose-50 text-rose-700 border-rose-200 focus:ring-rose-500/20";
+            }
+            if (st === "INACTIVE") {
+              return "bg-amber-50 text-amber-800 border-amber-200 focus:ring-amber-500/20";
+            }
+            return "bg-emerald-50 text-[#064E3B] border-emerald-200 focus:ring-[#10B981]/25";
+          };
 
-            {createdStudentCreds && (
-              <div className="p-5 rounded-2xl bg-emerald-50 border-2 border-emerald-500/50 shadow-sm space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-                    <span className="font-bold text-emerald-950 text-sm">
-                      Student Admitted! Parent WhatsApp Linked.
+          const getInitials = (name: string) => {
+            const parts = (name || "").trim().split(/\s+/).filter(Boolean);
+            if (parts.length >= 2) {
+              return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+            }
+            return (name || "ST").substring(0, 2).toUpperCase();
+          };
+
+          return (
+            <div className="space-y-5">
+              {/* 1. Clean Top Header */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
+                      <GraduationCap className="w-5 h-5 sm:w-6 sm:h-6 text-[#064E3B] flex-shrink-0" />
+                      <span>{isRtl ? "داخلہ طلبہ" : "Student Admissions"}</span>
+                    </h2>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-[#064E3B] text-xs font-bold tabular-nums">
+                      {hasActiveStudentFilter
+                        ? isRtl
+                          ? `${filteredStudents.length} / ${studentDirectoryStats.total} طلبہ`
+                          : `${filteredStudents.length} / ${studentDirectoryStats.total} Shown`
+                        : isRtl
+                        ? `${studentDirectoryStats.total} کل طلبہ`
+                        : `${studentDirectoryStats.total} Students`}
                     </span>
                   </div>
-                  <button
-                    onClick={() => setCreatedStudentCreds(null)}
-                    className="text-xs text-slate-500 hover:text-slate-800"
-                  >
-                    Dismiss
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-white p-4 rounded-xl border border-emerald-200 text-xs">
-                  <div>
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Student Name</span>
-                    <span className="font-bold text-slate-900">
-                      {createdStudentCreds.student.name} (Roll #{createdStudentCreds.student.roll_no})
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Class & Section</span>
-                    <span className="font-bold text-slate-800">
-                      {createdStudentCreds.student.class_name} - {createdStudentCreds.student.section}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Student Login ID</span>
-                    <span className="font-mono font-bold text-slate-900">
-                      {createdStudentCreds.student.student_id}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Password</span>
-                    <span className="font-mono font-bold text-emerald-600">{createdStudentCreds.rawPassword}</span>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3 pt-1">
-                  <a
-                    href={formatWhatsAppUrl(
-                      createdStudentCreds.student.parent_whatsapp,
-                      `Mohtaram Parent,\n${createdStudentCreds.student.name} ki admission ${schoolData?.name} mein confirm ho chuki hai.\n\nStudent Portal:\nURL: https://attendlix.vercel.app/login\nStudent ID: ${createdStudentCreds.student.student_id}\nPassword: ${createdStudentCreds.rawPassword}\n\nHazri aur fees ke updates is WhatsApp par mosool honge.`
-                    )}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-white font-semibold text-xs flex items-center gap-2 shadow-2xs"
-                  >
-                    <MessageSquare className="w-3.5 h-3.5" />
-                    <span>Send Welcome Notice on WhatsApp</span>
-                  </a>
-
-                  <button
-                    onClick={() =>
-                      copyToClipboard(
-                        `Attendlix Student Credentials:\nStudent: ${createdStudentCreds.student.name}\nID: ${createdStudentCreds.student.student_id}\nPassword: ${createdStudentCreds.rawPassword}`,
-                        "student-copy"
-                      )
-                    }
-                    className="px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center gap-1.5"
-                  >
-                    {copiedKey === "student-copy" ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Copied!</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>Copy Credentials</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {directoryActionNotice && (
-              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center justify-between gap-2 shadow-2xs">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                  <span>{directoryActionNotice}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setDirectoryActionNotice(null)}
-                  className="text-emerald-700 hover:text-emerald-900 text-xs font-bold cursor-pointer"
-                >
-                  ✕
-                </button>
-              </div>
-            )}
-
-            {/* Complete Student Directory Controls: Total Counter, Search Bar, Class Pills, Status Filter */}
-            {studentsList.length > 0 && (
-              <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                  {/* Instant Student Search Bar */}
-                  <div className="relative flex-1 max-w-md">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3 rtl:left-auto rtl:right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={studentSearchQuery}
-                      onChange={(e) => setStudentSearchQuery(e.target.value)}
-                      placeholder={
-                        isRtl
-                          ? "نام، رول نمبر، طالب علم آئی ڈی یا واٹس ایپ تلاش کریں..."
-                          : "Search by name, roll no, student ID, or WhatsApp..."
-                      }
-                      className="w-full pl-9 pr-9 rtl:pl-9 rtl:pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 min-h-[44px]"
-                    />
-                    {studentSearchQuery && (
-                      <button
-                        type="button"
-                        onClick={() => setStudentSearchQuery("")}
-                        className="absolute right-3 rtl:right-auto rtl:left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
-                      >
-                        ✕
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Total & Filtered Students Counter */}
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <div className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center gap-1.5">
-                      <GraduationCap className="w-4 h-4 text-emerald-600" />
-                      <span>
-                        {isRtl ? "کل طلبہ:" : "Total Students:"} {studentsList.length}
-                      </span>
-                    </div>
-                    {(studentClassFilter !== "ALL" ||
-                      studentStatusFilter !== "ALL" ||
-                      studentSearchQuery.trim() !== "") && (
-                      <div className="px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs font-bold">
-                        Filtered: {filteredStudents.length}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Interactive Class Filter Pills */}
-                <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none py-1 border-t border-slate-100 pt-2.5">
-                  <span className="text-[11px] font-bold uppercase text-slate-400 mr-1 flex-shrink-0">
-                    {isRtl ? "کلاس:" : "Class:"}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setStudentClassFilter("ALL")}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex-shrink-0 min-h-[36px] cursor-pointer ${
-                      studentClassFilter === "ALL"
-                        ? "bg-[#0B3B2E] text-white shadow-2xs"
-                        : "bg-slate-100 text-slate-600 hover:bg-slate-200/80"
-                    }`}
-                  >
-                    All ({studentsList.length})
-                  </button>
-                  {classesList.map((cls) => {
-                    const countInCls = studentsList.filter((s) => s.class_id === cls.id).length;
-                    const active = studentClassFilter === cls.id;
-                    return (
-                      <button
-                        key={cls.id}
-                        type="button"
-                        onClick={() => setStudentClassFilter(cls.id)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex-shrink-0 min-h-[36px] cursor-pointer ${
-                          active
-                            ? "bg-[#0B3B2E] text-white shadow-2xs"
-                            : "bg-slate-100 text-slate-600 hover:bg-slate-200/80"
-                        }`}
-                      >
-                        {cls.name} - {cls.section} ({countInCls})
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Status Filter Pills */}
-                <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none py-0.5 border-t border-slate-100 pt-2">
-                  <span className="text-[11px] font-bold uppercase text-slate-400 mr-1 flex-shrink-0">Status:</span>
-                  {(
-                    [
-                      { id: "ALL", label: `All (${studentsList.length})` },
-                      {
-                        id: "ACTIVE",
-                        label: `Active (${studentsList.filter((s) => (s.status || "ACTIVE") === "ACTIVE").length})`,
-                      },
-                      {
-                        id: "SUSPENDED",
-                        label: `Suspended (${studentsList.filter((s) => s.status === "SUSPENDED").length})`,
-                      },
-                      {
-                        id: "INACTIVE",
-                        label: `Inactive (${studentsList.filter((s) => s.status === "INACTIVE").length})`,
-                      },
-                    ] as const
-                  ).map((stFilter) => {
-                    const active = studentStatusFilter === stFilter.id;
-                    return (
-                      <button
-                        key={stFilter.id}
-                        type="button"
-                        onClick={() => setStudentStatusFilter(stFilter.id)}
-                        className={`px-3 py-1 rounded-xl text-[11px] font-bold transition-all whitespace-nowrap flex-shrink-0 min-h-[34px] cursor-pointer ${
-                          active
-                            ? "bg-slate-900 text-white shadow-2xs"
-                            : "bg-slate-100 text-slate-600 hover:bg-slate-200/80"
-                        }`}
-                      >
-                        {stFilter.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Students List (Empty State or Mobile Cards / Desktop Table) */}
-            {studentsList.length === 0 ? (
-              <div className="p-8 sm:p-12 rounded-2xl bg-white border border-slate-200 text-center space-y-4 shadow-2xs">
-                <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
-                  <GraduationCap className="w-7 h-7" />
-                </div>
-                <div className="max-w-md mx-auto space-y-1">
-                  <h3 className="font-bold text-slate-900 text-base">
-                    {isRtl ? "ابھی تک کوئی طالب علم داخل نہیں ہوا" : "No Students Enrolled Yet"}
-                  </h3>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs sm:text-sm text-slate-500 mt-1">
                     {isRtl
-                      ? "نئے طالب علم کو داخل کریں تاکہ ان کا لاگ ان آئی ڈی بنے اور والدین کے واٹس ایپ پر نوٹس بھیجے جا سکیں۔"
-                      : "Admit your first student to automatically generate credentials, link parent WhatsApp numbers, and track academic records."}
+                      ? "نئے طلبہ داخل کریں، کلاس لسٹ سنبھالیں اور حاضری و فیس کے لیے والدین کا واٹس ایپ لنک کریں۔"
+                      : "Register new students, manage class rosters, and link parents via WhatsApp for attendance & fee notices."}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCreatedStudentCreds(null);
-                    setShowStudentModal(true);
-                  }}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-bold text-xs min-h-[44px] shadow-sm transition-all cursor-pointer"
-                >
-                  <UserPlus className="w-4 h-4 text-emerald-300" />
-                  <span>{isRtl ? "+ پہلا طالب علم داخل کریں" : "+ Admit First Student"}</span>
-                </button>
+
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleOpenPromoteModal}
+                    className="px-4 py-2.5 min-h-[44px] rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 hover:border-[#047857]/40 font-semibold text-xs sm:text-sm shadow-2xs inline-flex items-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer"
+                    title={isRtl ? "طلباء کو اگلی کلاس میں پروموٹ کریں" : "Bulk promote students from one class to next grade"}
+                  >
+                    <TrendingUp className="w-4 h-4 text-[#047857]" />
+                    <span>{isRtl ? "کلاس پروموٹ کریں" : "Promote Class"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCreatedStudentCreds(null);
+                      setShowStudentModal(true);
+                    }}
+                    className="px-4 py-2.5 min-h-[44px] rounded-xl bg-[#064E3B] hover:bg-[#053E2F] text-white font-semibold text-xs sm:text-sm shadow-2xs inline-flex items-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer"
+                  >
+                    <UserPlus className="w-4 h-4 text-emerald-300" />
+                    <span>{isRtl ? "+ نیا طالب علم داخل کریں" : "+ Admit New Student"}</span>
+                  </button>
+                </div>
               </div>
-            ) : filteredStudents.length === 0 ? (
-              <div className="p-10 rounded-2xl bg-white border border-slate-200 text-center space-y-2 shadow-2xs">
-                <Search className="w-8 h-8 text-slate-300 mx-auto" />
-                <p className="text-sm font-semibold text-slate-600">
-                  No students match your current search or filter selection.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStudentSearchQuery("");
-                    setStudentClassFilter("ALL");
-                    setStudentStatusFilter("ALL");
-                  }}
-                  className="text-xs font-bold text-emerald-700 hover:underline cursor-pointer"
-                >
-                  Clear all filters
-                </button>
-              </div>
-            ) : (
-              <>
-                {/* 1. Mobile Cards (< 768px) */}
-                <div className="space-y-3 block md:hidden">
-                  {paginatedStudents.map((std) => {
-                    const curStatus: AccountStatus = (std.status as AccountStatus) || "ACTIVE";
-                    return (
-                      <div
-                        key={std.id}
-                        className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-3"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2.5">
+
+              {promotionNotice && (
+                <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs font-semibold flex items-center justify-between gap-2 shadow-2xs">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-[#064E3B] flex-shrink-0" />
+                    <span>{promotionNotice}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPromotionNotice(null)}
+                    className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-[#064E3B] hover:bg-emerald-100 text-xs font-bold cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              )}
+
+              {createdStudentCreds && (
+                <div className="p-5 rounded-2xl bg-emerald-50 border border-emerald-200 shadow-2xs space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 className="w-5 h-5 text-[#064E3B]" />
+                      <span className="font-bold text-emerald-950 text-sm">
+                        {isRtl ? "طالب علم کا داخلہ مکمل! والدین کا واٹس ایپ لنک ہو گیا۔" : "Student Admitted! Parent WhatsApp Linked."}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setCreatedStudentCreds(null)}
+                      className="text-xs font-semibold text-slate-600 hover:text-slate-900 min-h-[36px] px-2 cursor-pointer"
+                    >
+                      {isRtl ? "بند کریں" : "Dismiss"}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-white p-4 rounded-xl border border-emerald-200/80 text-xs">
+                    <div>
+                      <span className="text-slate-400 block text-[10px] uppercase font-bold">
+                        {isRtl ? "طالب علم کا نام" : "Student Name"}
+                      </span>
+                      <span className="font-bold text-slate-900">
+                        {createdStudentCreds.student.name} (Roll #{createdStudentCreds.student.roll_no})
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block text-[10px] uppercase font-bold">
+                        {isRtl ? "کلاس اور سیکشن" : "Class & Section"}
+                      </span>
+                      <span className="font-bold text-slate-800">
+                        {createdStudentCreds.student.class_name} - {createdStudentCreds.student.section}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block text-[10px] uppercase font-bold">
+                        {isRtl ? "لاگ ان آئی ڈی" : "Student Login ID"}
+                      </span>
+                      <span dir="ltr" className="font-mono font-bold text-slate-900">
+                        {createdStudentCreds.student.student_id}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block text-[10px] uppercase font-bold">
+                        {isRtl ? "پاس ورڈ" : "Password"}
+                      </span>
+                      <span dir="ltr" className="font-mono font-bold text-[#047857]">
+                        {createdStudentCreds.rawPassword}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <a
+                      href={formatWhatsAppUrl(
+                        createdStudentCreds.student.parent_whatsapp,
+                        `Mohtaram Parent,\n${createdStudentCreds.student.name} ki admission ${schoolData?.name} mein confirm ho chuki hai.\n\nStudent Portal:\nURL: https://attendlix.vercel.app/login\nStudent ID: ${createdStudentCreds.student.student_id}\nPassword: ${createdStudentCreds.rawPassword}\n\nHazri aur fees ke updates is WhatsApp par mosool honge.`
+                      )}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-4 py-2 min-h-[44px] rounded-xl bg-[#064E3B] hover:bg-[#053E2F] text-white font-semibold text-xs inline-flex items-center gap-2 shadow-2xs"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5 text-emerald-300" />
+                      <span>{isRtl ? "واٹس ایپ پر خوش آمدید نوٹس بھیجیں" : "Send Welcome Notice on WhatsApp"}</span>
+                    </a>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        copyToClipboard(
+                          `Attendlix Student Credentials:\nStudent: ${createdStudentCreds.student.name}\nID: ${createdStudentCreds.student.student_id}\nPassword: ${createdStudentCreds.rawPassword}`,
+                          "student-copy"
+                        )
+                      }
+                      className="px-3.5 py-2 min-h-[44px] rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      {copiedKey === "student-copy" ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-[#047857]" />
+                          <span>{isRtl ? "کاپی ہو گیا!" : "Copied!"}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>{isRtl ? "لاگ ان تفصیلات کاپی کریں" : "Copy Credentials"}</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {directoryActionNotice && (
+                <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs font-semibold flex items-center justify-between gap-2 shadow-2xs">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-[#064E3B] flex-shrink-0" />
+                    <span>{directoryActionNotice}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDirectoryActionNotice(null)}
+                    className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-[#064E3B] hover:bg-emerald-100 text-xs font-bold cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              )}
+
+              {/* 2. Single Unified Filter Toolbar (Search + Class Dropdown + Status Pills) */}
+              {studentsList.length > 0 && (
+                <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
+                  <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+                    {/* Left: Search Input + Class Dropdown */}
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1 min-w-0">
+                      <div className="relative flex-1 min-w-0">
+                        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 rtl:left-auto rtl:right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={studentSearchQuery}
+                          onChange={(e) => setStudentSearchQuery(e.target.value)}
+                          placeholder={
+                            isRtl
+                              ? "نام، رول نمبر، طالب علم آئی ڈی یا واٹس ایپ تلاش کریں..."
+                              : "Search by name, roll #, student ID, or WhatsApp..."
+                          }
+                          aria-label={isRtl ? "طلباء تلاش کریں" : "Search students"}
+                          className="w-full ps-10 pe-10 py-2 bg-[#F8FAFC] border border-slate-200 rounded-xl text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#10B981]/25 focus:border-[#064E3B] min-h-[44px] transition-colors"
+                        />
+                        {studentSearchQuery && (
+                          <button
+                            type="button"
+                            onClick={() => setStudentSearchQuery("")}
+                            className="absolute right-2 rtl:right-auto rtl:left-2 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-xs text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 font-bold cursor-pointer"
+                            aria-label={isRtl ? "تلاش صاف کریں" : "Clear search"}
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Accessible Class Dropdown */}
+                      <div className="relative sm:w-56 flex-shrink-0">
+                        <select
+                          value={studentClassFilter}
+                          onChange={(e) => setStudentClassFilter(e.target.value)}
+                          aria-label={isRtl ? "کلاس کے لحاظ سے فلٹر کریں" : "Filter by class"}
+                          className="w-full appearance-none ps-3.5 pe-9 py-2 min-h-[44px] text-xs font-semibold bg-[#F8FAFC] hover:bg-emerald-50/40 text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#10B981]/25 focus:border-[#064E3B] transition-colors cursor-pointer"
+                        >
+                          <option value="ALL">
+                            {isRtl
+                              ? `تمام کلاسز (${studentDirectoryStats.total})`
+                              : `All Classes (${studentDirectoryStats.total})`}
+                          </option>
+                          {classesList.map((cls) => {
+                            const countInCls = studentDirectoryStats.byClass[cls.id] || 0;
+                            return (
+                              <option key={cls.id} value={cls.id}>
+                                {cls.name} — {cls.section} ({countInCls})
+                              </option>
+                            );
+                          })}
+                        </select>
+                        <ChevronDown className="w-3.5 h-3.5 text-[#064E3B] absolute right-3 rtl:right-auto rtl:left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      </div>
+                    </div>
+
+                    {/* Right: Status Filter Pills + Optional Reset */}
+                    <div className="flex items-center justify-between xl:justify-end gap-2 flex-wrap">
+                      <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none py-0.5">
+                        {(
+                          [
+                            {
+                              id: "ALL",
+                              label: isRtl
+                                ? `تمام (${studentDirectoryStats.total})`
+                                : `All (${studentDirectoryStats.total})`,
+                            },
+                            {
+                              id: "ACTIVE",
+                              label: isRtl
+                                ? `فعال (${studentDirectoryStats.active})`
+                                : `Active (${studentDirectoryStats.active})`,
+                            },
+                            {
+                              id: "SUSPENDED",
+                              label: isRtl
+                                ? `معطل (${studentDirectoryStats.suspended})`
+                                : `Suspended (${studentDirectoryStats.suspended})`,
+                            },
+                            {
+                              id: "INACTIVE",
+                              label: isRtl
+                                ? `غیر فعال (${studentDirectoryStats.inactive})`
+                                : `Inactive (${studentDirectoryStats.inactive})`,
+                            },
+                          ] as const
+                        ).map((stFilter) => {
+                          const active = studentStatusFilter === stFilter.id;
+                          return (
                             <button
+                              key={stFilter.id}
                               type="button"
-                              onClick={() => setSelectedStudentForProfile(std)}
-                              className="flex-shrink-0 cursor-pointer hover:opacity-85 transition-opacity"
-                              title="View Student Profile"
+                              onClick={() => setStudentStatusFilter(stFilter.id)}
+                              className={`px-3 py-2 min-h-[44px] rounded-xl text-xs whitespace-nowrap transition-colors flex-shrink-0 cursor-pointer ${
+                                active
+                                  ? "bg-[#064E3B] text-white font-bold shadow-2xs"
+                                  : "bg-slate-100 text-slate-600 hover:bg-slate-200/80 font-semibold"
+                              }`}
                             >
-                              {std.avatar_url ? (
-                                <img
-                                  src={std.avatar_url}
-                                  alt={std.name}
-                                  className="w-9 h-9 rounded-full object-cover border border-slate-200"
-                                />
-                              ) : (
-                                <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 font-bold text-xs flex items-center justify-center">
-                                  {std.roll_no}
-                                </div>
-                              )}
+                              {stFilter.label}
                             </button>
-                            <div>
+                          );
+                        })}
+                      </div>
+
+                      {hasActiveStudentFilter && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStudentSearchQuery("");
+                            setStudentClassFilter("ALL");
+                            setStudentStatusFilter("ALL");
+                          }}
+                          className="min-h-[44px] px-2.5 text-xs font-bold text-[#064E3B] hover:underline cursor-pointer flex-shrink-0"
+                        >
+                          {isRtl ? "صاف کریں" : "Reset"}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 3. Students List (Empty State or Mobile Cards / Desktop Table, 10 Entries per Page) */}
+              {studentsList.length === 0 ? (
+                <div className="p-8 sm:p-12 rounded-2xl bg-white border border-slate-200/80 text-center space-y-4 shadow-2xs">
+                  <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 border border-emerald-100 text-[#064E3B] flex items-center justify-center">
+                    <GraduationCap className="w-7 h-7" />
+                  </div>
+                  <div className="max-w-md mx-auto space-y-1">
+                    <h3 className="font-bold text-slate-900 text-base">
+                      {isRtl ? "ابھی تک کوئی طالب علم داخل نہیں ہوا" : "No Students Enrolled Yet"}
+                    </h3>
+                    <p className="text-xs text-slate-500 leading-relaxed">
+                      {isRtl
+                        ? "نئے طالب علم کو داخل کریں تاکہ ان کا لاگ ان آئی ڈی بنے اور والدین کے واٹس ایپ پر نوٹس بھیجے جا سکیں۔"
+                        : "Admit your first student to automatically generate credentials, link parent WhatsApp numbers, and track academic records."}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCreatedStudentCreds(null);
+                      setShowStudentModal(true);
+                    }}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#064E3B] hover:bg-[#053E2F] text-white font-bold text-xs min-h-[44px] shadow-2xs transition-colors cursor-pointer"
+                  >
+                    <UserPlus className="w-4 h-4 text-emerald-300" />
+                    <span>{isRtl ? "+ پہلا طالب علم داخل کریں" : "+ Admit First Student"}</span>
+                  </button>
+                </div>
+              ) : filteredStudents.length === 0 ? (
+                <div className="p-10 rounded-2xl bg-white border border-slate-200/80 text-center space-y-3 shadow-2xs">
+                  <div className="w-11 h-11 rounded-2xl bg-slate-100 text-slate-400 mx-auto flex items-center justify-center">
+                    <Search className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-bold text-slate-800">
+                      {isRtl ? "کوئی طالب علم نہیں ملا" : "No Matching Students"}
+                    </p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {isRtl
+                        ? "منتخب کردہ کلاس، اسٹیٹس یا تلاش کے مطابق کوئی طالب علم موجود نہیں ہے۔"
+                        : "No students match your current search, class, or status filter."}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStudentSearchQuery("");
+                      setStudentClassFilter("ALL");
+                      setStudentStatusFilter("ALL");
+                    }}
+                    className="inline-flex items-center justify-center px-4 py-2 min-h-[44px] rounded-xl bg-[#064E3B] hover:bg-[#053E2F] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    {isRtl ? "تمام فلٹرز صاف کریں" : "Clear All Filters"}
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {/* Mobile Cards (< 768px) */}
+                  <div className="space-y-3 block md:hidden">
+                    {paginatedStudents.map((std) => {
+                      const curStatus: AccountStatus = (std.status as AccountStatus) || "ACTIVE";
+                      return (
+                        <div
+                          key={std.id}
+                          className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-3"
+                        >
+                          <div className="flex items-start justify-between gap-2.5">
+                            <div className="flex items-center gap-2.5 min-w-0">
                               <button
                                 type="button"
                                 onClick={() => setSelectedStudentForProfile(std)}
-                                className="font-extrabold text-slate-900 text-sm text-left cursor-pointer hover:text-emerald-700 hover:underline transition-colors block"
-                                title="View Student Profile"
+                                className="flex-shrink-0 cursor-pointer hover:opacity-85 transition-opacity"
+                                title={isRtl ? "پروفائل دیکھیں" : "View Student Profile"}
                               >
-                                {std.name}
+                                {std.avatar_url ? (
+                                  <img
+                                    src={std.avatar_url}
+                                    alt={std.name}
+                                    className="w-10 h-10 rounded-full object-cover border border-slate-200"
+                                  />
+                                ) : (
+                                  <div className="w-10 h-10 rounded-full bg-emerald-50 text-[#064E3B] font-bold text-xs flex items-center justify-center border border-emerald-200/80">
+                                    {getInitials(std.name)}
+                                  </div>
+                                )}
                               </button>
-                              <div className="text-xs text-slate-500 font-mono">
-                                Roll #{std.roll_no} • {std.student_id}
-                              </div>
-                            </div>
-                          </div>
-                          <div className="flex flex-col items-end gap-1">
-                            <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 text-[11px] font-semibold">
-                              {std.class_name} ({std.section})
-                            </span>
-                            {renderStatusBadge(curStatus)}
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between text-xs text-slate-600 pt-1 border-t border-slate-100">
-                          <span>Parent WhatsApp:</span>
-                          <span className="font-semibold font-mono text-slate-800">{std.parent_whatsapp}</span>
-                        </div>
-
-                        {/* Status Selector & Delete */}
-                        <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
-                          <select
-                            value={curStatus}
-                            onChange={(e) => handleChangeStudentStatus(std, e.target.value as AccountStatus)}
-                            className="flex-1 px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 min-h-[40px]"
-                            aria-label={`Change status for ${std.name}`}
-                          >
-                            <option value="ACTIVE">Status: Active</option>
-                            <option value="SUSPENDED">Status: Suspended</option>
-                            <option value="INACTIVE">Status: Inactive</option>
-                          </select>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setConfirmDeleteModal({
-                                type: "STUDENT",
-                                id: std.id,
-                                title: `Delete ${std.name}?`,
-                                description: `Permanently delete ${std.name} (${std.student_id}) from ${std.class_name} - ${std.section}? Pending portal access and unpaid fee vouchers will be removed.`,
-                              })
-                            }
-                            className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs flex items-center gap-1 min-h-[40px] cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>Delete</span>
-                          </button>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedStudentForProfile(std)}
-                            className="w-full py-2 px-3 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold text-xs flex items-center justify-center gap-1.5 min-h-[44px] transition-all shadow-2xs cursor-pointer"
-                          >
-                            <Eye className="w-3.5 h-3.5 text-slate-500" />
-                            <span>Show Profile</span>
-                          </button>
-                          {std.parent_whatsapp ? (
-                            <a
-                              href={formatWhatsAppUrl(
-                                std.parent_whatsapp,
-                                `Mohtaram Parent of ${std.name}, update from ${schoolData?.name}:`
-                              )}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="w-full py-2 px-3 rounded-xl bg-green-50 hover:bg-green-100 text-green-800 border border-green-200 font-bold text-xs flex items-center justify-center gap-1.5 min-h-[44px] transition-all"
-                            >
-                              <MessageSquare className="w-4 h-4 text-green-600" />
-                              <span>WhatsApp</span>
-                            </a>
-                          ) : (
-                            <div className="flex items-center justify-center text-xs text-slate-400">No Phone</div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* 2. Desktop Table (>= 768px) */}
-                <div className="hidden md:block bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
-                  <table className="w-full text-left text-xs sm:text-sm">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                      <tr>
-                        <th className="py-3 px-4 sm:px-5">Roll</th>
-                        <th className="py-3 px-3">Student Name</th>
-                        <th className="py-3 px-3">Class</th>
-                        <th className="py-3 px-3">ID & WhatsApp</th>
-                        <th className="py-3 px-3">Status</th>
-                        <th className="py-3 px-4 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {paginatedStudents.map((std) => {
-                        const curStatus: AccountStatus = (std.status as AccountStatus) || "ACTIVE";
-                        return (
-                          <tr key={std.id} className="hover:bg-slate-50/60 transition-colors">
-                            <td className="py-3.5 px-4 sm:px-5 font-bold text-slate-500">{std.roll_no}</td>
-                            <td className="py-3.5 px-3 font-bold text-slate-900">
-                              <div className="flex items-center gap-2.5">
+                              <div className="min-w-0">
                                 <button
                                   type="button"
                                   onClick={() => setSelectedStudentForProfile(std)}
-                                  className="flex-shrink-0 cursor-pointer hover:opacity-85 transition-opacity"
-                                  title="View Student Profile"
-                                >
-                                  {std.avatar_url ? (
-                                    <img
-                                      src={std.avatar_url}
-                                      alt={std.name}
-                                      className="w-7 h-7 rounded-full object-cover border border-slate-200"
-                                    />
-                                  ) : (
-                                    <div className="w-7 h-7 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px] flex items-center justify-center border border-emerald-200">
-                                      {std.name.substring(0, 2).toUpperCase()}
-                                    </div>
-                                  )}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setSelectedStudentForProfile(std)}
-                                  className="font-bold text-slate-900 text-left cursor-pointer hover:text-emerald-700 hover:underline transition-colors"
-                                  title="View Student Profile"
+                                  className="font-bold text-slate-900 text-sm text-start cursor-pointer hover:text-[#064E3B] hover:underline transition-colors block truncate max-w-full"
                                 >
                                   {std.name}
                                 </button>
+                                <div dir="ltr" className="text-xs text-slate-500 font-mono tabular-nums">
+                                  Roll #{std.roll_no} • {std.student_id}
+                                </div>
                               </div>
-                            </td>
-                            <td className="py-3.5 px-3">
-                              <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-medium text-xs">
-                                {std.class_name} - {std.section}
-                              </span>
-                            </td>
-                            <td className="py-3.5 px-3">
-                              <div className="font-mono font-medium text-slate-700 text-xs">{std.student_id}</div>
-                              <div className="text-[11px] font-mono text-slate-500">{std.parent_whatsapp}</div>
-                            </td>
-                            <td className="py-3.5 px-3">
-                              <div className="flex items-center gap-1.5">
-                                {renderStatusBadge(curStatus)}
-                                <select
-                                  value={curStatus}
-                                  onChange={(e) => handleChangeStudentStatus(std, e.target.value as AccountStatus)}
-                                  className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 cursor-pointer"
-                                  aria-label={`Change status for ${std.name}`}
-                                >
-                                  <option value="ACTIVE">Active</option>
-                                  <option value="SUSPENDED">Suspended</option>
-                                  <option value="INACTIVE">Inactive</option>
-                                </select>
-                              </div>
-                            </td>
-                            <td className="py-3.5 px-4 text-right">
-                              <div className="flex items-center justify-end gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => setSelectedStudentForProfile(std)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 text-xs font-semibold transition-all shadow-2xs cursor-pointer"
-                                  title="View Student Profile"
-                                >
-                                  <Eye className="w-3.5 h-3.5" />
-                                  <span>Profile</span>
-                                </button>
-                                {std.parent_whatsapp && (
-                                  <a
-                                    href={formatWhatsAppUrl(
-                                      std.parent_whatsapp,
-                                      `Mohtaram Parent of ${std.name}, update from ${schoolData?.name}:`
-                                    )}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-green-50 hover:bg-green-100 text-green-700 border border-green-200 font-semibold text-xs transition-colors"
-                                    title="WhatsApp"
-                                  >
-                                    <MessageSquare className="w-3.5 h-3.5 text-green-600" />
-                                  </a>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setConfirmDeleteModal({
-                                      type: "STUDENT",
-                                      id: std.id,
-                                      title: `Delete ${std.name}?`,
-                                      description: `Permanently delete ${std.name} (${std.student_id}) from ${std.class_name} - ${std.section}? Pending portal access and unpaid fee vouchers will be removed.`,
-                                    })
-                                  }
-                                  className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition-colors cursor-pointer"
-                                  title="Delete Student Permanently"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                            </div>
 
-                <PaginationControls
-                  currentPage={studentsPage}
-                  totalItems={filteredStudents.length}
-                  pageSize={PAGE_SIZE}
-                  onPageChange={setStudentsPage}
-                  isRtl={isRtl}
-                />
-              </>
-            )}
-      </div>
-        )}
+                            <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold whitespace-nowrap flex-shrink-0">
+                              {std.class_name} • {std.section}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+                            <span className="text-slate-500">{isRtl ? "واٹس ایپ:" : "WhatsApp:"}</span>
+                            <span dir="ltr" className="font-mono font-semibold text-slate-800">
+                              {std.parent_whatsapp || "—"}
+                            </span>
+                          </div>
+
+                          {/* Single Clean Status Selector (Zero Redundant Badge) + Actions */}
+                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                            <div className="relative flex-1">
+                              <select
+                                value={curStatus}
+                                onChange={(e) => handleChangeStudentStatus(std, e.target.value as AccountStatus)}
+                                aria-label={isRtl ? `${std.name} کا اسٹیٹس تبدیل کریں` : `Change status for ${std.name}`}
+                                className={`w-full appearance-none ps-3 pe-8 py-2 min-h-[44px] rounded-xl border text-xs font-bold focus:outline-none focus:ring-2 transition-colors cursor-pointer ${getStatusSelectStyles(
+                                  curStatus
+                                )}`}
+                              >
+                                <option value="ACTIVE">{isRtl ? "فعال" : "Active"}</option>
+                                <option value="SUSPENDED">{isRtl ? "معطل" : "Suspended"}</option>
+                                <option value="INACTIVE">{isRtl ? "غیر فعال" : "Inactive"}</option>
+                              </select>
+                              <ChevronDown className="w-3.5 h-3.5 opacity-60 absolute right-2.5 rtl:right-auto rtl:left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => setSelectedStudentForProfile(std)}
+                              className="px-3 py-2 min-h-[44px] rounded-xl bg-white hover:bg-emerald-50 text-slate-700 hover:text-[#064E3B] border border-slate-200 font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
+                              title={isRtl ? "پروفائل" : "Profile"}
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>{isRtl ? "پروفائل" : "Profile"}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => openEditStudentModal(std)}
+                              className="px-3 py-2 min-h-[44px] rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
+                              title={isRtl ? "ترمیم" : "Edit"}
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>{isRtl ? "ترمیم" : "Edit"}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setConfirmDeleteModal({
+                                  type: "STUDENT",
+                                  id: std.id,
+                                  title: isRtl ? `${std.name} کو حذف کریں؟` : `Delete ${std.name}?`,
+                                  description: isRtl
+                                    ? `کیا آپ ${std.name} (${std.student_id}) کو مستقل طور پر حذف کرنا چاہتے ہیں؟`
+                                    : `Permanently delete ${std.name} (${std.student_id}) from ${std.class_name} - ${std.section}? Pending portal access and unpaid fee vouchers will be removed.`,
+                                })
+                              }
+                              className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 cursor-pointer"
+                              title={isRtl ? "حذف کریں" : "Delete"}
+                              aria-label={isRtl ? `${std.name} حذف کریں` : `Delete ${std.name}`}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Desktop Table (>= 768px) */}
+                  <div className="hidden md:block bg-white rounded-2xl border border-slate-200/80 overflow-x-auto shadow-2xs">
+                    <table className="w-full text-start text-xs sm:text-sm">
+                      <thead className="bg-[#F8FAFC] border-b border-slate-200/80 text-slate-500 text-xs font-bold uppercase tracking-wider">
+                        <tr>
+                          <th className="py-3.5 px-4 sm:px-5 text-start">{isRtl ? "رول" : "Roll"}</th>
+                          <th className="py-3.5 px-3 text-start">{isRtl ? "طالب علم" : "Student Name"}</th>
+                          <th className="py-3.5 px-3 text-start">{isRtl ? "کلاس" : "Class"}</th>
+                          <th className="py-3.5 px-3 text-start">{isRtl ? "آئی ڈی و واٹس ایپ" : "ID & WhatsApp"}</th>
+                          <th className="py-3.5 px-3 text-start">{isRtl ? "اسٹیٹس" : "Status"}</th>
+                          <th className="py-3.5 px-4 sm:px-5 text-end">{isRtl ? "اعمال" : "Actions"}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {paginatedStudents.map((std) => {
+                          const curStatus: AccountStatus = (std.status as AccountStatus) || "ACTIVE";
+                          return (
+                            <tr key={std.id} className="hover:bg-[#F8FAFC]/80 transition-colors">
+                              <td className="py-3.5 px-4 sm:px-5 font-mono font-bold text-slate-600 tabular-nums">
+                                {std.roll_no}
+                              </td>
+                              <td className="py-3.5 px-3">
+                                <div className="flex items-center gap-2.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedStudentForProfile(std)}
+                                    className="flex-shrink-0 cursor-pointer hover:opacity-85 transition-opacity"
+                                    title={isRtl ? "پروفائل دیکھیں" : "View Student Profile"}
+                                  >
+                                    {std.avatar_url ? (
+                                      <img
+                                        src={std.avatar_url}
+                                        alt={std.name}
+                                        className="w-8 h-8 rounded-full object-cover border border-slate-200"
+                                      />
+                                    ) : (
+                                      <div className="w-8 h-8 rounded-full bg-emerald-50 text-[#064E3B] font-bold text-[11px] flex items-center justify-center border border-emerald-200/80">
+                                        {getInitials(std.name)}
+                                      </div>
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedStudentForProfile(std)}
+                                    className="font-bold text-slate-900 text-start cursor-pointer hover:text-[#064E3B] hover:underline transition-colors"
+                                    title={isRtl ? "پروفائل دیکھیں" : "View Student Profile"}
+                                  >
+                                    {std.name}
+                                  </button>
+                                </div>
+                              </td>
+                              <td className="py-3.5 px-3">
+                                <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-semibold text-xs whitespace-nowrap">
+                                  {std.class_name} • {std.section}
+                                </span>
+                              </td>
+                              <td className="py-3.5 px-3">
+                                <div dir="ltr" className="font-mono font-semibold text-slate-700 text-xs">
+                                  {std.student_id}
+                                </div>
+                                <div dir="ltr" className="text-[11px] font-mono text-slate-500">
+                                  {std.parent_whatsapp || "—"}
+                                </div>
+                              </td>
+                              <td className="py-3.5 px-3">
+                                <div className="relative inline-block">
+                                  <select
+                                    value={curStatus}
+                                    onChange={(e) => handleChangeStudentStatus(std, e.target.value as AccountStatus)}
+                                    aria-label={
+                                      isRtl ? `${std.name} کا اسٹیٹس تبدیل کریں` : `Change status for ${std.name}`
+                                    }
+                                    className={`appearance-none ps-3 pe-7 py-1.5 min-h-[36px] rounded-full border text-xs font-bold focus:outline-none focus:ring-2 transition-colors cursor-pointer ${getStatusSelectStyles(
+                                      curStatus
+                                    )}`}
+                                  >
+                                    <option value="ACTIVE">{isRtl ? "فعال" : "Active"}</option>
+                                    <option value="SUSPENDED">{isRtl ? "معطل" : "Suspended"}</option>
+                                    <option value="INACTIVE">{isRtl ? "غیر فعال" : "Inactive"}</option>
+                                  </select>
+                                  <ChevronDown className="w-3.5 h-3.5 opacity-60 absolute right-2.5 rtl:right-auto rtl:left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                </div>
+                              </td>
+                              <td className="py-3.5 px-4 sm:px-5 text-end">
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedStudentForProfile(std)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] rounded-xl border border-slate-200 hover:border-[#064E3B]/40 hover:bg-emerald-50/70 text-slate-700 hover:text-[#064E3B] text-xs font-semibold transition-colors cursor-pointer"
+                                    title={isRtl ? "طالب علم کا پروفائل" : "View Student Profile"}
+                                  >
+                                    <Eye className="w-3.5 h-3.5" />
+                                    <span>{isRtl ? "پروفائل" : "Profile"}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditStudentModal(std)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] rounded-xl border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+                                    title={isRtl ? "طالب علم میں ترمیم" : "Edit Student Details"}
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                    <span>{isRtl ? "ترمیم" : "Edit"}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setConfirmDeleteModal({
+                                        type: "STUDENT",
+                                        id: std.id,
+                                        title: isRtl ? `${std.name} کو حذف کریں؟` : `Delete ${std.name}?`,
+                                        description: isRtl
+                                          ? `کیا آپ ${std.name} (${std.student_id}) کو مستقل طور پر حذف کرنا چاہتے ہیں؟`
+                                          : `Permanently delete ${std.name} (${std.student_id}) from ${std.class_name} - ${std.section}? Pending portal access and unpaid fee vouchers will be removed.`,
+                                      })
+                                    }
+                                    className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition-colors cursor-pointer"
+                                    title={isRtl ? "طالب علم حذف کریں" : "Delete Student Permanently"}
+                                    aria-label={isRtl ? `${std.name} حذف کریں` : `Delete ${std.name}`}
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <PaginationControls
+                    currentPage={studentsPage}
+                    totalItems={filteredStudents.length}
+                    pageSize={PAGE_SIZE}
+                    onPageChange={setStudentsPage}
+                    isRtl={isRtl}
+                  />
+                </>
+              )}
+            </div>
+          );
+        })()}
 
         {/* ========================================================================= */}
         {/* TAB 6: ANNOUNCEMENTS & WHATSAPP BROADCAST (PRINCIPAL ONLY) */}
