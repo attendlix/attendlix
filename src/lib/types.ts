@@ -21,6 +21,8 @@ export interface School {
   late_cutoff?: string;
   // Configured Daily Periods & Break/Assembly Slots
   periods?: SchoolPeriod[];
+  // Configured School Subjects Directory
+  subjects?: SchoolSubject[];
   // Policies & Parent-Teacher Chat Quiet Hours
   quiet_hours_start?: string;
   quiet_hours_end?: string;
@@ -194,6 +196,15 @@ export interface SchoolPeriod {
   start_time: string;  // "08:00" (24h HH:mm)
   end_time: string;    // "08:45" (24h HH:mm)
   order: number;
+}
+
+export interface SchoolSubject {
+  id: string;
+  school_id: string;
+  name: string;
+  code?: string;
+  grade_scope?: string; // Empty / undefined means "All Classes"
+  created_at?: string;
 }
 
 export interface TimetableSlot {

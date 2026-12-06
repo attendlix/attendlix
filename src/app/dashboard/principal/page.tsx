@@ -90,6 +90,12 @@ import {
   getSchoolPeriods,
   saveSchoolPeriods,
   autoGenerateSchoolPeriods,
+  getSchoolSubjects,
+  addSchoolSubject,
+  updateSchoolSubject,
+  deleteSchoolSubject,
+  getSubjectUsageCount,
+  COMMON_SUBJECT_PRESETS,
   resolvePeriodForSlot,
   checkClassPeriodClash,
   checkTeacherClash,
@@ -130,6 +136,7 @@ import {
   DayOfWeek,
   SchoolPeriod,
   SchoolPeriodType,
+  SchoolSubject,
   StaffAttendanceRecord,
   StaffAttendanceStatus,
 } from "@/lib/types";
@@ -192,6 +199,16 @@ export default function PrincipalDashboard() {
   const [schoolPeriods, setSchoolPeriods] = useState<SchoolPeriod[]>([]);
   const [draftPeriods, setDraftPeriods] = useState<SchoolPeriod[]>([]);
   const [periodsDirty, setPeriodsDirty] = useState<boolean>(false);
+
+  // School Subjects Directory State
+  const [schoolSubjects, setSchoolSubjects] = useState<SchoolSubject[]>([]);
+  const [subjectFormData, setSubjectFormData] = useState<{
+    id?: string;
+    name: string;
+    code: string;
+    grade_scope: string;
+  }>({ name: "", code: "", grade_scope: "" });
+  const [subjectFormError, setSubjectFormError] = useState<string | null>(null);
   const [showAutoGenPanel, setShowAutoGenPanel] = useState<boolean>(false);
   const [autoGenConfig, setAutoGenConfig] = useState({
     startTime: "07:45",
@@ -272,7 +289,7 @@ export default function PrincipalDashboard() {
   const [announcementsPage, setAnnouncementsPage] = useState(1);
 
   const [confirmDeleteModal, setConfirmDeleteModal] = useState<{
-    type: "STAFF" | "STUDENT" | "ANNOUNCEMENT";
+    type: "STAFF" | "STUDENT" | "ANNOUNCEMENT" | "SUBJECT";
     id: string;
     title: string;
     description: string;
@@ -345,7 +362,7 @@ export default function PrincipalDashboard() {
 
   // School Profile & Settings State
   const [profileSubTab, setProfileSubTab] = useState<
-    "school-info" | "timings" | "periods" | "policies"
+    "school-info" | "timings" | "periods" | "subjects" | "policies"
   >("school-info");
   const [profileNotice, setProfileNotice] = useState<string | null>(null);
   const [profileForm, setProfileForm] = useState({
@@ -457,11 +474,12 @@ export default function PrincipalDashboard() {
     setStudentsList(getStudents(user.school_id));
     setAnnouncementsList(getAnnouncements(user.school_id));
 
-    // Timetable & School Periods initialization
+    // Timetable & School Periods & Subjects initialization
     const loadedPeriods = getSchoolPeriods(user.school_id);
     setSchoolPeriods(loadedPeriods);
     setDraftPeriods(loadedPeriods);
     setPeriodsDirty(false);
+    setSchoolSubjects(getSchoolSubjects(user.school_id));
     if (sch?.start_time) {
       setAutoGenConfig((prev) => ({ ...prev, startTime: parseTimeTo24h(sch.start_time) }));
     }
@@ -802,6 +820,28 @@ export default function PrincipalDashboard() {
         setAnnouncementSentNotice("✓ Announcement permanently deleted from all feeds.");
         setTimeout(() => setAnnouncementSentNotice(null), 4000);
       }
+    } else if (confirmDeleteModal.type === "SUBJECT") {
+      const updatedSubjects = deleteSchoolSubject(currentUser.school_id, confirmDeleteModal.id);
+      setSchoolSubjects(updatedSubjects);
+      if (subjectFormData.id === confirmDeleteModal.id) {
+        setSubjectFormData({ name: "", code: "", grade_scope: "" });
+        setSubjectFormError(null);
+      }
+      notify({
+        title: "Subject Removed",
+        title_ur: "مضمون حذف کر دیا گیا",
+        message: "Subject removed from configured dropdowns. Historical timetable/exam logs stay safe.",
+        message_ur: "مضمون اسکول کی فہرست سے ہٹا دیا گیا، پرانا ریکارڈ محفوظ رہے گا۔",
+        type: "INFO",
+        category: "TIMETABLE",
+        target_role: "PRINCIPAL",
+      });
+      setProfileNotice(
+        isRtl
+          ? "✓ مضمون اسکول کی فہرست سے حذف کر دیا گیا۔"
+          : "✓ Subject deleted from School Directory and all active dropdowns."
+      );
+      setTimeout(() => setProfileNotice(null), 4500);
     }
 
     setConfirmDeleteModal(null);
@@ -1042,6 +1082,15 @@ export default function PrincipalDashboard() {
     const periodIdVal = firstAvailablePeriod?.id || "";
     const periodLabelVal = firstAvailablePeriod?.label || "";
 
+    const activeClassObj = classesList.find((c) => c.id === selectedTimetableClass);
+    const matchingSubjects = schoolSubjects.filter(
+      (s) =>
+        !s.grade_scope ||
+        s.grade_scope === selectedTimetableClass ||
+        (activeClassObj && s.grade_scope.toLowerCase() === activeClassObj.name.toLowerCase())
+    );
+    const defaultSubject = matchingSubjects[0]?.name || schoolSubjects[0]?.name || "";
+
     setEditingPeriod(null);
     setPeriodFormData({
       day_of_week: targetDay,
@@ -1049,7 +1098,7 @@ export default function PrincipalDashboard() {
       period_label: periodLabelVal,
       start_time: startVal,
       end_time: endVal,
-      subject: "Mathematics",
+      subject: defaultSubject,
       teacher_id: defaultTeacherId,
     });
     setClashWarning(null);
@@ -1082,6 +1131,15 @@ export default function PrincipalDashboard() {
   const handleSavePeriod = (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentUser || !selectedTimetableClass) return;
+
+    if (!periodFormData.subject.trim()) {
+      setClashWarning(
+        isRtl
+          ? "براہ کرم اسکول کے مضامین کی فہرست میں سے کوئی مضمون منتخب کریں۔"
+          : "Please select a configured Subject from the dropdown before saving."
+      );
+      return;
+    }
 
     if (!periodFormData.period_id && teachingPeriods.length > 0) {
       setClashWarning(
@@ -1251,6 +1309,115 @@ export default function PrincipalDashboard() {
         : "✓ School periods & break schedule saved and synced!"
     );
     setTimeout(() => setProfileNotice(null), 4000);
+  };
+
+  // School Profile -> Subjects Directory Handlers
+  const handleSaveSubject = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser) return;
+    setSubjectFormError(null);
+
+    const res = subjectFormData.id
+      ? updateSchoolSubject(currentUser.school_id, subjectFormData.id, {
+          name: subjectFormData.name,
+          code: subjectFormData.code,
+          grade_scope: subjectFormData.grade_scope,
+        })
+      : addSchoolSubject(currentUser.school_id, {
+          name: subjectFormData.name,
+          code: subjectFormData.code,
+          grade_scope: subjectFormData.grade_scope,
+        });
+
+    if (!res.success || !res.subjects) {
+      setSubjectFormError(res.error || "Unable to save subject.");
+      return;
+    }
+
+    const wasEdit = !!subjectFormData.id;
+    setSchoolSubjects(res.subjects);
+    setSubjectFormData({ name: "", code: "", grade_scope: "" });
+    setProfileNotice(
+      isRtl
+        ? wasEdit
+          ? `✓ "${res.subject?.name}" مضمون اپ ڈیٹ ہو گیا۔`
+          : `✓ "${res.subject?.name}" مضمون اسکول کی فہرست میں شامل کر دیا گیا۔`
+        : wasEdit
+        ? `✓ Updated subject "${res.subject?.name}" and synced across dropdowns.`
+        : `✓ Added subject "${res.subject?.name}" to your school directory.`
+    );
+    setTimeout(() => setProfileNotice(null), 4000);
+  };
+
+  const handleEditSubject = (subj: SchoolSubject) => {
+    setSubjectFormError(null);
+    setSubjectFormData({
+      id: subj.id,
+      name: subj.name,
+      code: subj.code || "",
+      grade_scope: subj.grade_scope || "",
+    });
+  };
+
+  const handleCancelEditSubject = () => {
+    setSubjectFormError(null);
+    setSubjectFormData({ name: "", code: "", grade_scope: "" });
+  };
+
+  const handleQuickAddCommonSubjects = () => {
+    if (!currentUser) return;
+    setSubjectFormError(null);
+    const existingNames = new Set(schoolSubjects.map((s) => s.name.trim().toLowerCase()));
+    const toAdd = COMMON_SUBJECT_PRESETS.filter((p) => !existingNames.has(p.name.toLowerCase()));
+
+    if (toAdd.length === 0) {
+      setProfileNotice(
+        isRtl
+          ? "تمام عام مضامین پہلے سے آپ کے اسکول کی فہرست میں موجود ہیں۔"
+          : "All common school subjects are already added to your directory."
+      );
+      setTimeout(() => setProfileNotice(null), 4000);
+      return;
+    }
+
+    let updated = [...schoolSubjects];
+    for (const preset of toAdd) {
+      const res = addSchoolSubject(currentUser.school_id, {
+        name: preset.name,
+        code: preset.code,
+        grade_scope: "",
+      });
+      if (res.success && res.subjects) {
+        updated = res.subjects;
+      }
+    }
+    setSchoolSubjects(updated);
+    setProfileNotice(
+      isRtl
+        ? `✓ ${toAdd.length} عام مضامین فوری طور پر شامل کر دیے گئے۔`
+        : `✓ Quick-added ${toAdd.length} common school subjects to your directory.`
+    );
+    setTimeout(() => setProfileNotice(null), 4500);
+  };
+
+  const handleRequestDeleteSubject = (subj: SchoolSubject) => {
+    if (!currentUser) return;
+    const usage = getSubjectUsageCount(currentUser.school_id, subj.name);
+    const usageWarning =
+      usage.totalCount > 0
+        ? isRtl
+          ? `انتباہ: "${subj.name}" اس وقت ${usage.timetableCount} ٹائم ٹیبل پیریڈز اور ${usage.examMarksCount} امتحانی نمبرات کے ریکارڈ میں استعمال ہو رہا ہے۔ حذف کرنے سے یہ فعال ڈراپ ڈاؤن سے ہٹ جائے گا، جبکہ پرانا ریکارڈ محفوظ رہے گا۔`
+          : `Warning: "${subj.name}" is currently referenced in ${usage.timetableCount} timetable period(s) and ${usage.examMarksCount} exam mark record(s). Deleting it removes it from all dropdowns while safely keeping existing historical records intact.`
+        : isRtl
+        ? `کیا آپ واقعی "${subj.name}" کو اسکول کے مضامین کی فہرست سے حذف کرنا چاہتے ہیں؟`
+        : `Remove "${subj.name}" from the School Subjects directory and all subject dropdowns?`;
+
+    setConfirmDeleteModal({
+      type: "SUBJECT",
+      id: subj.id,
+      title: isRtl ? `"${subj.name}" حذف کریں؟` : `Delete Subject "${subj.name}"?`,
+      description: usageWarning,
+    });
   };
 
   const refreshFees = (
@@ -5344,6 +5511,7 @@ export default function PrincipalDashboard() {
                   { id: "school-info", label: t.schoolInfo || (isRtl ? "اسکول کی معلومات" : "School Info"), icon: Building2 },
                   { id: "timings", label: t.timingsAndCalendar || (isRtl ? "اوقات و کیلنڈر" : "Timings & Calendar"), icon: Clock },
                   { id: "periods", label: isRtl ? "پیریڈز اور وقفہ" : "Periods", icon: ListOrdered },
+                  { id: "subjects", label: isRtl ? "مضامین" : "Subjects", icon: BookOpen },
                   { id: "policies", label: t.policiesAndQuietHours || (isRtl ? "قواعد اور پالیسیاں" : "Policies & Quiet Hours"), icon: ShieldCheck },
                 ].map((sub) => {
                   const SubIcon = sub.icon;
@@ -5995,7 +6163,234 @@ export default function PrincipalDashboard() {
               </div>
             )}
 
-            {/* Sub-tab 4: Policies & Quiet Hours */}
+            {/* Sub-tab 4: Centralized School Subjects Directory */}
+            {profileSubTab === "subjects" && (
+              <div className="space-y-5">
+                <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs space-y-5">
+                  {/* Header + Quick-Add Presets */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                    <div>
+                      <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
+                        <BookOpen className="w-5 h-5 text-emerald-600 flex-shrink-0" />
+                        <span>{isRtl ? "اسکول کے مضامین کی فہرست" : "School Subjects Directory"}</span>
+                      </h3>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {isRtl
+                          ? "یہاں شامل کیے گئے مضامین ٹائم ٹیبل، اساتذہ کے امتحانی نمبرات اور والدین کے پورٹل میں دستیاب ہوں گے۔"
+                          : "Manage official school subjects. Configured subjects automatically populate Timetable assignment and Exam Marks dropdowns."}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                        {schoolSubjects.length} {isRtl ? "مضامین" : schoolSubjects.length === 1 ? "Subject" : "Subjects"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleQuickAddCommonSubjects}
+                        className="px-3.5 py-2 min-h-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer transition-colors"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
+                        <span>{isRtl ? "عام مضامین فوری شامل کریں" : "Quick-Add Common Subjects"}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Add / Edit Subject Form */}
+                  <form
+                    onSubmit={handleSaveSubject}
+                    className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                        {subjectFormData.id ? (
+                          <>
+                            <Edit3 className="w-4 h-4 text-emerald-600" />
+                            <span>{isRtl ? "مضمون میں ترمیم کریں" : "Edit Subject"}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Plus className="w-4 h-4 text-emerald-600" />
+                            <span>{isRtl ? "نیا مضمون شامل کریں" : "Add New Subject"}</span>
+                          </>
+                        )}
+                      </div>
+                      {subjectFormData.id && (
+                        <button
+                          type="button"
+                          onClick={handleCancelEditSubject}
+                          className="text-xs font-semibold text-slate-500 hover:text-slate-800 px-2 py-1 cursor-pointer"
+                        >
+                          {isRtl ? "منسوخ کریں" : "Cancel Edit"}
+                        </button>
+                      )}
+                    </div>
+
+                    {subjectFormError && (
+                      <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+                        <AlertTriangle className="w-4 h-4 text-rose-600 flex-shrink-0" />
+                        <span>{subjectFormError}</span>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+                      <div className="lg:col-span-1">
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          {isRtl ? "مضمون کا نام *" : "Subject Name *"}
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={subjectFormData.name}
+                          onChange={(e) => {
+                            setSubjectFormData({ ...subjectFormData, name: e.target.value });
+                            if (subjectFormError) setSubjectFormError(null);
+                          }}
+                          placeholder={isRtl ? "مثلاً ریاضی، انگریزی، فزکس" : "e.g. Mathematics, Physics"}
+                          className="w-full px-3.5 py-2 min-h-[44px] rounded-xl border border-slate-300 bg-white font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          {isRtl ? "مضمون کوڈ (اختیاری)" : "Subject Code (Optional)"}
+                        </label>
+                        <input
+                          type="text"
+                          value={subjectFormData.code}
+                          onChange={(e) => setSubjectFormData({ ...subjectFormData, code: e.target.value })}
+                          placeholder={isRtl ? "مثلاً MATH" : "e.g. MATH"}
+                          className="w-full px-3.5 py-2 min-h-[44px] rounded-xl border border-slate-300 bg-white font-mono font-semibold uppercase focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          {isRtl ? "کلاس / گریڈ دائرہ کار" : "Class / Grade Scope"}
+                        </label>
+                        <select
+                          value={subjectFormData.grade_scope}
+                          onChange={(e) => setSubjectFormData({ ...subjectFormData, grade_scope: e.target.value })}
+                          className="w-full px-3 py-2 min-h-[44px] rounded-xl border border-slate-300 bg-white font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                        >
+                          <option value="">{isRtl ? "تمام کلاسز" : "All Classes"}</option>
+                          {classesList.map((cls) => (
+                            <option key={cls.id} value={cls.id}>
+                              {cls.name} ({cls.section})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="flex items-end">
+                        <button
+                          type="submit"
+                          className="w-full px-4 py-2 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer transition-colors"
+                        >
+                          {subjectFormData.id ? (
+                            <>
+                              <Save className="w-4 h-4" />
+                              <span>{isRtl ? "مضمون اپ ڈیٹ کریں" : "Update Subject"}</span>
+                            </>
+                          ) : (
+                            <>
+                              <Plus className="w-4 h-4" />
+                              <span>{isRtl ? "مضمون شامل کریں" : "Add Subject"}</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+
+                  {/* Configured Subjects List */}
+                  <div className="space-y-2.5">
+                    {schoolSubjects.length === 0 ? (
+                      <div className="p-8 rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 text-center space-y-2.5">
+                        <BookOpen className="w-8 h-8 text-slate-300 mx-auto" />
+                        <div className="text-xs font-bold text-slate-700">
+                          {isRtl
+                            ? "ابھی تک کوئی مضمون شامل نہیں کیا گیا۔"
+                            : "No school subjects configured yet."}
+                        </div>
+                        <p className="text-[11px] text-slate-500 max-w-md mx-auto">
+                          {isRtl
+                            ? "اوپر موجود فارم سے نیا مضمون شامل کریں یا عام مضامین فوری شامل کریں بٹن دبائیں۔"
+                            : "Add subjects above or click Quick-Add Common Subjects to populate your school's subject dropdowns."}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 overflow-hidden bg-white">
+                        {schoolSubjects.map((subj) => {
+                          const scopedClass = subj.grade_scope
+                            ? classesList.find((c) => c.id === subj.grade_scope)
+                            : null;
+                          const scopeLabel = scopedClass
+                            ? `${scopedClass.name} (${scopedClass.section})`
+                            : subj.grade_scope
+                            ? subj.grade_scope
+                            : isRtl
+                            ? "تمام کلاسز"
+                            : "All Classes";
+                          const usage = currentUser
+                            ? getSubjectUsageCount(currentUser.school_id, subj.name)
+                            : { timetableCount: 0, examMarksCount: 0, totalCount: 0 };
+
+                          return (
+                            <div
+                              key={subj.id}
+                              className="p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/60 transition-colors"
+                            >
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-bold text-slate-900 text-sm">{subj.name}</span>
+                                  {subj.code && (
+                                    <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700 font-mono text-[10px] font-bold">
+                                      {subj.code}
+                                    </span>
+                                  )}
+                                  <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
+                                    {scopeLabel}
+                                  </span>
+                                </div>
+                                {usage.totalCount > 0 && (
+                                  <div className="text-[11px] text-slate-500">
+                                    {isRtl
+                                      ? `${usage.timetableCount} ٹائم ٹیبل پیریڈز • ${usage.examMarksCount} امتحانی ریکارڈ`
+                                      : `Used in ${usage.timetableCount} timetable period(s) • ${usage.examMarksCount} exam record(s)`}
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-2 flex-shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => handleEditSubject(subj)}
+                                  className="px-3 py-2 min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-emerald-50 hover:border-emerald-300 text-slate-700 hover:text-emerald-800 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                  <span>{isRtl ? "ترمیم" : "Edit"}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRequestDeleteSubject(subj)}
+                                  className="px-3 py-2 min-h-[44px] rounded-xl border border-rose-200 bg-white hover:bg-rose-50 text-rose-600 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>{isRtl ? "حذف" : "Delete"}</span>
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Sub-tab 5: Policies & Quiet Hours */}
             {profileSubTab === "policies" && (
               <form onSubmit={handleSaveProfile} className="space-y-6">
                 <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs space-y-5">
@@ -6827,18 +7222,75 @@ export default function PrincipalDashboard() {
                 </select>
               </div>
 
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  {t.subject || "Subject"} *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Mathematics, English, General Science, Urdu"
-                  value={periodFormData.subject}
-                  onChange={(e) => setPeriodFormData((prev) => ({ ...prev, subject: e.target.value }))}
-                  className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                />
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block font-semibold text-slate-700">
+                    {t.subject || (isRtl ? "مضمون" : "Subject")} *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowPeriodModal(false);
+                      setActiveTab("profile");
+                      setProfileSubTab("subjects");
+                    }}
+                    className="text-[11px] font-bold text-emerald-700 hover:underline cursor-pointer"
+                  >
+                    {isRtl ? "مضامین ترتیب دیں ←" : "Manage Subjects →"}
+                  </button>
+                </div>
+
+                {(() => {
+                  const activeCls = classesList.find((c) => c.id === selectedTimetableClass);
+                  const scopedSubjects = schoolSubjects.filter(
+                    (s) =>
+                      !s.grade_scope ||
+                      s.grade_scope === selectedTimetableClass ||
+                      (activeCls && s.grade_scope.toLowerCase() === activeCls.name.toLowerCase())
+                  );
+                  const dropdownSubjects = scopedSubjects.length > 0 ? scopedSubjects : schoolSubjects;
+                  const hasConfiguredSubjects = dropdownSubjects.length > 0;
+                  const isLegacyEditedSubject =
+                    !!editingPeriod &&
+                    !!periodFormData.subject &&
+                    !dropdownSubjects.some(
+                      (s) => s.name.trim().toLowerCase() === periodFormData.subject.trim().toLowerCase()
+                    );
+
+                  if (!hasConfiguredSubjects) {
+                    return (
+                      <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+                        {isRtl
+                          ? "ابھی تک کوئی مضمون شامل نہیں کیا گیا۔ ٹائم ٹیبل میں پیریڈ تفویض کرنے کے لیے پہلے اسکول پروفائل → مضامین میں مضامین شامل کریں۔"
+                          : "No subjects configured yet. Open School Profile → Subjects to add subjects before assigning timetable periods."}
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <select
+                      required
+                      value={periodFormData.subject}
+                      onChange={(e) => setPeriodFormData((prev) => ({ ...prev, subject: e.target.value }))}
+                      className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white cursor-pointer"
+                    >
+                      <option value="" disabled>
+                        {isRtl ? "مضمون منتخب کریں..." : "Select a subject..."}
+                      </option>
+                      {isLegacyEditedSubject && (
+                        <option value={periodFormData.subject}>
+                          {periodFormData.subject} ({isRtl ? "سابقہ ریکارڈ" : "Previous"})
+                        </option>
+                      )}
+                      {dropdownSubjects.map((subj) => (
+                        <option key={subj.id} value={subj.name}>
+                          {subj.name}
+                          {subj.code ? ` (${subj.code})` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  );
+                })()}
               </div>
 
               {/* Configured School Teaching Period Selector (replaces manual Start/End time inputs) */}
@@ -6966,9 +7418,9 @@ export default function PrincipalDashboard() {
                 </button>
                 <button
                   type="submit"
-                  disabled={!!clashWarning || teachingPeriods.length === 0}
+                  disabled={!!clashWarning || teachingPeriods.length === 0 || schoolSubjects.length === 0 || !periodFormData.subject.trim()}
                   className={`px-5 py-2.5 min-h-[44px] rounded-xl text-white text-xs font-bold transition-all ${
-                    clashWarning || teachingPeriods.length === 0
+                    clashWarning || teachingPeriods.length === 0 || schoolSubjects.length === 0 || !periodFormData.subject.trim()
                       ? "bg-slate-300 cursor-not-allowed opacity-60"
                       : "bg-emerald-600 hover:bg-emerald-700 shadow-2xs"
                   }`}

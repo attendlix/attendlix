@@ -455,5 +455,25 @@ ALTER TABLE public.timetables ADD COLUMN IF NOT EXISTS period_label VARCHAR(100)
 ALTER TYPE attendance_status ADD VALUE IF NOT EXISTS 'LATE';
 ALTER TABLE public.attendance ADD COLUMN IF NOT EXISTS remarks TEXT;
 
+-- Step 13: Centralized School Subjects Directory
+ALTER TABLE public.schools ADD COLUMN IF NOT EXISTS subjects JSONB DEFAULT '[]'::jsonb;
+
+CREATE TABLE IF NOT EXISTS public.school_subjects (
+    id VARCHAR(64) PRIMARY KEY,
+    school_id UUID NOT NULL REFERENCES public.schools(id) ON DELETE CASCADE,
+    name VARCHAR(120) NOT NULL,
+    code VARCHAR(32),
+    grade_scope VARCHAR(120),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_school_subjects_school ON public.school_subjects(school_id, name);
+
+ALTER TABLE public.school_subjects ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "School subjects strictly scoped by school_id"
+    ON public.school_subjects FOR ALL
+    USING (school_id = NULLIF(current_setting('app.current_school_id', true), '')::UUID OR auth.role() = 'service_role');
+
 
 

@@ -18,6 +18,7 @@ import {
   DayOfWeek,
   SchoolPeriod,
   SchoolPeriodType,
+  SchoolSubject,
   StaffAttendanceRecord,
   StaffAttendanceStatus,
   AppNotification,
@@ -39,6 +40,8 @@ const KEY_STUDENTS = "attendlix_students";
 const KEY_ANNOUNCEMENTS = "attendlix_announcements";
 const KEY_TIMETABLES = "attendlix_timetables";
 const KEY_SCHOOL_PERIODS = "attendlix_school_periods";
+const KEY_SCHOOL_SUBJECTS = "attendlix_school_subjects";
+const KEY_SCHOOL_SUBJECTS_INIT = "attendlix_school_subjects_init";
 const KEY_STAFF_ATTENDANCE = "attendlix_staff_attendance";
 const KEY_NOTIFICATIONS = "attendlix_notifications";
 const KEY_STUDENT_REPORTS = "attendlix_student_reports";
@@ -4030,6 +4033,37 @@ export function saveExamMarksBatch(
   );
 
   setStorage(KEY_EXAM_MARKS, [...newMarks, ...filtered]);
+
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("attendlix:exam-marks-updated"));
+  }
+
+  try {
+    supabase
+      .from("exam_marks")
+      .upsert(
+        newMarks.map((m) => ({
+          id: m.id,
+          school_id: m.school_id,
+          class_id: m.class_id,
+          student_id: m.student_id,
+          student_name: m.student_name || null,
+          roll_no: m.roll_no || null,
+          exam_name: m.exam_name,
+          subject: m.subject,
+          total_marks: m.total_marks,
+          obtained_marks: m.obtained_marks,
+          remarks: m.remarks || null,
+          exam_type: m.exam_type || null,
+          created_at: m.created_at,
+        })),
+        { onConflict: "id" }
+      )
+      .then(() => {});
+  } catch {
+    // non-blocking offline/schema fallback
+  }
+
   return newMarks;
 }
 
@@ -5377,6 +5411,252 @@ export function saveSchoolPeriods(school_id: string, periods: SchoolPeriod[]): S
   }
 
   return normalized;
+}
+
+// ----------------------------------------------------
+// SCHOOL SUBJECTS DIRECTORY (PER-SCHOOL ISOLATED)
+// ----------------------------------------------------
+export const COMMON_SUBJECT_PRESETS: { name: string; code: string }[] = [
+  { name: "Mathematics", code: "MATH" },
+  { name: "English", code: "ENG" },
+  { name: "Urdu", code: "URD" },
+  { name: "General Science", code: "SCI" },
+  { name: "Islamiyat", code: "ISL" },
+  { name: "Pakistan Studies", code: "PST" },
+  { name: "Computer Science", code: "CS" },
+  { name: "Physics", code: "PHY" },
+  { name: "Chemistry", code: "CHEM" },
+  { name: "Biology", code: "BIO" },
+  { name: "Social Studies", code: "SST" },
+];
+
+export function buildDefaultSchoolSubjects(school_id: string): SchoolSubject[] {
+  const prefix = school_id.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 14) || "sch";
+  const nowIso = new Date().toISOString();
+  return COMMON_SUBJECT_PRESETS.map((preset, idx) => ({
+    id: `sub-${prefix}-${idx + 1}`,
+    school_id,
+    name: preset.name,
+    code: preset.code,
+    grade_scope: "",
+    created_at: nowIso,
+  }));
+}
+
+export function getSchoolSubjects(school_id?: string): SchoolSubject[] {
+  initializeStore();
+  const targetSchoolId = school_id || SEED_SCHOOL_ID;
+  const allSubjects = getStorage<SchoolSubject[]>(KEY_SCHOOL_SUBJECTS, []);
+  const matching = allSubjects.filter((s) => s.school_id === targetSchoolId);
+
+  const initList = getStorage<string[]>(KEY_SCHOOL_SUBJECTS_INIT, []);
+  const isInitialized = initList.includes(targetSchoolId);
+
+  if (matching.length > 0 || isInitialized) {
+    return [...matching].sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  // Fallback to school.subjects if embedded on School record
+  const schools = getStorage<School[]>(KEY_SCHOOLS, SEED_SCHOOLS);
+  const school = schools.find((s) => s.id === targetSchoolId);
+  if (school && Array.isArray(school.subjects)) {
+    const normalized = school.subjects.map((s, idx) => ({
+      ...s,
+      id: s.id || `sub-${Date.now().toString(36)}-${idx + 1}`,
+      school_id: targetSchoolId,
+      name: (s.name || "").trim(),
+      code: s.code?.trim() || undefined,
+      grade_scope: s.grade_scope?.trim() || "",
+    })).filter((s) => s.name.length > 0);
+    setStorage(KEY_SCHOOL_SUBJECTS, [...allSubjects, ...normalized]);
+    setStorage(KEY_SCHOOL_SUBJECTS_INIT, [...initList, targetSchoolId]);
+    return [...normalized].sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  // Provision isolated default subjects once for this tenant
+  const defaults = buildDefaultSchoolSubjects(targetSchoolId);
+  setStorage(KEY_SCHOOL_SUBJECTS, [...allSubjects, ...defaults]);
+  setStorage(KEY_SCHOOL_SUBJECTS_INIT, [...initList, targetSchoolId]);
+  return [...defaults].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function saveSchoolSubjects(school_id: string, subjects: SchoolSubject[]): SchoolSubject[] {
+  initializeStore();
+  const targetSchoolId = school_id || SEED_SCHOOL_ID;
+
+  const seenNames = new Set<string>();
+  const normalized: SchoolSubject[] = [];
+
+  subjects.forEach((s, idx) => {
+    const cleanName = (s.name || "").trim();
+    if (!cleanName) return;
+    const key = cleanName.toLowerCase();
+    if (seenNames.has(key)) return;
+    seenNames.add(key);
+
+    normalized.push({
+      id: s.id || `sub-${Date.now().toString(36)}-${idx + 1}`,
+      school_id: targetSchoolId,
+      name: cleanName,
+      code: s.code?.trim() ? s.code.trim().toUpperCase() : undefined,
+      grade_scope: s.grade_scope?.trim() || "",
+      created_at: s.created_at || new Date().toISOString(),
+    });
+  });
+
+  // Persist per-tenant in KEY_SCHOOL_SUBJECTS
+  const allSubjects = getStorage<SchoolSubject[]>(KEY_SCHOOL_SUBJECTS, []);
+  const otherTenantSubjects = allSubjects.filter((s) => s.school_id !== targetSchoolId);
+  setStorage(KEY_SCHOOL_SUBJECTS, [...otherTenantSubjects, ...normalized]);
+
+  const initList = getStorage<string[]>(KEY_SCHOOL_SUBJECTS_INIT, []);
+  if (!initList.includes(targetSchoolId)) {
+    setStorage(KEY_SCHOOL_SUBJECTS_INIT, [...initList, targetSchoolId]);
+  }
+
+  // Embed on KEY_SCHOOLS record for unified profile persistence
+  const schools = getStorage<School[]>(KEY_SCHOOLS, SEED_SCHOOLS);
+  const schIdx = schools.findIndex((s) => s.id === targetSchoolId);
+  if (schIdx !== -1) {
+    schools[schIdx] = {
+      ...schools[schIdx],
+      subjects: normalized,
+    };
+    setStorage(KEY_SCHOOLS, schools);
+  }
+
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("attendlix:subjects-updated"));
+  }
+
+  // Non-blocking Supabase persistence (schools.subjects JSONB + school_subjects table)
+  try {
+    supabase
+      .from("schools")
+      .update({ subjects: normalized })
+      .eq("id", targetSchoolId)
+      .then(() => {});
+
+    supabase
+      .from("school_subjects")
+      .delete()
+      .eq("school_id", targetSchoolId)
+      .then(() => {
+        if (normalized.length > 0) {
+          supabase
+            .from("school_subjects")
+            .insert(
+              normalized.map((s) => ({
+                id: s.id,
+                school_id: targetSchoolId,
+                name: s.name,
+                code: s.code || null,
+                grade_scope: s.grade_scope || null,
+                created_at: s.created_at || new Date().toISOString(),
+              }))
+            )
+            .then(() => {});
+        }
+      });
+  } catch {
+    // Graceful offline/schema fallback
+  }
+
+  return [...normalized].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function addSchoolSubject(
+  school_id: string,
+  data: { name: string; code?: string; grade_scope?: string }
+): { success: boolean; subject?: SchoolSubject; subjects?: SchoolSubject[]; error?: string } {
+  const cleanName = (data.name || "").trim();
+  if (!cleanName) {
+    return { success: false, error: "Subject name is required." };
+  }
+
+  const current = getSchoolSubjects(school_id);
+  const duplicate = current.find((s) => s.name.trim().toLowerCase() === cleanName.toLowerCase());
+  if (duplicate) {
+    return { success: false, error: `"${duplicate.name}" already exists in your school's subjects directory.` };
+  }
+
+  const created: SchoolSubject = {
+    id: `sub-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    school_id,
+    name: cleanName,
+    code: data.code?.trim() ? data.code.trim().toUpperCase() : undefined,
+    grade_scope: data.grade_scope?.trim() || "",
+    created_at: new Date().toISOString(),
+  };
+
+  const saved = saveSchoolSubjects(school_id, [...current, created]);
+  return { success: true, subject: created, subjects: saved };
+}
+
+export function updateSchoolSubject(
+  school_id: string,
+  id: string,
+  patch: { name: string; code?: string; grade_scope?: string }
+): { success: boolean; subject?: SchoolSubject; subjects?: SchoolSubject[]; error?: string } {
+  const cleanName = (patch.name || "").trim();
+  if (!cleanName) {
+    return { success: false, error: "Subject name is required." };
+  }
+
+  const current = getSchoolSubjects(school_id);
+  const existing = current.find((s) => s.id === id);
+  if (!existing) {
+    return { success: false, error: "Subject record not found." };
+  }
+
+  const duplicate = current.find(
+    (s) => s.id !== id && s.name.trim().toLowerCase() === cleanName.toLowerCase()
+  );
+  if (duplicate) {
+    return { success: false, error: `Another subject named "${duplicate.name}" already exists.` };
+  }
+
+  const updatedItem: SchoolSubject = {
+    ...existing,
+    name: cleanName,
+    code: patch.code?.trim() ? patch.code.trim().toUpperCase() : undefined,
+    grade_scope: patch.grade_scope?.trim() || "",
+  };
+
+  const nextList = current.map((s) => (s.id === id ? updatedItem : s));
+  const saved = saveSchoolSubjects(school_id, nextList);
+  return { success: true, subject: updatedItem, subjects: saved };
+}
+
+export function getSubjectUsageCount(
+  school_id: string,
+  subjectName: string
+): { timetableCount: number; examMarksCount: number; totalCount: number } {
+  initializeStore();
+  const targetName = (subjectName || "").trim().toLowerCase();
+  if (!targetName) return { timetableCount: 0, examMarksCount: 0, totalCount: 0 };
+
+  const allSlots = getStorage<TimetableSlot[]>(KEY_TIMETABLES, SEED_TIMETABLES);
+  const timetableCount = allSlots.filter(
+    (slot) => slot.school_id === school_id && (slot.subject || "").trim().toLowerCase() === targetName
+  ).length;
+
+  const allMarks = getStorage<ExamMark[]>(KEY_EXAM_MARKS, SEED_EXAM_MARKS);
+  const examMarksCount = allMarks.filter(
+    (mark) => mark.school_id === school_id && (mark.subject || "").trim().toLowerCase() === targetName
+  ).length;
+
+  return {
+    timetableCount,
+    examMarksCount,
+    totalCount: timetableCount + examMarksCount,
+  };
+}
+
+export function deleteSchoolSubject(school_id: string, id: string): SchoolSubject[] {
+  const current = getSchoolSubjects(school_id);
+  const nextList = current.filter((s) => s.id !== id);
+  return saveSchoolSubjects(school_id, nextList);
 }
 
 export function autoGenerateSchoolPeriods(

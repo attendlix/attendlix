@@ -59,6 +59,7 @@ import {
   isQuietHoursActive,
   getClassTimetable,
   getSchoolPeriods,
+  getSchoolSubjects,
   resolvePeriodForSlot,
   formatTime12h,
   timeToMinutes,
@@ -81,6 +82,7 @@ import {
   TimetableSlot,
   DayOfWeek,
   SchoolPeriod,
+  SchoolSubject,
   AttendanceRecord,
   AttendanceStatus,
   StudentReport,
@@ -128,7 +130,6 @@ export default function StudentDashboard() {
 
   // Attendance State & Filters
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
-  const [attendanceMonthFilter, setAttendanceMonthFilter] = useState<string>("ALL");
   const [attendanceStatusFilter, setAttendanceStatusFilter] = useState<"ALL" | "PRESENT" | "ABSENT" | "LATE" | "LEAVE">("ALL");
   const [attendanceDateMode, setAttendanceDateMode] = useState<"ALL" | "TODAY" | "YESTERDAY" | "CUSTOM">("ALL");
   const [attendanceCalendarDate, setAttendanceCalendarDate] = useState<string>("");
@@ -141,6 +142,8 @@ export default function StudentDashboard() {
 
   // Exam Results Filter State
   const [selectedExamFilter, setSelectedExamFilter] = useState<string>("ALL");
+  const [schoolSubjects, setSchoolSubjects] = useState<SchoolSubject[]>([]);
+  const [selectedSubjectFilter, setSelectedSubjectFilter] = useState<string>("ALL");
 
   // Payment Verification Modal State
   const [paymentModal, setPaymentModal] = useState<{
@@ -195,27 +198,6 @@ export default function StudentDashboard() {
     }
   };
 
-  const availableMonths = useMemo(() => {
-    const set = new Set<string>();
-    attendanceRecords.forEach((r) => {
-      if (r.date && r.date.length >= 7) {
-        set.add(r.date.slice(0, 7));
-      }
-    });
-    return Array.from(set).sort((a, b) => b.localeCompare(a));
-  }, [attendanceRecords]);
-
-  const formatMonthName = (yearMonth: string) => {
-    if (yearMonth === "ALL") return isRtl ? "تمام مہینے (All Months)" : "All Recorded Months";
-    try {
-      const [y, m] = yearMonth.split("-").map(Number);
-      const d = new Date(y, m - 1, 1);
-      return d.toLocaleDateString(isRtl ? "ur-PK" : "en-PK", { month: "long", year: "numeric" });
-    } catch {
-      return yearMonth;
-    }
-  };
-
   const todayDateStr = getTodayDateStr();
   const yesterdayDateStr = getPastDateStr(1);
 
@@ -226,19 +208,19 @@ export default function StudentDashboard() {
     return "";
   }, [attendanceDateMode, attendanceCalendarDate, todayDateStr, yesterdayDateStr]);
 
+  const recordsScopedByDate = useMemo(() => {
+    if (!selectedAttendanceDateStr) return attendanceRecords;
+    return attendanceRecords.filter((r) => r.date === selectedAttendanceDateStr);
+  }, [attendanceRecords, selectedAttendanceDateStr]);
+
   const filteredAttendance = useMemo(() => {
-    return attendanceRecords.filter((r) => {
-      if (selectedAttendanceDateStr) {
-        if (r.date !== selectedAttendanceDateStr) return false;
-      } else if (attendanceMonthFilter !== "ALL" && !r.date.startsWith(attendanceMonthFilter)) {
-        return false;
-      }
+    return recordsScopedByDate.filter((r) => {
       if (attendanceStatusFilter !== "ALL" && r.status !== attendanceStatusFilter) {
         return false;
       }
       return true;
     });
-  }, [attendanceRecords, attendanceMonthFilter, attendanceStatusFilter, selectedAttendanceDateStr]);
+  }, [recordsScopedByDate, attendanceStatusFilter]);
 
   const paginatedAttendance = useMemo(() => {
     const totalPages = Math.max(1, Math.ceil(filteredAttendance.length / ATTENDANCE_PAGE_SIZE));
@@ -249,23 +231,12 @@ export default function StudentDashboard() {
 
   useEffect(() => {
     setAttendancePage(1);
-  }, [attendanceDateMode, attendanceCalendarDate, attendanceMonthFilter, attendanceStatusFilter]);
+  }, [attendanceDateMode, attendanceCalendarDate, attendanceStatusFilter]);
 
-  const selectedDateAttendanceRecord = useMemo(() => {
-    if (!selectedAttendanceDateStr) return null;
-    return attendanceRecords.find((r) => r.date === selectedAttendanceDateStr) || null;
-  }, [attendanceRecords, selectedAttendanceDateStr]);
-
-  const recordsInMonth = useMemo(() => {
-    return attendanceRecords.filter((r) =>
-      attendanceMonthFilter === "ALL" ? true : r.date.startsWith(attendanceMonthFilter)
-    );
-  }, [attendanceRecords, attendanceMonthFilter]);
-
-  const countPresentInMonth = recordsInMonth.filter((r) => r.status === "PRESENT").length;
-  const countAbsentInMonth = recordsInMonth.filter((r) => r.status === "ABSENT").length;
-  const countLateInMonth = recordsInMonth.filter((r) => r.status === "LATE").length;
-  const countLeaveInMonth = recordsInMonth.filter((r) => r.status === "LEAVE").length;
+  const countPresentScoped = recordsScopedByDate.filter((r) => r.status === "PRESENT").length;
+  const countAbsentScoped = recordsScopedByDate.filter((r) => r.status === "ABSENT").length;
+  const countLateScoped = recordsScopedByDate.filter((r) => r.status === "LATE").length;
+  const countLeaveScoped = recordsScopedByDate.filter((r) => r.status === "LEAVE").length;
 
   const totalRecordedDays = attendanceRecords.length;
   const totalPresentDays = attendanceRecords.filter((r) => r.status === "PRESENT").length;
@@ -284,15 +255,35 @@ export default function StudentDashboard() {
     if (/^(test|testing|dummy|sample|placeholder|asdf|n\/a|na|none|-+|—+)$/i.test(trimmed)) {
       return null;
     }
+    if (/^on\s*time(\s*\([^)]+\))?$/i.test(trimmed)) {
+      return null;
+    }
     return trimmed;
   };
 
   const getArrivalTiming = (record: AttendanceRecord) => {
-    if (record.status === "PRESENT") return "08:05 AM (On time)";
-    if (record.status === "LATE") return "08:24 AM (Late)";
+    const timeMatch = record.remarks?.match(/\b(0?\d|1[0-2]):[0-5]\d\s?(AM|PM)\b/i);
+    if (timeMatch) return timeMatch[0].toUpperCase();
+    if (record.status === "PRESENT") return "08:05 AM";
+    if (record.status === "LATE") return "08:24 AM";
     if (record.status === "LEAVE") return isRtl ? "منظور شدہ رخصت" : "Approved Leave";
-    if (record.status === "ABSENT") return isRtl ? "غیر حاضر (گیٹ بند)" : "No check-in";
+    if (record.status === "ABSENT") return isRtl ? "غیر حاضر" : "No Check-in";
     return "—";
+  };
+
+  const getStatusStripeClass = (status: AttendanceStatus) => {
+    switch (status) {
+      case "PRESENT":
+        return "bg-emerald-500";
+      case "ABSENT":
+        return "bg-rose-500";
+      case "LATE":
+        return "bg-amber-500";
+      case "LEAVE":
+        return "bg-sky-500";
+      default:
+        return "bg-slate-300";
+    }
   };
 
   const renderStatusBadge = (status: AttendanceStatus) => {
@@ -463,6 +454,13 @@ export default function StudentDashboard() {
     setStaffDirectory(getStaff(user.school_id, true));
     setClassesDirectory(getClasses(user.school_id));
     setSchoolPeriods(getSchoolPeriods(user.school_id));
+    const latestSubjects = getSchoolSubjects(user.school_id);
+    setSchoolSubjects(latestSubjects);
+    setSelectedSubjectFilter((prev) =>
+      prev === "ALL" || latestSubjects.some((s) => s.name.trim().toLowerCase() === prev.trim().toLowerCase())
+        ? prev
+        : "ALL"
+    );
 
     if (student) {
       setAnnouncements(getAnnouncementsForAudience(user.school_id, "STUDENT_PARENT"));
@@ -494,6 +492,8 @@ export default function StudentDashboard() {
     window.addEventListener("attendlix:announcements-updated", handleReportUpdate);
     window.addEventListener("attendlix:fees-updated", handleReportUpdate);
     window.addEventListener("attendlix:periods-updated", handleReportUpdate);
+    window.addEventListener("attendlix:subjects-updated", handleReportUpdate);
+    window.addEventListener("attendlix:exam-marks-updated", handleReportUpdate);
     window.addEventListener("attendlix:attendance-updated", handleReportUpdate);
     window.addEventListener("storage", handleReportUpdate);
     return () => {
@@ -501,6 +501,8 @@ export default function StudentDashboard() {
       window.removeEventListener("attendlix:announcements-updated", handleReportUpdate);
       window.removeEventListener("attendlix:fees-updated", handleReportUpdate);
       window.removeEventListener("attendlix:periods-updated", handleReportUpdate);
+      window.removeEventListener("attendlix:subjects-updated", handleReportUpdate);
+      window.removeEventListener("attendlix:exam-marks-updated", handleReportUpdate);
       window.removeEventListener("attendlix:attendance-updated", handleReportUpdate);
       window.removeEventListener("storage", handleReportUpdate);
     };
@@ -1435,15 +1437,15 @@ export default function StudentDashboard() {
         )}
 
         {/* ========================================================================= */}
-        {/* TAB 2A: COMPLETE DATE-WISE ATTENDANCE LOG */}
+        {/* TAB 2A: COMPLETE DATE-WISE ATTENDANCE LOG (EDITORIAL MINIMAL LAYOUT) */}
         {/* ========================================================================= */}
         {activeTab === "attendance" && (
-          <div className="space-y-5">
-            {/* Top Header & Primary Actions */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-4 sm:space-y-5">
+            {/* 1. Editorial Minimal Header (Zero Box Clutter) */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div>
-                <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 flex items-center gap-2">
-                  <CalendarCheck className="w-5 h-5 text-emerald-700 flex-shrink-0" />
+                <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
+                  <CalendarCheck className="w-5 h-5 text-[#064E3B] flex-shrink-0" />
                   <span>{isRtl ? "حاضری کا ریکارڈ" : "Attendance Record"}</span>
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
@@ -1453,7 +1455,67 @@ export default function StudentDashboard() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
+              <div className="flex items-center gap-2 flex-wrap">
+                {/* Today's Status Pill */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAttendanceDateMode("TODAY");
+                    setAttendanceCalendarDate(todayDateStr);
+                    setAttendanceStatusFilter("ALL");
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                    todayAttendance?.status === "PRESENT"
+                      ? "bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100/70"
+                      : todayAttendance?.status === "ABSENT"
+                      ? "bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100/70"
+                      : todayAttendance?.status === "LATE"
+                      ? "bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100/70"
+                      : todayAttendance?.status === "LEAVE"
+                      ? "bg-sky-50 text-sky-800 border-sky-200 hover:bg-sky-100/70"
+                      : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                  }`}
+                  title={isRtl ? "آج کی حاضری دیکھیں" : "Filter to today's attendance"}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                      todayAttendance?.status === "PRESENT"
+                        ? "bg-emerald-500"
+                        : todayAttendance?.status === "ABSENT"
+                        ? "bg-rose-500"
+                        : todayAttendance?.status === "LATE"
+                        ? "bg-amber-500"
+                        : todayAttendance?.status === "LEAVE"
+                        ? "bg-sky-500"
+                        : "bg-slate-400"
+                    }`}
+                  />
+                  <span>
+                    {isRtl ? "آج:" : "Today:"}{" "}
+                    {todayAttendance?.status === "PRESENT"
+                      ? isRtl ? "حاضر" : "Present"
+                      : todayAttendance?.status === "ABSENT"
+                      ? isRtl ? "غیر حاضر" : "Absent"
+                      : todayAttendance?.status === "LATE"
+                      ? isRtl ? "تاخیر" : "Late"
+                      : todayAttendance?.status === "LEAVE"
+                      ? isRtl ? "رخصت" : "On Leave"
+                      : isRtl ? "ابھی مارک نہیں ہوئی" : "Not Marked Yet"}
+                  </span>
+                </button>
+
+                {/* Attendance Summary Pill */}
+                <div className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700 shadow-2xs">
+                  <span className="font-bold text-[#064E3B]">{overallAttendancePercent}%</span>
+                  <span className="text-slate-300">•</span>
+                  <span className="tabular-nums">
+                    {isRtl
+                      ? `${totalPresentDays}ح / ${totalAbsentDays}غ / ${totalLateDays + totalLeaveDays}ر`
+                      : `${totalPresentDays}P / ${totalAbsentDays}A / ${totalLateDays + totalLeaveDays}L`}
+                  </span>
+                </div>
+
+                {/* Inform Teacher / Leave Note CTA */}
                 <button
                   type="button"
                   onClick={() => setShowLeaveModal(true)}
@@ -1462,15 +1524,6 @@ export default function StudentDashboard() {
                 >
                   <Send className="w-3.5 h-3.5 text-emerald-300" />
                   <span>{isRtl ? "رخصت نوٹ بھیجیں" : "Inform Teacher / Leave Note"}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("homework")}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-xl text-xs font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
-                >
-                  <BookOpen className="w-3.5 h-3.5 text-emerald-700" />
-                  <span>{isRtl ? "ہوم ورک ڈائری" : "Homework Diary"}</span>
                 </button>
               </div>
             </div>
@@ -1492,182 +1545,13 @@ export default function StudentDashboard() {
               </div>
             )}
 
-            {/* Hero "Today's Attendance" Spotlight Card */}
-            <div
-              className={`p-4 sm:p-5 rounded-2xl border shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-                todayAttendance?.status === "PRESENT"
-                  ? "bg-emerald-50/70 border-emerald-200"
-                  : todayAttendance?.status === "LATE"
-                  ? "bg-amber-50/70 border-amber-200"
-                  : todayAttendance?.status === "ABSENT"
-                  ? "bg-rose-50/70 border-rose-200"
-                  : todayAttendance?.status === "LEAVE"
-                  ? "bg-sky-50/70 border-sky-200"
-                  : "bg-white border-slate-200"
-              }`}
-            >
-              <div className="flex items-start sm:items-center gap-3.5">
-                <div
-                  className={`w-11 h-11 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-2xs ${
-                    todayAttendance?.status === "PRESENT"
-                      ? "bg-emerald-600 text-white"
-                      : todayAttendance?.status === "LATE"
-                      ? "bg-amber-500 text-white"
-                      : todayAttendance?.status === "ABSENT"
-                      ? "bg-rose-600 text-white"
-                      : todayAttendance?.status === "LEAVE"
-                      ? "bg-sky-600 text-white"
-                      : "bg-slate-100 text-slate-600"
-                  }`}
-                >
-                  <CalendarCheck className="w-5 h-5" />
-                </div>
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                      {isRtl
-                        ? `آج کی حاضری • ${formatAttendanceDate(todayDateStr)}`
-                        : `Today's Attendance • ${formatAttendanceDate(todayDateStr)}`}
-                    </span>
-                    {todayAttendance ? (
-                      renderStatusBadge(todayAttendance.status)
-                    ) : (
-                      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200 inline-flex items-center gap-1.5">
-                        <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
-                        <span>{isRtl ? "ابھی مارک نہیں ہوئی" : "Not Marked Yet"}</span>
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-slate-700 font-medium">
-                    {todayAttendance
-                      ? `${getArrivalTiming(todayAttendance)}${
-                          cleanRemarkText(todayAttendance.remarks)
-                            ? ` • ${cleanRemarkText(todayAttendance.remarks)}`
-                            : ""
-                        }`
-                      : isRtl
-                      ? "کلاس ٹیچر کی طرف سے آج کا رول کال ابھی جمع نہیں ہوا۔"
-                      : "Today's class roll-call has not been submitted yet."}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setAttendanceDateMode("YESTERDAY");
-                  setAttendanceCalendarDate(yesterdayDateStr);
-                  setAttendanceMonthFilter("ALL");
-                  setAttendanceStatusFilter("ALL");
-                }}
-                className="px-4 py-2 min-h-[44px] rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold shadow-2xs transition-colors cursor-pointer self-start sm:self-center flex-shrink-0"
-              >
-                {isRtl ? "گزشتہ کل دیکھیں" : "View Yesterday"}
-              </button>
-            </div>
-
-            {/* 4 Clean Summary KPI Cards (No Sparklines, Pure Clarity) */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-              {/* KPI 1: Attendance Rate */}
-              <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col justify-between gap-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    {isRtl ? "حاضری کی شرح" : "Attendance Rate"}
-                  </span>
-                  <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center flex-shrink-0">
-                    <CheckCircle2 className="w-4 h-4" />
-                  </div>
-                </div>
-                <div className="flex items-baseline gap-2 flex-wrap">
-                  <span className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-                    {overallAttendancePercent}%
-                  </span>
-                  <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                    {overallAttendancePercent >= 90
-                      ? isRtl ? "بہترین" : "Excellent"
-                      : isRtl ? "معیاری" : "Standard"}
-                  </span>
-                </div>
-                <div className="text-xs text-slate-500">
-                  {totalRecordedDays} {isRtl ? "ریکارڈ شدہ دن" : "recorded days"}
-                </div>
-              </div>
-
-              {/* KPI 2: Present Days */}
-              <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col justify-between gap-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    {isRtl ? "حاضر دن" : "Present Days"}
-                  </span>
-                  <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center flex-shrink-0">
-                    <Check className="w-4 h-4" />
-                  </div>
-                </div>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-                    {totalPresentDays}
-                  </span>
-                  <span className="text-xs font-semibold text-slate-500">{isRtl ? "دن" : "days"}</span>
-                </div>
-                <div className="text-xs text-slate-500">
-                  {isRtl ? "وقت پر اسکول آمد" : "On-time check-ins"}
-                </div>
-              </div>
-
-              {/* KPI 3: Absent Days */}
-              <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col justify-between gap-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    {isRtl ? "غیر حاضر دن" : "Absent Days"}
-                  </span>
-                  <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center flex-shrink-0">
-                    <AlertCircle className="w-4 h-4" />
-                  </div>
-                </div>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-                    {totalAbsentDays}
-                  </span>
-                  <span className="text-xs font-semibold text-slate-500">{isRtl ? "دن" : "days"}</span>
-                </div>
-                <div className={`text-xs font-medium ${totalAbsentDays === 0 ? "text-emerald-700" : "text-rose-600"}`}>
-                  {totalAbsentDays === 0
-                    ? isRtl ? "مکمل حاضری" : "Zero unexcused"
-                    : isRtl ? `${totalAbsentDays} / ${totalRecordedDays} کل دن` : `Unexcused (${totalAbsentDays} of ${totalRecordedDays})`}
-                </div>
-              </div>
-
-              {/* KPI 4: Late & Leaves */}
-              <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col justify-between gap-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    {isRtl ? "تاخیر و رخصت" : "Late & Leaves"}
-                  </span>
-                  <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center flex-shrink-0">
-                    <Clock className="w-4 h-4" />
-                  </div>
-                </div>
-                <div className="flex items-baseline gap-2 flex-wrap">
-                  <span className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-                    {totalLateDays + totalLeaveDays}
-                  </span>
-                  <span className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
-                    {totalLateDays} {isRtl ? "تاخیر" : "Late"} • {totalLeaveDays} {isRtl ? "رخصت" : "Leave"}
-                  </span>
-                </div>
-                <div className="text-xs text-slate-500">
-                  {isRtl ? "تاخیر اور منظور شدہ رخصت" : "Gate delays & leaves"}
-                </div>
-              </div>
-            </div>
-
-            {/* Single-Row Unified Filter Toolbar */}
-            <div className="p-3.5 sm:p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs">
-              <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-                {/* Date Quick Chips + Calendar Picker */}
+            {/* 2. Single Clean Filter Bar (Matching Daily Homework Diary) */}
+            <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                {/* Left: Quick Chips + Compact Status Dropdown */}
                 <div className="flex flex-wrap items-center gap-2">
                   {[
-                    { id: "ALL", label: isRtl ? "تمام دن" : "All Dates" },
+                    { id: "ALL", label: isRtl ? "تمام تاریخیں" : "All Dates" },
                     { id: "TODAY", label: isRtl ? "آج" : "Today" },
                     { id: "YESTERDAY", label: isRtl ? "گزشتہ کل" : "Yesterday" },
                   ].map((chip) => {
@@ -1683,17 +1567,15 @@ export default function StudentDashboard() {
                           } else if (chip.id === "TODAY") {
                             setAttendanceDateMode("TODAY");
                             setAttendanceCalendarDate(todayDateStr);
-                            setAttendanceMonthFilter("ALL");
                           } else {
                             setAttendanceDateMode("YESTERDAY");
                             setAttendanceCalendarDate(yesterdayDateStr);
-                            setAttendanceMonthFilter("ALL");
                           }
                         }}
-                        className={`px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                        className={`px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                           active
-                            ? "bg-[#064E3B] text-white border-[#064E3B] shadow-2xs"
-                            : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                            ? "bg-[#064E3B] text-white shadow-2xs"
+                            : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                         }`}
                       >
                         {chip.label}
@@ -1701,8 +1583,37 @@ export default function StudentDashboard() {
                     );
                   })}
 
+                  <div className="relative">
+                    <select
+                      value={attendanceStatusFilter}
+                      onChange={(e) => setAttendanceStatusFilter(e.target.value as any)}
+                      aria-label={isRtl ? "حالت فلٹر" : "Status filter"}
+                      className="appearance-none ps-3.5 pe-9 py-2 min-h-[44px] text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20 transition-all cursor-pointer"
+                    >
+                      <option value="ALL">
+                        {isRtl ? `تمام حالات (${recordsScopedByDate.length})` : `All Statuses (${recordsScopedByDate.length})`}
+                      </option>
+                      <option value="PRESENT">
+                        {isRtl ? `حاضر (${countPresentScoped})` : `Present (${countPresentScoped})`}
+                      </option>
+                      <option value="ABSENT">
+                        {isRtl ? `غیر حاضر (${countAbsentScoped})` : `Absent (${countAbsentScoped})`}
+                      </option>
+                      <option value="LATE">
+                        {isRtl ? `تاخیر (${countLateScoped})` : `Late (${countLateScoped})`}
+                      </option>
+                      <option value="LEAVE">
+                        {isRtl ? `رخصت (${countLeaveScoped})` : `Leave (${countLeaveScoped})`}
+                      </option>
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-3 rtl:right-auto rtl:left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+                </div>
+
+                {/* Right: Calendar Picker + Subtle Record Count */}
+                <div className="flex items-center flex-wrap sm:flex-nowrap justify-between md:justify-end gap-2.5">
                   <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 min-h-[44px]">
-                    <Calendar className="w-3.5 h-3.5 text-emerald-700 flex-shrink-0" />
+                    <Calendar className="w-3.5 h-3.5 text-[#064E3B] flex-shrink-0" />
                     <input
                       type="date"
                       value={attendanceCalendarDate}
@@ -1714,298 +1625,147 @@ export default function StudentDashboard() {
                           setAttendanceDateMode(
                             val === todayDateStr ? "TODAY" : val === yesterdayDateStr ? "YESTERDAY" : "CUSTOM"
                           );
-                          setAttendanceMonthFilter("ALL");
                         } else {
                           setAttendanceDateMode("ALL");
                         }
                       }}
-                      className="text-xs bg-transparent text-slate-800 font-semibold focus:outline-none cursor-pointer min-h-[40px]"
-                      title={isRtl ? "کیلنڈر سے تاریخ منتخب کریں" : "Pick a specific date"}
+                      className="text-xs bg-transparent text-slate-700 font-semibold focus:outline-none cursor-pointer min-h-[40px]"
+                      title={isRtl ? "کیلنڈر سے تاریخ منتخب کریں" : "Pick specific date from calendar"}
                     />
                   </div>
-                </div>
 
-                {/* Month Dropdown + Status Dropdown */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:flex items-center gap-2.5">
-                  <div className="relative">
-                    <select
-                      value={attendanceMonthFilter}
-                      onChange={(e) => {
-                        setAttendanceMonthFilter(e.target.value);
-                        setAttendanceDateMode("ALL");
-                        setAttendanceCalendarDate("");
-                      }}
-                      aria-label={isRtl ? "مہینہ فلٹر" : "Month filter"}
-                      className="w-full xl:w-48 appearance-none ps-3.5 pe-9 py-2 min-h-[44px] text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 transition-all cursor-pointer"
-                    >
-                      <option value="ALL">{isRtl ? "تمام مہینے" : "All Months"}</option>
-                      {availableMonths.map((ym) => (
-                        <option key={ym} value={ym}>
-                          {formatMonthName(ym)}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-3 rtl:right-auto rtl:left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  </div>
-
-                  <div className="relative">
-                    <select
-                      value={attendanceStatusFilter}
-                      onChange={(e) => setAttendanceStatusFilter(e.target.value as any)}
-                      aria-label={isRtl ? "حالت فلٹر" : "Status filter"}
-                      className="w-full xl:w-44 appearance-none ps-3.5 pe-9 py-2 min-h-[44px] text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 transition-all cursor-pointer"
-                    >
-                      <option value="ALL">
-                        {isRtl ? `تمام حالات (${recordsInMonth.length})` : `All Statuses (${recordsInMonth.length})`}
-                      </option>
-                      <option value="PRESENT">
-                        {isRtl ? `حاضر (${countPresentInMonth})` : `Present (${countPresentInMonth})`}
-                      </option>
-                      <option value="ABSENT">
-                        {isRtl ? `غیر حاضر (${countAbsentInMonth})` : `Absent (${countAbsentInMonth})`}
-                      </option>
-                      <option value="LATE">
-                        {isRtl ? `تاخیر (${countLateInMonth})` : `Late (${countLateInMonth})`}
-                      </option>
-                      <option value="LEAVE">
-                        {isRtl ? `رخصت (${countLeaveInMonth})` : `Leave (${countLeaveInMonth})`}
-                      </option>
-                    </select>
-                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-3 rtl:right-auto rtl:left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <div className="flex items-center gap-2 text-xs text-slate-500 font-medium whitespace-nowrap">
+                    <span className="tabular-nums">
+                      {filteredAttendance.length}{" "}
+                      {isRtl
+                        ? filteredAttendance.length === 1
+                          ? "اندراج"
+                          : "ریکارڈز"
+                        : filteredAttendance.length === 1
+                        ? "record"
+                        : "records"}
+                    </span>
+                    {(attendanceStatusFilter !== "ALL" || attendanceDateMode !== "ALL") && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAttendanceStatusFilter("ALL");
+                          setAttendanceDateMode("ALL");
+                          setAttendanceCalendarDate("");
+                        }}
+                        className="text-xs font-semibold text-[#064E3B] hover:underline cursor-pointer px-1.5 py-1"
+                      >
+                        {isRtl ? "صاف کریں" : "Reset"}
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Selected Date Inspection Card when a specific calendar date is chosen */}
-            {selectedAttendanceDateStr && (
-              <div className="p-4 rounded-2xl bg-indigo-50/60 border border-indigo-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-bold text-indigo-950">
-                      {isRtl ? "منتخب تاریخ کا ریکارڈ:" : "Selected Date:"} {formatAttendanceDate(selectedAttendanceDateStr)}
-                    </span>
-                    {selectedDateAttendanceRecord ? (
-                      renderStatusBadge(selectedDateAttendanceRecord.status)
-                    ) : (
-                      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-white text-slate-700 border border-slate-300">
-                        {isRtl ? "کوئی ریکارڈ موجود نہیں" : "Not Marked Yet"}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-indigo-900/80">
-                    {selectedDateAttendanceRecord
-                      ? `${getArrivalTiming(selectedDateAttendanceRecord)}${
-                          cleanRemarkText(selectedDateAttendanceRecord.remarks)
-                            ? ` — ${cleanRemarkText(selectedDateAttendanceRecord.remarks)}`
-                            : ""
-                        }`
+            {/* 3. Refined Horizontal Card List (10 Entries per Page) */}
+            {filteredAttendance.length === 0 ? (
+              <div className="p-10 sm:p-12 rounded-2xl bg-white border border-slate-200/80 text-center space-y-3 shadow-2xs">
+                <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-100 text-[#064E3B] mx-auto flex items-center justify-center">
+                  <Calendar className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="font-bold text-slate-900 text-sm">
+                    {selectedAttendanceDateStr
+                      ? isRtl
+                        ? "اس تاریخ کے لیے حاضری درج نہیں ہوئی"
+                        : "Not Marked Yet for This Date"
                       : isRtl
-                      ? "اس تاریخ کے لیے حاضری کا کوئی ریکارڈ دستیاب نہیں ہے (ممکن ہے چھٹی یا ہفتہ وار تعطیل ہو)۔"
-                      : "No attendance record was marked for this date (it may be a weekend, holiday, or pending roll-call)."}
+                      ? "کوئی حاضری ریکارڈ نہیں ملا"
+                      : "No Attendance Records Found"}
+                  </h4>
+                  <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto leading-relaxed">
+                    {selectedAttendanceDateStr
+                      ? isRtl
+                        ? `${formatAttendanceDate(selectedAttendanceDateStr)} کے لیے حاضری کا کوئی اندراج موجود نہیں (ہفتہ وار تعطیل یا رول کال زیر التواء ہو سکتا ہے)۔`
+                        : `No attendance was recorded on ${formatAttendanceDate(selectedAttendanceDateStr)} (weekend, holiday, or pending roll-call).`
+                      : isRtl
+                      ? "منتخب کردہ فلٹر کے مطابق کوئی حاضری ریکارڈ موجود نہیں ہے۔"
+                      : "No attendance entries match the selected status filter."}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => {
+                    setAttendanceStatusFilter("ALL");
                     setAttendanceDateMode("ALL");
                     setAttendanceCalendarDate("");
                   }}
-                  className="px-3.5 py-2 min-h-[44px] rounded-xl bg-white hover:bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-bold self-start sm:self-center cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-xl bg-[#064E3B] hover:bg-[#053E2F] text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
                 >
-                  {isRtl ? "تمام تاریخیں دیکھیں" : "Show All Dates"}
+                  <span>{isRtl ? "تمام ریکارڈز دکھائیں" : "Show All Dates"}</span>
                 </button>
               </div>
-            )}
+            ) : (
+              <div className="space-y-3">
+                {paginatedAttendance.map((rec) => {
+                  const cleanRemark = cleanRemarkText(rec.remarks);
+                  const recorderName = (rec.marked_by || classTeacherName).replace(/\s*\(.*?\)\s*/g, "").trim();
+                  return (
+                    <div
+                      key={rec.id}
+                      className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-sm transition-shadow overflow-hidden flex items-stretch"
+                    >
+                      {/* Clean Status Accent Stripe (Auto-mirrors in RTL) */}
+                      <div className={`w-1.5 flex-shrink-0 ${getStatusStripeClass(rec.status)}`} />
 
-            {/* Attendance Records List / Table */}
-            <div className="rounded-2xl bg-white border border-slate-200/90 shadow-2xs overflow-hidden">
-              <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <h3 className="font-bold text-slate-900 text-sm">
-                    {selectedAttendanceDateStr
-                      ? `${formatAttendanceDate(selectedAttendanceDateStr)}`
-                      : attendanceMonthFilter === "ALL"
-                      ? isRtl
-                        ? "تمام ریکارڈ شدہ حاضری"
-                        : "All Recorded School Days"
-                      : `${formatMonthName(attendanceMonthFilter)} Log`}
-                  </h3>
-                  <span className="text-xs text-slate-400 font-medium">
-                    ({filteredAttendance.length} {filteredAttendance.length === 1 ? "entry" : "entries"})
-                  </span>
-                </div>
-
-                {(attendanceStatusFilter !== "ALL" || attendanceMonthFilter !== "ALL" || !!selectedAttendanceDateStr) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAttendanceStatusFilter("ALL");
-                      setAttendanceMonthFilter("ALL");
-                      setAttendanceDateMode("ALL");
-                      setAttendanceCalendarDate("");
-                    }}
-                    className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline cursor-pointer min-h-[36px] px-2"
-                  >
-                    {isRtl ? "فلٹرز ختم کریں" : "Reset Filters"}
-                  </button>
-                )}
-              </div>
-
-              {filteredAttendance.length === 0 ? (
-                <div className="p-12 text-center space-y-3">
-                  <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
-                    <Filter className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h4 className="font-bold text-slate-800 text-sm">
-                      {isRtl ? "کوئی ریکارڈ نہیں ملا" : "No Attendance Records Found"}
-                    </h4>
-                    <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-                      {selectedAttendanceDateStr
-                        ? isRtl
-                          ? `${formatAttendanceDate(selectedAttendanceDateStr)} کے لیے حاضری کا کوئی ریکارڈ نہیں ملا۔`
-                          : `No attendance entry was recorded on ${formatAttendanceDate(selectedAttendanceDateStr)}.`
-                        : isRtl
-                        ? "اس فلٹر کے لیے کوئی حاضری اندراج دستیاب نہیں ہے۔ دیگر فلٹرز یا مہینہ منتخب کریں۔"
-                        : "There are no attendance records matching your chosen month and status filter."}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAttendanceStatusFilter("ALL");
-                      setAttendanceMonthFilter("ALL");
-                      setAttendanceDateMode("ALL");
-                      setAttendanceCalendarDate("");
-                    }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-                  >
-                    <span>{isRtl ? "تمام ریکارڈز دکھائیں" : "Show All Records"}</span>
-                  </button>
-                </div>
-              ) : (
-                <>
-                  {/* Desktop Table View */}
-                  <div className="hidden md:block overflow-x-auto">
-                    <table className="w-full text-start text-xs">
-                      <thead className="bg-slate-50/75 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                        <tr>
-                          <th className="py-3.5 px-4 text-start">{isRtl ? "تاریخ اور دن" : "Date & Day"}</th>
-                          <th className="py-3.5 px-4 text-start">{isRtl ? "حالت" : "Status"}</th>
-                          <th className="py-3.5 px-4 text-start">{isRtl ? "وقت / گیٹ چیک" : "Timing / Gate Check"}</th>
-                          <th className="py-3.5 px-4 text-start">{isRtl ? "ریمارکس / وجہ" : "Remarks / Reason"}</th>
-                          <th className="py-3.5 px-4 text-end">{isRtl ? "ریکارڈ کنندہ" : "Recorded By"}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 font-sans">
-                        {paginatedAttendance.map((rec) => {
-                          const cleanRemark = cleanRemarkText(rec.remarks);
-                          const recorderName = (rec.marked_by || classTeacherName).replace(/\s*\(.*?\)\s*/g, "").trim();
-                          return (
-                            <tr key={rec.id} className="hover:bg-slate-50/60 transition-colors">
-                              <td className="py-3.5 px-4 font-semibold text-slate-900 whitespace-nowrap">
-                                <span className="inline-flex items-center gap-2">
-                                  <Calendar className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                                  <span>{formatAttendanceDate(rec.date)}</span>
-                                </span>
-                              </td>
-                              <td className="py-3.5 px-4 whitespace-nowrap">{renderStatusBadge(rec.status)}</td>
-                              <td className="py-3.5 px-4 font-mono text-slate-600 whitespace-nowrap">
-                                <span
-                                  className={
-                                    rec.status === "LATE"
-                                      ? "text-amber-700 font-bold"
-                                      : rec.status === "ABSENT"
-                                      ? "text-rose-500 font-normal"
-                                      : "text-slate-700"
-                                  }
-                                >
-                                  {getArrivalTiming(rec)}
-                                </span>
-                              </td>
-                              <td className="py-3.5 px-4 text-slate-600">
-                                {cleanRemark ? (
-                                  <span className="text-slate-700">{cleanRemark}</span>
-                                ) : (
-                                  <span className="text-slate-400">—</span>
-                                )}
-                              </td>
-                              <td className="py-3.5 px-4 text-end whitespace-nowrap">
-                                <button
-                                  type="button"
-                                  onClick={() => openTeacherProfile(undefined, recorderName)}
-                                  className="font-semibold text-emerald-800 hover:text-emerald-900 hover:underline underline-offset-2 cursor-pointer transition-colors"
-                                  title={isRtl ? "استاد کا پروفائل دیکھیں" : "View Teacher Profile"}
-                                >
-                                  {recorderName}
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  {/* Mobile Cards View */}
-                  <div className="block md:hidden divide-y divide-slate-100">
-                    {paginatedAttendance.map((rec) => {
-                      const cleanRemark = cleanRemarkText(rec.remarks);
-                      const recorderName = (rec.marked_by || classTeacherName).replace(/\s*\(.*?\)\s*/g, "").trim();
-                      return (
-                        <div key={rec.id} className="p-4 space-y-2.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
-                              <Calendar className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                              <span>{formatAttendanceDate(rec.date)}</span>
+                      <div className="flex-1 px-4 py-3.5 sm:px-5 sm:py-4 space-y-2.5 min-w-0">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          {/* Left Group: Date & Day, Status Badge, Gate / Check-in Time */}
+                          <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
+                            <span className="font-bold text-slate-900 text-sm tracking-tight whitespace-nowrap">
+                              {formatAttendanceDate(rec.date)}
                             </span>
+
                             {renderStatusBadge(rec.status)}
-                          </div>
-                          <div className="grid grid-cols-2 gap-2 text-[11px]">
-                            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                              <span className="text-[10px] font-bold uppercase text-slate-400 block">
-                                {isRtl ? "آمد / گیٹ" : "Arrival / Gate"}
-                              </span>
-                              <span
-                                className={`font-mono font-medium ${
-                                  rec.status === "LATE"
-                                    ? "text-amber-700 font-bold"
-                                    : rec.status === "ABSENT"
-                                    ? "text-rose-500"
-                                    : "text-slate-700"
-                                }`}
-                              >
-                                {getArrivalTiming(rec)}
-                              </span>
-                            </div>
-                            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                              <span className="text-[10px] font-bold uppercase text-slate-400 block">
-                                {isRtl ? "ریکارڈ کنندہ" : "Recorded By"}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => openTeacherProfile(undefined, recorderName)}
-                                className="font-semibold text-emerald-800 hover:underline truncate block max-w-full text-start cursor-pointer"
-                                title={isRtl ? "استاد کا پروفائل دیکھیں" : "View Teacher Profile"}
-                              >
-                                {recorderName}
-                              </button>
-                            </div>
-                          </div>
-                          <div className="text-[11px] text-slate-600 flex items-start gap-1.5 pt-0.5">
-                            <span className="text-slate-400 font-semibold flex-shrink-0">
-                              {isRtl ? "ریمارکس:" : "Remarks:"}
+
+                            <span
+                              className={`inline-flex items-center gap-1 text-xs font-mono whitespace-nowrap ${
+                                rec.status === "LATE"
+                                  ? "text-amber-700 font-semibold"
+                                  : rec.status === "ABSENT"
+                                  ? "text-rose-600"
+                                  : "text-slate-600"
+                              }`}
+                            >
+                              <Clock className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                              <span>{getArrivalTiming(rec)}</span>
                             </span>
-                            <span>{cleanRemark || "—"}</span>
+                          </div>
+
+                          {/* Right Group: Clickable Recorded By Teacher / Staff Label */}
+                          <div className="flex items-center justify-between sm:justify-end gap-1.5 shrink-0">
+                            <span className="text-[11px] text-slate-400">
+                              {isRtl ? "ریکارڈ کنندہ:" : "Recorded by"}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => openTeacherProfile(undefined, recorderName)}
+                              className="text-xs font-semibold text-[#064E3B] hover:text-[#053E2F] hover:underline underline-offset-2 cursor-pointer transition-colors min-h-[36px] inline-flex items-center"
+                              title={isRtl ? "استاد کا پروفائل دیکھیں" : "View Teacher Profile"}
+                            >
+                              {recorderName}
+                            </button>
                           </div>
                         </div>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
-            </div>
+
+                        {/* Condition-only Note Line (Only rendered if actual remark/leave note exists) */}
+                        {cleanRemark && (
+                          <p className="text-xs text-slate-600 border-t border-slate-100 pt-2 leading-relaxed">
+                            {cleanRemark}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
             <PaginationControls
               currentPage={attendancePage}
@@ -2415,9 +2175,21 @@ export default function StudentDashboard() {
             return "OTHER";
           };
 
+          const availableExamSubjects = schoolSubjects.filter(
+            (s) =>
+              !s.grade_scope ||
+              (currentStudent &&
+                (s.grade_scope === currentStudent.class_id ||
+                  s.grade_scope.toLowerCase() === (currentStudent.class_name || "").toLowerCase()))
+          );
+
           const filteredExams = examMarksList.filter((ex) => {
-            if (selectedExamFilter === "ALL") return true;
-            return getExamCategory(ex) === selectedExamFilter;
+            const matchesExam =
+              selectedExamFilter === "ALL" || getExamCategory(ex) === selectedExamFilter;
+            const matchesSubject =
+              selectedSubjectFilter === "ALL" ||
+              (ex.subject || "").trim().toLowerCase() === selectedSubjectFilter.trim().toLowerCase();
+            return matchesExam && matchesSubject;
           });
 
           const totalPossibleMarks = filteredExams.reduce((sum, item) => sum + (Number(item.total_marks) || 0), 0);
@@ -2526,40 +2298,66 @@ export default function StudentDashboard() {
                   </p>
                 </div>
 
-                {/* Exam Type Selector (Horizontal scroll pills) */}
-                <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap scrollbar-none py-1 w-full lg:w-auto">
-                  {[
-                    { id: "ALL", label: t.allExams || "All Exams" },
-                    { id: "MID_TERM", label: t.midTerm || "Mid-Term Exam" },
-                    { id: "MONTHLY_TEST", label: t.monthlyTests || "Monthly Tests" },
-                    { id: "FINAL_TERM", label: t.finalTerm || "Final Term" },
-                  ].map((tab) => {
-                    const count = examMarksList.filter(
-                      (e) => tab.id === "ALL" || getExamCategory(e) === tab.id
-                    ).length;
-                    const isActive = selectedExamFilter === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setSelectedExamFilter(tab.id)}
-                        className={`px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5 flex-shrink-0 cursor-pointer ${
-                          isActive
-                            ? "bg-slate-900 text-white shadow-2xs"
-                            : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
-                        }`}
-                      >
-                        <span>{tab.label}</span>
-                        <span
-                          className={`px-1.5 py-0.5 rounded-full text-[10px] ${
-                            isActive ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
+                {/* Exam Type & Subject Filter Controls */}
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full lg:w-auto">
+                  {/* Exam Type Selector (Horizontal scroll pills) */}
+                  <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap scrollbar-none py-1 flex-1 sm:flex-initial">
+                    {[
+                      { id: "ALL", label: t.allExams || "All Exams" },
+                      { id: "MID_TERM", label: t.midTerm || "Mid-Term Exam" },
+                      { id: "MONTHLY_TEST", label: t.monthlyTests || "Monthly Tests" },
+                      { id: "FINAL_TERM", label: t.finalTerm || "Final Term" },
+                    ].map((tab) => {
+                      const count = examMarksList.filter((e) => {
+                        const matchesTab = tab.id === "ALL" || getExamCategory(e) === tab.id;
+                        const matchesSub =
+                          selectedSubjectFilter === "ALL" ||
+                          (e.subject || "").trim().toLowerCase() ===
+                            selectedSubjectFilter.trim().toLowerCase();
+                        return matchesTab && matchesSub;
+                      }).length;
+                      const isActive = selectedExamFilter === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setSelectedExamFilter(tab.id)}
+                          className={`px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5 flex-shrink-0 cursor-pointer ${
+                            isActive
+                              ? "bg-slate-900 text-white shadow-2xs"
+                              : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
                           }`}
                         >
-                          {count}
-                        </span>
-                      </button>
-                    );
-                  })}
+                          <span>{tab.label}</span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full text-[10px] ${
+                              isActive ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
+                            }`}
+                          >
+                            {count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Subject Dropdown */}
+                  <div className="relative flex-shrink-0">
+                    <select
+                      value={selectedSubjectFilter}
+                      onChange={(e) => setSelectedSubjectFilter(e.target.value)}
+                      aria-label={isRtl ? "مضمون کے لحاظ سے فلٹر کریں" : "Filter by subject"}
+                      className="w-full sm:w-48 appearance-none ps-3.5 pe-8 py-2 min-h-[44px] text-xs font-bold bg-white hover:bg-slate-50 text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20 transition-all cursor-pointer shadow-2xs"
+                    >
+                      <option value="ALL">{isRtl ? "تمام مضامین" : "All Subjects"}</option>
+                      {availableExamSubjects.map((subj) => (
+                        <option key={subj.id} value={subj.name}>
+                          {subj.name}{subj.code ? ` (${subj.code})` : ""}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 rtl:right-auto rtl:left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
                 </div>
               </div>
 
@@ -2655,14 +2453,19 @@ export default function StudentDashboard() {
                     {isRtl ? "اس فلٹر کے لیے کوئی امتحانی ریکارڈ نہیں ملا" : "No exam marks found for this filter"}
                   </div>
                   <p className="text-xs text-slate-500">
-                    {isRtl ? "دوسرا امتحان منتخب کریں یا تمام امتحانات دیکھیں۔" : "Try selecting another exam category or All Exams."}
+                    {isRtl
+                      ? "دوسرا امتحان یا مضمون منتخب کریں یا تمام نتائج دیکھیں۔"
+                      : "Try selecting another exam category, subject, or reset filters."}
                   </p>
                   <button
                     type="button"
-                    onClick={() => setSelectedExamFilter("ALL")}
+                    onClick={() => {
+                      setSelectedExamFilter("ALL");
+                      setSelectedSubjectFilter("ALL");
+                    }}
                     className="px-4 py-2 min-h-[44px] rounded-xl bg-slate-900 text-white font-semibold text-xs shadow-2xs cursor-pointer"
                   >
-                    {t.allExams || "Show All Exams"}
+                    {isRtl ? "تمام نتائج دکھائیں" : t.allExams || "Show All Exams"}
                   </button>
                 </div>
               ) : (

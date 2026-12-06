@@ -58,7 +58,9 @@ import {
   sendTeacherMessage,
   isQuietHoursActive,
   getTeacherTimetable,
+  getClassTimetable,
   getSchoolPeriods,
+  getSchoolSubjects,
   resolvePeriodForSlot,
   formatTime12h,
   timeToMinutes,
@@ -73,7 +75,7 @@ import {
   DAYS_ORDER,
   logout,
 } from "@/lib/store";
-import { User, SchoolClass, Student, AttendanceStatus, Homework, ExamMark, ChatMessage, TimetableSlot, DayOfWeek, SchoolPeriod, StaffAttendanceRecord, StaffAttendanceStatus, Announcement } from "@/lib/types";
+import { User, SchoolClass, Student, AttendanceStatus, Homework, ExamMark, ChatMessage, TimetableSlot, DayOfWeek, SchoolPeriod, SchoolSubject, StaffAttendanceRecord, StaffAttendanceStatus, Announcement } from "@/lib/types";
 import { LanguageToggle, useLanguage } from "@/context/LanguageContext";
 import { useNotifications } from "@/context/NotificationContext";
 import DashboardShell from "@/components/DashboardShell";
@@ -109,6 +111,7 @@ export default function TeacherDashboard() {
   // Timetable State
   const [teacherSchedule, setTeacherSchedule] = useState<TimetableSlot[]>([]);
   const [schoolPeriods, setSchoolPeriods] = useState<SchoolPeriod[]>([]);
+  const [schoolSubjects, setSchoolSubjects] = useState<SchoolSubject[]>([]);
   const [selectedScheduleDay, setSelectedScheduleDay] = useState<DayOfWeek | "ALL">("ALL");
 
   // Connectivity & Offline mode
@@ -175,9 +178,10 @@ export default function TeacherDashboard() {
     // Load school circulars for staff & teachers
     setAnnouncements(getAnnouncementsForAudience(user.school_id, "TEACHER"));
 
-    // Load teacher's timetable schedule & school periods
+    // Load teacher's timetable schedule, school periods & subjects
     setTeacherSchedule(getTeacherTimetable(user.school_id, user.id));
     setSchoolPeriods(getSchoolPeriods(user.school_id));
+    setSchoolSubjects(getSchoolSubjects(user.school_id));
 
     // Load staff daily check-in / check-out record and history
     const staffRec = getStaffTodayRecord(user.school_id, user.id);
@@ -208,9 +212,18 @@ export default function TeacherDashboard() {
         setSchoolPeriods(getSchoolPeriods(user.school_id));
         setTeacherSchedule(getTeacherTimetable(user.school_id, user.id));
       };
+      const handleSubjectsUpdate = () => {
+        setSchoolSubjects(getSchoolSubjects(user.school_id));
+        setTeacherSchedule(getTeacherTimetable(user.school_id, user.id));
+      };
+      const handleStorageSync = () => {
+        handleAnnUpdate();
+        handleSubjectsUpdate();
+      };
       window.addEventListener("attendlix:announcements-updated", handleAnnUpdate);
       window.addEventListener("attendlix:periods-updated", handlePeriodsUpdate);
-      window.addEventListener("storage", handleAnnUpdate);
+      window.addEventListener("attendlix:subjects-updated", handleSubjectsUpdate);
+      window.addEventListener("storage", handleStorageSync);
 
       setQuietHoursInfo(isQuietHoursActive());
       updateQueueCount();
@@ -220,7 +233,8 @@ export default function TeacherDashboard() {
         window.removeEventListener("offline", handleOffline);
         window.removeEventListener("attendlix:announcements-updated", handleAnnUpdate);
         window.removeEventListener("attendlix:periods-updated", handlePeriodsUpdate);
-        window.removeEventListener("storage", handleAnnUpdate);
+        window.removeEventListener("attendlix:subjects-updated", handleSubjectsUpdate);
+        window.removeEventListener("storage", handleStorageSync);
       };
     }
   }, []);
@@ -261,6 +275,77 @@ export default function TeacherDashboard() {
       setSelectedStudentForChat(filtered[0]);
     }
   }, [selectedClassId, selectedDate, currentUser]);
+
+  // Prioritize subjects assigned to the selected class / teacher, while keeping all configured subjects selectable
+  const teacherSubjectOptions = useMemo(() => {
+    if (!currentUser) {
+      return { prioritized: [] as SchoolSubject[], remaining: [] as SchoolSubject[] };
+    }
+    const classSlots = selectedClassId
+      ? getClassTimetable(currentUser.school_id, selectedClassId)
+      : [];
+    const relevantNames = new Set<string>();
+    teacherSchedule.forEach((s) => {
+      if (!selectedClassId || s.class_id === selectedClassId) {
+        relevantNames.add((s.subject || "").trim().toLowerCase());
+      }
+    });
+    classSlots.forEach((s) => {
+      relevantNames.add((s.subject || "").trim().toLowerCase());
+    });
+
+    const activeCls = classesList.find((c) => c.id === selectedClassId);
+    const prioritized: SchoolSubject[] = [];
+    const remaining: SchoolSubject[] = [];
+
+    schoolSubjects.forEach((subj) => {
+      const nameLower = subj.name.trim().toLowerCase();
+      const scopeMatches =
+        subj.grade_scope &&
+        (subj.grade_scope === selectedClassId ||
+          (activeCls && subj.grade_scope.toLowerCase() === activeCls.name.toLowerCase()));
+      if (relevantNames.has(nameLower) || scopeMatches) {
+        prioritized.push(subj);
+      } else {
+        remaining.push(subj);
+      }
+    });
+
+    return { prioritized, remaining };
+  }, [currentUser, selectedClassId, teacherSchedule, schoolSubjects, classesList]);
+
+  // Ensure selected examSubject & hwFormData.subject always stay valid against configured schoolSubjects
+  useEffect(() => {
+    const allOrdered = [...teacherSubjectOptions.prioritized, ...teacherSubjectOptions.remaining];
+    if (allOrdered.length === 0) {
+      if (examSubject !== "") setExamSubject("");
+      return;
+    }
+    const isExamSubjectValid = allOrdered.some(
+      (s) => s.name.trim().toLowerCase() === examSubject.trim().toLowerCase()
+    );
+    if (!isExamSubjectValid) {
+      setExamSubject(allOrdered[0].name);
+    }
+    const isHwSubjectValid = allOrdered.some(
+      (s) => s.name.trim().toLowerCase() === hwFormData.subject.trim().toLowerCase()
+    );
+    if (!isHwSubjectValid) {
+      setHwFormData((prev) => ({ ...prev, subject: allOrdered[0].name }));
+    }
+  }, [teacherSubjectOptions]);
+
+  // Refresh marks input map whenever class, exam name, or subject changes
+  useEffect(() => {
+    if (!selectedClassId || !currentUser || !examSubject) return;
+    const existingMarks = getExamMarks(currentUser.school_id, selectedClassId, examName, examSubject);
+    const marksMap: Record<string, number> = {};
+    classStudents.forEach((st) => {
+      const found = existingMarks.find((m) => m.student_id === st.id);
+      marksMap[st.id] = found ? found.obtained_marks : 40;
+    });
+    setMarksInputMap(marksMap);
+  }, [selectedClassId, examName, examSubject, currentUser, classStudents]);
 
   // Load chat messages when selected chat student changes
   useEffect(() => {
@@ -443,7 +528,7 @@ export default function TeacherDashboard() {
 
   // Save Exam Marks
   const handleSaveMarks = () => {
-    if (!currentUser || !selectedClassId) return;
+    if (!currentUser || !selectedClassId || !examSubject.trim()) return;
 
     const list = classStudents.map((st) => ({
       student_id: st.id,
@@ -2600,19 +2685,41 @@ export default function TeacherDashboard() {
                 <form onSubmit={handleAddHomework} className="space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Subject *</label>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        {isRtl ? "مضمون *" : "Subject *"}
+                      </label>
                       <select
+                        required
                         value={hwFormData.subject}
                         onChange={(e) => setHwFormData({ ...hwFormData, subject: e.target.value })}
-                        className="w-full px-3.5 py-2.5 min-h-[44px] text-xs rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        className="w-full px-3.5 py-2.5 min-h-[44px] text-xs rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
                       >
-                        <option value="Mathematics">Mathematics</option>
-                        <option value="English">English</option>
-                        <option value="Urdu">Urdu (اردو)</option>
-                        <option value="Science">Science / General Science</option>
-                        <option value="Islamiyat">Islamiyat</option>
-                        <option value="Pak Studies">Pakistan Studies</option>
-                        <option value="Computer">Computer Science</option>
+                        {schoolSubjects.length === 0 ? (
+                          <option value="">
+                            {isRtl ? "کوئی مضمون ترتیب نہیں دیا گیا" : "No school subjects configured"}
+                          </option>
+                        ) : (
+                          <>
+                            {teacherSubjectOptions.prioritized.length > 0 && (
+                              <optgroup label={isRtl ? "کلاس / استاد کے مضامین" : "Class & Assigned Subjects"}>
+                                {teacherSubjectOptions.prioritized.map((subj) => (
+                                  <option key={subj.id} value={subj.name}>
+                                    {subj.name}{subj.code ? ` (${subj.code})` : ""}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            )}
+                            {teacherSubjectOptions.remaining.length > 0 && (
+                              <optgroup label={isRtl ? "اسکول کے دیگر مضامین" : "Other School Subjects"}>
+                                {teacherSubjectOptions.remaining.map((subj) => (
+                                  <option key={subj.id} value={subj.name}>
+                                    {subj.name}{subj.code ? ` (${subj.code})` : ""}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            )}
+                          </>
+                        )}
                       </select>
                     </div>
 
@@ -2712,22 +2819,30 @@ export default function TeacherDashboard() {
                 </div>
 
                 <button
+                  type="button"
                   onClick={handleSaveMarks}
-                  className="px-4 py-2.5 min-h-[44px] rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-bold text-xs shadow-sm flex items-center gap-1.5 transition-all self-start sm:self-auto"
+                  disabled={schoolSubjects.length === 0 || !examSubject.trim()}
+                  className={`px-4 py-2.5 min-h-[44px] rounded-xl font-bold text-xs shadow-sm flex items-center gap-1.5 transition-all self-start sm:self-auto ${
+                    schoolSubjects.length === 0 || !examSubject.trim()
+                      ? "bg-slate-300 text-slate-500 cursor-not-allowed"
+                      : "bg-[#0B3B2E] hover:bg-[#082C22] text-white cursor-pointer"
+                  }`}
                 >
                   <Check className="w-3.5 h-3.5" />
-                  <span>Save Marks</span>
+                  <span>{isRtl ? "نمبرات محفوظ کریں" : "Save Marks"}</span>
                 </button>
               </div>
 
               {/* Filters / Config */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-slate-100 text-xs">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">Exam Type</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                    {isRtl ? "امتحان کی قسم" : "Exam Type"}
+                  </label>
                   <select
                     value={examName}
                     onChange={(e) => setExamName(e.target.value)}
-                    className="w-full px-3 py-2.5 min-h-[44px] rounded-xl border border-slate-300 bg-white"
+                    className="w-full px-3 py-2.5 min-h-[44px] rounded-xl border border-slate-300 bg-white cursor-pointer"
                   >
                     <option value="Monthly Test (October)">Monthly Test (October)</option>
                     <option value="Mid-Term Examination">Mid-Term Examination</option>
@@ -2737,22 +2852,47 @@ export default function TeacherDashboard() {
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">Subject</label>
-                  <select
-                    value={examSubject}
-                    onChange={(e) => setExamSubject(e.target.value)}
-                    className="w-full px-3 py-2.5 min-h-[44px] rounded-xl border border-slate-300 bg-white"
-                  >
-                    <option value="Mathematics">Mathematics</option>
-                    <option value="English">English</option>
-                    <option value="Urdu">Urdu</option>
-                    <option value="Science">Science</option>
-                    <option value="Islamiyat">Islamiyat</option>
-                  </select>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                    {isRtl ? "مضمون *" : "Subject *"}
+                  </label>
+                  {schoolSubjects.length === 0 ? (
+                    <div className="px-3 py-2.5 min-h-[44px] rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-[11px] font-semibold flex items-center">
+                      {isRtl
+                        ? "پرنسپل نے ابھی تک مضامین شامل نہیں کیے۔"
+                        : "No school subjects configured yet."}
+                    </div>
+                  ) : (
+                    <select
+                      value={examSubject}
+                      onChange={(e) => setExamSubject(e.target.value)}
+                      className="w-full px-3 py-2.5 min-h-[44px] rounded-xl border border-slate-300 bg-white font-semibold cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    >
+                      {teacherSubjectOptions.prioritized.length > 0 && (
+                        <optgroup label={isRtl ? "کلاس / استاد کے مضامین" : "Class & Assigned Subjects"}>
+                          {teacherSubjectOptions.prioritized.map((subj) => (
+                            <option key={subj.id} value={subj.name}>
+                              {subj.name}{subj.code ? ` (${subj.code})` : ""}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {teacherSubjectOptions.remaining.length > 0 && (
+                        <optgroup label={isRtl ? "اسکول کے دیگر مضامین" : "Other School Subjects"}>
+                          {teacherSubjectOptions.remaining.map((subj) => (
+                            <option key={subj.id} value={subj.name}>
+                              {subj.name}{subj.code ? ` (${subj.code})` : ""}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                    </select>
+                  )}
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">Total Marks</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                    {isRtl ? "کل نمبرات" : "Total Marks"}
+                  </label>
                   <input
                     type="number"
                     value={examTotalMarks}
