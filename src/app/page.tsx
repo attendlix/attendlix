@@ -34,24 +34,66 @@ import FloatingNavbar from "@/components/FloatingNavbar";
 import { useLanguage, LanguageToggle } from "@/context/LanguageContext";
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1];
+const SPRING_SNAPPY = { type: "spring" as const, stiffness: 440, damping: 32 };
+const SPRING_CARD_HOVER = { type: "spring" as const, stiffness: 360, damping: 24 };
+
+const heroContainerVariants = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: {
+      staggerChildren: 0.08,
+      delayChildren: 0.04,
+    },
+  },
+};
+
+const heroItemVariants = {
+  hidden: { opacity: 0, y: 24 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.55, ease: EASE_OUT_EXPO },
+  },
+};
 
 const bentoContainerVariants = {
   hidden: { opacity: 0 },
   visible: {
     opacity: 1,
     transition: {
-      staggerChildren: 0.08,
-      delayChildren: 0.05,
+      staggerChildren: 0.09,
+      delayChildren: 0.06,
     },
   },
 };
 
 const bentoCardVariants = {
-  hidden: { opacity: 0, y: 20 },
+  hidden: { opacity: 0, y: 28, scale: 0.97 },
   visible: {
     opacity: 1,
     y: 0,
-    transition: { duration: 0.45, ease: EASE_OUT_EXPO },
+    scale: 1,
+    transition: { duration: 0.5, ease: EASE_OUT_EXPO },
+  },
+};
+
+const faqListVariants = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: {
+      staggerChildren: 0.06,
+    },
+  },
+};
+
+const faqItemVariants = {
+  hidden: { opacity: 0, y: 16 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.4, ease: EASE_OUT_EXPO },
   },
 };
 
@@ -300,20 +342,27 @@ export default function LandingPage() {
               className="w-full h-full object-cover object-center scale-105"
             />
             <div className="absolute inset-0 bg-gradient-to-br from-[#021E17]/95 via-[#064E3B]/85 to-[#04231B]/95" />
-            <div className="animate-glow-pulse absolute -top-24 -end-24 w-[420px] h-[420px] rounded-full bg-radial from-[#10B981]/25 via-emerald-500/5 to-transparent pointer-events-none" />
+            <motion.div
+              animate={{ scale: [1, 1.08, 1], opacity: [0.35, 0.65, 0.35] }}
+              transition={{ duration: 7, repeat: Infinity, ease: "easeInOut" }}
+              className="absolute -top-24 -end-24 w-[440px] h-[440px] rounded-full bg-radial from-[#10B981]/30 via-emerald-500/10 to-transparent pointer-events-none"
+            />
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-emerald-400/10 via-transparent to-[#02140F]/80" />
             <div className="absolute inset-0 bg-[linear-gradient(to_right,#ffffff08_1px,transparent_1px),linear-gradient(to_bottom,#ffffff08_1px,transparent_1px)] bg-[size:3.5rem_3.5rem]" />
           </div>
 
           <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-9 lg:gap-12 items-center">
-              {/* Left Editorial Copy */}
-              <div className="lg:col-span-7 space-y-5 text-start">
+              {/* Left Editorial Copy with Staggered Entrance */}
+              <motion.div
+                variants={heroContainerVariants}
+                initial="hidden"
+                animate="visible"
+                className="lg:col-span-7 space-y-5 text-start"
+              >
                 {/* Animated Brand Pill */}
                 <motion.div
-                  initial={{ opacity: 0, y: -12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
+                  variants={heroItemVariants}
                   className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-emerald-300/30 text-emerald-200 text-[11px] font-bold tracking-wider uppercase shadow-xs"
                 >
                   <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse flex-shrink-0" />
@@ -327,9 +376,7 @@ export default function LandingPage() {
 
                 {/* High-Impact Headline */}
                 <motion.h1
-                  initial={{ opacity: 0, y: 18 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.55, delay: 0.08, ease: EASE_OUT_EXPO }}
+                  variants={heroItemVariants}
                   className="text-3xl sm:text-4xl lg:text-[3.25rem] font-extrabold tracking-tight leading-[1.15] text-white"
                 >
                   {isEn ? (
@@ -351,9 +398,7 @@ export default function LandingPage() {
 
                 {/* Crisp Value Proposition */}
                 <motion.p
-                  initial={{ opacity: 0, y: 16 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.55, delay: 0.16, ease: EASE_OUT_EXPO }}
+                  variants={heroItemVariants}
                   className="text-sm sm:text-base text-emerald-50/85 leading-relaxed max-w-xl font-normal"
                 >
                   {isEn
@@ -361,27 +406,37 @@ export default function LandingPage() {
                     : "اٹینڈلکس پرنسپل، اساتذہ اور والدین کو ایک ہلکے اور تیز کلاؤڈ سسٹم سے جوڑتا ہے۔ 1-ٹیپ آف لائن حاضری، فوری واٹس ایپ الرٹس، فیس واؤچر تصدیق اور تصادم سے پاک ٹائم ٹیبل کے ساتھ۔"}
                 </motion.p>
 
-                {/* Balanced Primary & Secondary CTAs */}
+                {/* Balanced Primary & Secondary CTAs with Tactile Motion */}
                 <motion.div
-                  initial={{ opacity: 0, y: 16 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.55, delay: 0.24, ease: EASE_OUT_EXPO }}
+                  variants={heroItemVariants}
                   className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1"
                 >
-                  <Link
-                    href="/register"
-                    className="px-6 py-3 min-h-[46px] rounded-xl bg-[#10B981] hover:bg-emerald-400 text-[#03261C] font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-950/30 transition-all hover:-translate-y-0.5 active:translate-y-0 flex items-center justify-center gap-2 group"
+                  <motion.div
+                    whileHover={{ y: -2, scale: 1.015 }}
+                    whileTap={{ scale: 0.97 }}
+                    transition={SPRING_SNAPPY}
                   >
-                    <span>{isEn ? "Register School" : "اسکول رجسٹر کریں"}</span>
-                    <ArrowRight className="w-4 h-4 rtl:rotate-180 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 transition-transform" />
-                  </Link>
+                    <Link
+                      href="/register"
+                      className="px-6 py-3 min-h-[46px] rounded-xl bg-[#10B981] hover:bg-emerald-400 text-[#03261C] font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-950/30 transition-colors flex items-center justify-center gap-2 group"
+                    >
+                      <span>{isEn ? "Register School" : "اسکول رجسٹر کریں"}</span>
+                      <ArrowRight className="w-4 h-4 rtl:rotate-180 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 transition-transform" />
+                    </Link>
+                  </motion.div>
 
-                  <Link
-                    href="/contact"
-                    className="px-6 py-3 min-h-[46px] rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs sm:text-sm border border-white/25 backdrop-blur-md transition-all hover:-translate-y-0.5 flex items-center justify-center gap-2"
+                  <motion.div
+                    whileHover={{ y: -2, scale: 1.015 }}
+                    whileTap={{ scale: 0.97 }}
+                    transition={SPRING_SNAPPY}
                   >
-                    <span>{isEn ? "Contact Us" : "ہم سے رابطہ کریں"}</span>
-                  </Link>
+                    <Link
+                      href="/contact"
+                      className="px-6 py-3 min-h-[46px] rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs sm:text-sm border border-white/25 backdrop-blur-md transition-colors flex items-center justify-center gap-2"
+                    >
+                      <span>{isEn ? "Contact Us" : "ہم سے رابطہ کریں"}</span>
+                    </Link>
+                  </motion.div>
 
                   <Link
                     href="/login"
@@ -393,351 +448,385 @@ export default function LandingPage() {
 
                 {/* Tactile Capability Chips */}
                 <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ duration: 0.6, delay: 0.32 }}
+                  variants={heroItemVariants}
                   className="pt-2 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs text-emerald-50/90 font-medium"
                 >
-                  <div className="flex items-center gap-2 p-2.5 rounded-xl bg-white/5 border border-white/10 backdrop-blur-xs">
+                  <motion.div
+                    whileHover={{ y: -2 }}
+                    transition={SPRING_CARD_HOVER}
+                    className="flex items-center gap-2 p-2.5 rounded-xl bg-white/5 border border-white/10 backdrop-blur-xs"
+                  >
                     <CheckCircle2 className="w-4 h-4 text-[#10B981] flex-shrink-0" />
                     <span className="truncate">
                       {isEn ? "Offline 2GB RAM Ready" : "2GB RAM آف لائن تیار"}
                     </span>
-                  </div>
-                  <div className="flex items-center gap-2 p-2.5 rounded-xl bg-white/5 border border-white/10 backdrop-blur-xs">
+                  </motion.div>
+                  <motion.div
+                    whileHover={{ y: -2 }}
+                    transition={SPRING_CARD_HOVER}
+                    className="flex items-center gap-2 p-2.5 rounded-xl bg-white/5 border border-white/10 backdrop-blur-xs"
+                  >
                     <CheckCircle2 className="w-4 h-4 text-[#10B981] flex-shrink-0" />
                     <span className="truncate">
                       {isEn ? "Instant WhatsApp Alerts" : "فوری واٹس ایپ الرٹس"}
                     </span>
-                  </div>
-                  <div className="flex items-center gap-2 p-2.5 rounded-xl bg-white/5 border border-white/10 backdrop-blur-xs">
+                  </motion.div>
+                  <motion.div
+                    whileHover={{ y: -2 }}
+                    transition={SPRING_CARD_HOVER}
+                    className="flex items-center gap-2 p-2.5 rounded-xl bg-white/5 border border-white/10 backdrop-blur-xs"
+                  >
                     <CheckCircle2 className="w-4 h-4 text-[#10B981] flex-shrink-0" />
                     <span className="truncate">
                       {isEn ? "JazzCash & Fee Slips" : "جاز کیش اور فیس رسیدیں"}
                     </span>
-                  </div>
+                  </motion.div>
                 </motion.div>
-              </div>
+              </motion.div>
 
               {/* Right Interactive Live Portal Preview Stage */}
               <div className="lg:col-span-5">
                 <motion.div
-                  initial={{ opacity: 0, scale: 0.96, y: 20 }}
+                  initial={{ opacity: 0, scale: 0.94, y: 28 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
-                  transition={{ duration: 0.65, delay: 0.15, ease: EASE_OUT_EXPO }}
-                  className="animate-float-slow relative rounded-2xl p-[1.5px] bg-gradient-to-b from-emerald-300/45 via-white/20 to-emerald-400/10 shadow-2xl shadow-black/50"
+                  transition={{ duration: 0.65, delay: 0.14, ease: EASE_OUT_EXPO }}
                 >
-                  <div className="rounded-[15px] bg-white/95 backdrop-blur-xl p-5 sm:p-6 text-slate-900 space-y-4">
-                    {/* Top Tenant Bar */}
-                    <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="w-2.5 h-2.5 rounded-full bg-[#10B981] animate-pulse flex-shrink-0" />
-                        <span className="text-xs font-bold text-slate-900 truncate">
-                          {isEn ? "Beacon Grammar • Lahore" : "بیکن گرامر • لاہور"}
+                  <motion.div
+                    animate={{ y: [0, -7, 0] }}
+                    transition={{ duration: 5.5, repeat: Infinity, ease: "easeInOut" }}
+                    className="relative rounded-2xl p-[1.5px] bg-gradient-to-b from-emerald-300/50 via-white/25 to-emerald-400/15 shadow-2xl shadow-black/50"
+                  >
+                    <div className="rounded-[15px] bg-white/95 backdrop-blur-xl p-5 sm:p-6 text-slate-900 space-y-4">
+                      {/* Top Tenant Bar */}
+                      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="w-2.5 h-2.5 rounded-full bg-[#10B981] animate-pulse flex-shrink-0" />
+                          <span className="text-xs font-bold text-slate-900 truncate">
+                            {isEn ? "Beacon Grammar • Lahore" : "بیکن گرامر • لاہور"}
+                          </span>
+                        </div>
+                        <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-[#064E3B] border border-emerald-200 flex-shrink-0">
+                          {isEn ? "Live Sync" : "لائیو سنک"}
                         </span>
                       </div>
-                      <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-[#064E3B] border border-emerald-200 flex-shrink-0">
-                        {isEn ? "Cloud Synced" : "کلاؤڈ سنک"}
-                      </span>
-                    </div>
 
-                    {/* Interactive Role Switcher */}
-                    <div className="flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/80 gap-1">
-                      {(["principal", "teacher", "parent"] as const).map((role) => (
-                        <button
-                          key={role}
-                          type="button"
-                          onClick={() => setHeroRole(role)}
-                          className={`flex-1 py-2 px-2 min-h-[40px] rounded-lg text-xs font-bold transition-colors relative cursor-pointer ${
-                            heroRole === role
-                              ? "text-white"
-                              : "text-slate-600 hover:text-slate-900"
-                          }`}
-                        >
-                          {heroRole === role && (
-                            <motion.div
-                              layoutId="heroRolePillHighlight"
-                              className="absolute inset-0 rounded-lg bg-[#064E3B] shadow-xs"
-                              transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                            />
-                          )}
-                          <span className="relative z-10 flex items-center justify-center gap-1.5">
-                            {role === "principal" && <Building2 className="w-3.5 h-3.5" />}
-                            {role === "teacher" && <UserCheck className="w-3.5 h-3.5" />}
-                            {role === "parent" && <Users className="w-3.5 h-3.5" />}
-                            <span>
-                              {role === "principal"
-                                ? isEn ? "Principal" : "پرنسپل"
-                                : role === "teacher"
-                                ? isEn ? "Teacher" : "استاد"
-                                : isEn ? "Parent" : "والدین"}
-                            </span>
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* Dynamic Live Portal Preview Content */}
-                    <AnimatePresence mode="wait">
-                      {heroRole === "principal" && (
-                        <motion.div
-                          key="principal"
-                          initial={{ opacity: 0, y: 8 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -8 }}
-                          transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
-                          className="space-y-3 text-start"
-                        >
-                          <div className="p-3 rounded-xl bg-gradient-to-r from-[#064E3B] to-[#047857] text-white flex items-center justify-between">
-                            <div className="space-y-0.5">
-                              <span className="text-[10px] uppercase font-bold text-emerald-200 tracking-wider">
-                                {isEn ? "Today's Staff Check-In" : "آج اسٹاف حاضری"}
-                              </span>
-                              <div className="text-xs font-extrabold tabular-nums">
-                                {isEn ? "18 of 20 Teachers Checked In" : "20 میں سے 18 اساتذہ حاضر"}
-                              </div>
-                            </div>
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/15 text-emerald-100 border border-white/20">
-                              {isEn ? "Cutoff 08:15 AM" : "کٹ آف 08:15"}
-                            </span>
-                          </div>
-
-                          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/90 space-y-2">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">
-                                {isEn ? "Campus Attendance" : "کیمپس حاضری شرح"}
-                              </span>
-                              <span className="text-xs font-extrabold text-[#064E3B] tabular-nums">
-                                95.4%
-                              </span>
-                            </div>
-                            <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                      {/* Interactive Role Switcher */}
+                      <div className="flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/80 gap-1">
+                        {(["principal", "teacher", "parent"] as const).map((role) => (
+                          <button
+                            key={role}
+                            type="button"
+                            onClick={() => setHeroRole(role)}
+                            className={`flex-1 py-2 px-2 min-h-[44px] rounded-lg text-xs font-bold transition-colors relative cursor-pointer ${
+                              heroRole === role
+                                ? "text-white"
+                                : "text-slate-600 hover:text-slate-900"
+                            }`}
+                          >
+                            {heroRole === role && (
                               <motion.div
-                                initial={{ width: 0 }}
-                                animate={{ width: "95.4%" }}
-                                transition={{ duration: 0.65, ease: EASE_OUT_EXPO }}
-                                className="h-full bg-gradient-to-r from-[#064E3B] to-[#10B981] rounded-full"
+                                layoutId="heroRolePillHighlight"
+                                className="absolute inset-0 rounded-lg bg-[#064E3B] shadow-xs"
+                                transition={SPRING_SNAPPY}
                               />
-                            </div>
-                            <div className="text-[11px] text-slate-500 flex justify-between font-semibold tabular-nums">
-                              <span className="text-[#047857]">
-                                {isEn ? "648 Present" : "648 حاضر"}
-                              </span>
-                              <span className="text-rose-600">
-                                {isEn ? "32 Absent" : "32 غیر حاضر"}
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-2.5">
-                            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/90 space-y-0.5">
-                              <span className="text-[10px] text-slate-500 font-bold block">
-                                {isEn ? "Fee Recovered" : "فیس وصولی"}
-                              </span>
-                              <div className="text-xs font-extrabold text-slate-900 tabular-nums">
-                                PKR 142,500
-                              </div>
-                              <span className="text-[10px] text-[#047857] font-semibold block">
-                                {isEn ? "JazzCash Verified" : "جاز کیش تصدیق شدہ"}
-                              </span>
-                            </div>
-                            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/90 space-y-0.5">
-                              <span className="text-[10px] text-slate-500 font-bold block">
-                                {isEn ? "WhatsApp Engine" : "واٹس ایپ سسٹم"}
-                              </span>
-                              <div className="text-xs font-extrabold text-[#064E3B] tabular-nums">
-                                {isEn ? "720 Delivered" : "720 پیغامات ارسال"}
-                              </div>
-                              <span className="text-[10px] text-slate-500 block">
-                                {isEn ? "Zero App Needed" : "بغیر ایپ انسٹال"}
-                              </span>
-                            </div>
-                          </div>
-                        </motion.div>
-                      )}
-
-                      {heroRole === "teacher" && (
-                        <motion.div
-                          key="teacher"
-                          initial={{ opacity: 0, y: 8 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -8 }}
-                          transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
-                          className="space-y-3 text-start"
-                        >
-                          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/90 space-y-2.5">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">
-                                {isEn
-                                  ? "Grade 8-A Roll-Call (Tap P / A / L)"
-                                  : "جماعت 8-A حاضری (کلک کریں)"}
-                              </span>
-                              <span className="text-[10px] font-bold text-[#064E3B] bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 tabular-nums">
-                                P:{demoPresentCount} • A:{demoAbsentCount} • L:{demoLeaveCount}
-                              </span>
-                            </div>
-
-                            <div className="space-y-1.5">
-                              {demoStudents.map((st) => (
-                                <div
-                                  key={st.id}
-                                  className="p-2 rounded-xl bg-white border border-slate-200 flex items-center justify-between text-xs gap-2"
-                                >
-                                  <div className="flex items-center gap-2 min-w-0">
-                                    <span className="w-6 h-6 rounded-lg bg-slate-100 text-[10px] font-mono font-bold flex items-center justify-center text-slate-700 flex-shrink-0">
-                                      {st.roll}
-                                    </span>
-                                    <span className="font-bold text-slate-900 text-xs truncate">
-                                      {isEn ? st.name : st.nameUr}
-                                    </span>
-                                  </div>
-                                  <div className="flex items-center gap-1 flex-shrink-0">
-                                    <button
-                                      type="button"
-                                      onClick={() => toggleStudentStatus(st.id, "PRESENT")}
-                                      className={`w-8 h-8 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer ${
-                                        st.status === "PRESENT"
-                                          ? "bg-emerald-600 text-white shadow-2xs scale-105"
-                                          : "bg-slate-100 text-slate-500 hover:bg-slate-200"
-                                      }`}
-                                    >
-                                      P
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => toggleStudentStatus(st.id, "ABSENT")}
-                                      className={`w-8 h-8 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer ${
-                                        st.status === "ABSENT"
-                                          ? "bg-rose-600 text-white shadow-2xs scale-105"
-                                          : "bg-slate-100 text-slate-500 hover:bg-slate-200"
-                                      }`}
-                                    >
-                                      A
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => toggleStudentStatus(st.id, "LEAVE")}
-                                      className={`w-8 h-8 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer ${
-                                        st.status === "LEAVE"
-                                          ? "bg-sky-600 text-white shadow-2xs scale-105"
-                                          : "bg-slate-100 text-slate-500 hover:bg-slate-200"
-                                      }`}
-                                    >
-                                      L
-                                    </button>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-
-                            {demoWhatsAppSent && (
-                              <motion.div
-                                key={demoWhatsAppSent.en}
-                                initial={{ opacity: 0, y: 4 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                className="text-[10px] font-semibold text-[#064E3B] bg-emerald-50 p-2 rounded-lg border border-emerald-200 flex items-center gap-1.5"
-                              >
-                                <MessageSquare className="w-3.5 h-3.5 text-[#047857] flex-shrink-0" />
-                                <span className="truncate">
-                                  {isEn ? demoWhatsAppSent.en : demoWhatsAppSent.ur}
-                                </span>
-                              </motion.div>
                             )}
-                          </div>
-
-                          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/90 flex items-center justify-between gap-2">
-                            <div className="space-y-0.5 min-w-0">
-                              <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">
-                                {isEn ? "Active Period" : "جاری پیریڈ"}
+                            <span className="relative z-10 flex items-center justify-center gap-1.5">
+                              {role === "principal" && <Building2 className="w-3.5 h-3.5" />}
+                              {role === "teacher" && <UserCheck className="w-3.5 h-3.5" />}
+                              {role === "parent" && <Users className="w-3.5 h-3.5" />}
+                              <span>
+                                {role === "principal"
+                                  ? isEn ? "Principal" : "پرنسپل"
+                                  : role === "teacher"
+                                  ? isEn ? "Teacher" : "استاد"
+                                  : isEn ? "Parent" : "والدین"}
                               </span>
-                              <div className="text-xs font-bold text-slate-900 truncate">
-                                {isEn ? "Period 3: Mathematics • Grade 8-A" : "پیریڈ 3: ریاضی • جماعت 8-A"}
-                              </div>
-                            </div>
-                            <span className="text-[10px] font-mono font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-[#064E3B] border border-emerald-200 flex-shrink-0">
-                              09:45 AM
                             </span>
-                          </div>
-                        </motion.div>
-                      )}
+                          </button>
+                        ))}
+                      </div>
 
-                      {heroRole === "parent" && (
-                        <motion.div
-                          key="parent"
-                          initial={{ opacity: 0, y: 8 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -8 }}
-                          transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
-                          className="space-y-3 text-start"
-                        >
-                          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/90 flex items-center justify-between gap-2">
-                            <div className="space-y-0.5 min-w-0">
-                              <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">
-                                {isEn ? "Student Gate Status" : "اسکول آمد و حاضری"}
+                      {/* Dynamic Live Portal Preview Content */}
+                      <AnimatePresence mode="wait">
+                        {heroRole === "principal" && (
+                          <motion.div
+                            key="principal"
+                            initial={{ opacity: 0, y: 12, scale: 0.98 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: -10, scale: 0.98 }}
+                            transition={{ duration: 0.25, ease: EASE_OUT_EXPO }}
+                            className="space-y-3 text-start"
+                          >
+                            <div className="p-3 rounded-xl bg-gradient-to-r from-[#064E3B] to-[#047857] text-white flex items-center justify-between gap-2">
+                              <div className="space-y-0.5 min-w-0">
+                                <span className="text-[10px] uppercase font-bold text-emerald-200 tracking-wider block">
+                                  {isEn ? "Staff Gate Check-Ins" : "اسٹاف حاضری لاگ"}
+                                </span>
+                                <div className="text-xs font-extrabold tabular-nums truncate">
+                                  {isEn ? "18 of 20 Teachers Checked In" : "20 میں سے 18 اساتذہ حاضر"}
+                                </div>
+                              </div>
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/15 text-emerald-100 border border-white/20 flex-shrink-0">
+                                {isEn ? "Cutoff 08:15 AM" : "کٹ آف 08:15"}
                               </span>
-                              <div className="text-xs font-bold text-slate-900 truncate">
-                                {isEn ? "Hamza Naveed • Grade 8-A" : "حمزہ نوید • جماعت 8-A"}
+                            </div>
+
+                            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/90 space-y-2">
+                              <div className="flex items-center justify-between">
+                                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">
+                                  {isEn ? "Campus Roll-Call Rate" : "کیمپس حاضری شرح"}
+                                </span>
+                                <span className="text-xs font-extrabold text-[#064E3B] tabular-nums">
+                                  95.4%
+                                </span>
+                              </div>
+                              <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                                <motion.div
+                                  initial={{ scaleX: 0 }}
+                                  animate={{ scaleX: 0.954 }}
+                                  style={{ originX: isEn ? 0 : 1 }}
+                                  transition={{ duration: 0.7, ease: EASE_OUT_EXPO }}
+                                  className="h-full w-full bg-gradient-to-r from-[#064E3B] to-[#10B981] rounded-full"
+                                />
+                              </div>
+                              <div className="text-[11px] text-slate-500 flex justify-between font-semibold tabular-nums">
+                                <span className="text-[#047857]">
+                                  {isEn ? "648 Present" : "648 حاضر"}
+                                </span>
+                                <span className="text-rose-600">
+                                  {isEn ? "32 Absent" : "32 غیر حاضر"}
+                                </span>
                               </div>
                             </div>
-                            <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-[#064E3B] border border-emerald-200 flex items-center gap-1 flex-shrink-0">
-                              <Check className="w-3 h-3 text-[#047857]" />
-                              <span>{isEn ? "Present 07:55 AM" : "حاضر 07:55 AM"}</span>
-                            </span>
-                          </div>
 
-                          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/90 space-y-1">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">
-                                {isEn ? "Monthly Fee Voucher" : "ماہانہ فیس واؤچر"}
-                              </span>
-                              <span className="text-[11px] font-bold text-[#047857]">
-                                {isEn ? "Paid • #9041" : "ادا شدہ • #9041"}
-                              </span>
-                            </div>
-                            <div className="text-xs font-extrabold text-slate-900 tabular-nums">
-                              {isEn ? "PKR 4,500 (Verified via JazzCash)" : "PKR 4,500 (جاز کیش تصدیق شدہ)"}
-                            </div>
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-2.5">
-                            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/90 space-y-0.5">
-                              <span className="text-[10px] text-slate-500 font-bold block">
-                                {isEn ? "Exam Standing" : "امتحانی نتیجہ"}
-                              </span>
-                              <div className="text-xs font-extrabold text-[#064E3B] tabular-nums">
-                                92.4% (Grade A+)
+                            <div className="grid grid-cols-2 gap-2.5">
+                              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/90 space-y-0.5">
+                                <span className="text-[10px] text-slate-500 font-bold block">
+                                  {isEn ? "Fee Recovery" : "فیس وصولی"}
+                                </span>
+                                <div className="text-xs font-extrabold text-slate-900 tabular-nums">
+                                  PKR 142,500
+                                </div>
+                                <span className="text-[10px] text-[#047857] font-semibold block">
+                                  {isEn ? "91% Target Met" : "91% ہدف مکمل"}
+                                </span>
                               </div>
-                              <span className="text-[10px] text-slate-500 block">
-                                {isEn ? "Mid-Term Report" : "ششماہی امتحان"}
-                              </span>
-                            </div>
-                            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/90 space-y-0.5">
-                              <span className="text-[10px] text-slate-500 font-bold block">
-                                {isEn ? "Daily Diary" : "آج کا ہوم ورک"}
-                              </span>
-                              <div className="text-xs font-extrabold text-slate-800">
-                                {isEn ? "Math Ex 4.2" : "ریاضی مشق 4.2"}
+                              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/90 space-y-0.5">
+                                <span className="text-[10px] text-slate-500 font-bold block">
+                                  {isEn ? "WhatsApp Engine" : "واٹس ایپ سسٹم"}
+                                </span>
+                                <div className="text-xs font-extrabold text-[#064E3B] tabular-nums">
+                                  {isEn ? "720 Delivered" : "720 پیغامات ارسال"}
+                                </div>
+                                <span className="text-[10px] text-slate-500 block">
+                                  {isEn ? "Zero App Needed" : "بغیر ایپ انسٹال"}
+                                </span>
                               </div>
-                              <span className="text-[10px] text-[#047857] font-semibold block">
-                                {isEn ? "Due Tomorrow" : "کل جمع کروائیں"}
+                            </div>
+                          </motion.div>
+                        )}
+
+                        {heroRole === "teacher" && (
+                          <motion.div
+                            key="teacher"
+                            initial={{ opacity: 0, y: 12, scale: 0.98 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: -10, scale: 0.98 }}
+                            transition={{ duration: 0.25, ease: EASE_OUT_EXPO }}
+                            className="space-y-2.5 text-start"
+                          >
+                            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/90 space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">
+                                  {isEn
+                                    ? "Grade 8-A Roll-Call (Tap P / A / L)"
+                                    : "جماعت 8-A حاضری (کلک کریں)"}
+                                </span>
+                                <span className="text-[10px] font-bold text-[#064E3B] bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 tabular-nums">
+                                  P:{demoPresentCount} • A:{demoAbsentCount} • L:{demoLeaveCount}
+                                </span>
+                              </div>
+
+                              <div className="space-y-1.5">
+                                {demoStudents.map((st) => (
+                                  <div
+                                    key={st.id}
+                                    className="p-2 rounded-xl bg-white border border-slate-200 flex items-center justify-between text-xs gap-2"
+                                  >
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <span className="w-6 h-6 rounded-lg bg-slate-100 text-[10px] font-mono font-bold flex items-center justify-center text-slate-700 flex-shrink-0">
+                                        {st.roll}
+                                      </span>
+                                      <span className="font-bold text-slate-900 text-xs truncate">
+                                        {isEn ? st.name : st.nameUr}
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-1 flex-shrink-0">
+                                      <motion.button
+                                        whileTap={{ scale: 0.88 }}
+                                        type="button"
+                                        onClick={() => toggleStudentStatus(st.id, "PRESENT")}
+                                        className={`w-8 h-8 rounded-lg text-[11px] font-extrabold transition-colors cursor-pointer ${
+                                          st.status === "PRESENT"
+                                            ? "bg-emerald-600 text-white shadow-2xs"
+                                            : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+                                        }`}
+                                      >
+                                        P
+                                      </motion.button>
+                                      <motion.button
+                                        whileTap={{ scale: 0.88 }}
+                                        type="button"
+                                        onClick={() => toggleStudentStatus(st.id, "ABSENT")}
+                                        className={`w-8 h-8 rounded-lg text-[11px] font-extrabold transition-colors cursor-pointer ${
+                                          st.status === "ABSENT"
+                                            ? "bg-rose-600 text-white shadow-2xs"
+                                            : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+                                        }`}
+                                      >
+                                        A
+                                      </motion.button>
+                                      <motion.button
+                                        whileTap={{ scale: 0.88 }}
+                                        type="button"
+                                        onClick={() => toggleStudentStatus(st.id, "LEAVE")}
+                                        className={`w-8 h-8 rounded-lg text-[11px] font-extrabold transition-colors cursor-pointer ${
+                                          st.status === "LEAVE"
+                                            ? "bg-sky-600 text-white shadow-2xs"
+                                            : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+                                        }`}
+                                      >
+                                        L
+                                      </motion.button>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+
+                              <AnimatePresence mode="wait">
+                                {demoWhatsAppSent && (
+                                  <motion.div
+                                    key={demoWhatsAppSent.en}
+                                    initial={{ opacity: 0, y: 4 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    exit={{ opacity: 0, y: -4 }}
+                                    transition={{ duration: 0.2 }}
+                                    className="text-[10px] font-semibold text-[#064E3B] bg-emerald-50 p-2 rounded-lg border border-emerald-200 flex items-center gap-1.5"
+                                  >
+                                    <MessageSquare className="w-3.5 h-3.5 text-[#047857] flex-shrink-0" />
+                                    <span className="truncate">
+                                      {isEn ? demoWhatsAppSent.en : demoWhatsAppSent.ur}
+                                    </span>
+                                  </motion.div>
+                                )}
+                              </AnimatePresence>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2.5">
+                              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/90 space-y-0.5 min-w-0">
+                                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">
+                                  {isEn ? "Class Period" : "جاری پیریڈ"}
+                                </span>
+                                <div className="text-[11px] font-extrabold text-slate-900 truncate">
+                                  {isEn ? "P3: Math • 8-A" : "پیریڈ 3: ریاضی"}
+                                </div>
+                                <span className="text-[10px] font-mono text-[#047857] font-semibold block">
+                                  09:45 - 10:30 AM
+                                </span>
+                              </div>
+                              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/90 space-y-0.5 min-w-0">
+                                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">
+                                  {isEn ? "Homework Log" : "ہوم ورک ڈائری"}
+                                </span>
+                                <div className="text-[11px] font-extrabold text-[#064E3B] truncate">
+                                  {isEn ? "Ex 4.2 Assigned" : "مشق 4.2 ارسال"}
+                                </div>
+                                <span className="text-[10px] text-slate-500 block">
+                                  {isEn ? "34 Parents Notified" : "34 والدین کو اطلاع"}
+                                </span>
+                              </div>
+                            </div>
+                          </motion.div>
+                        )}
+
+                        {heroRole === "parent" && (
+                          <motion.div
+                            key="parent"
+                            initial={{ opacity: 0, y: 12, scale: 0.98 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: -10, scale: 0.98 }}
+                            transition={{ duration: 0.25, ease: EASE_OUT_EXPO }}
+                            className="space-y-3 text-start"
+                          >
+                            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/90 flex items-center justify-between gap-2">
+                              <div className="space-y-0.5 min-w-0">
+                                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">
+                                  {isEn ? "Student Attendance" : "طالب علم کی حاضری"}
+                                </span>
+                                <div className="text-xs font-bold text-slate-900 truncate">
+                                  {isEn ? "Hamza Naveed • Grade 8-A" : "حمزہ نوید • جماعت 8-A"}
+                                </div>
+                              </div>
+                              <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-[#064E3B] border border-emerald-200 flex items-center gap-1 flex-shrink-0">
+                                <Check className="w-3 h-3 text-[#047857]" />
+                                <span>{isEn ? "Present 07:55 AM" : "حاضر 07:55 AM"}</span>
                               </span>
                             </div>
-                          </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
 
-                    {/* Preview Card Footer */}
-                    <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500 font-medium">
-                      <span className="flex items-center gap-1.5">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-[#047857]" />
-                        <span>{isEn ? "Direct WhatsApp Alerts" : "واٹس ایپ پر فوری اطلاع"}</span>
-                      </span>
-                      <span className="text-[#064E3B] font-bold">
-                        {isEn ? "Zero App Installs" : "بغیر ایپ ڈاؤن لوڈ"}
-                      </span>
+                            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/90 space-y-1">
+                              <div className="flex items-center justify-between">
+                                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">
+                                  {isEn ? "Fee Status" : "فیس کی صورتحال"}
+                                </span>
+                                <span className="text-[11px] font-bold text-[#047857]">
+                                  {isEn ? "Paid • #9041" : "ادا شدہ • #9041"}
+                                </span>
+                              </div>
+                              <div className="text-xs font-extrabold text-slate-900 tabular-nums">
+                                {isEn ? "PKR 4,500 (Verified via JazzCash)" : "PKR 4,500 (جاز کیش تصدیق شدہ)"}
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2.5">
+                              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/90 space-y-0.5">
+                                <span className="text-[10px] text-slate-500 font-bold block">
+                                  {isEn ? "Homework Diary" : "آج کا ہوم ورک"}
+                                </span>
+                                <div className="text-xs font-extrabold text-slate-800">
+                                  {isEn ? "Math Ex 4.2" : "ریاضی مشق 4.2"}
+                                </div>
+                                <span className="text-[10px] text-[#047857] font-semibold block">
+                                  {isEn ? "Due Tomorrow" : "کل جمع کروائیں"}
+                                </span>
+                              </div>
+                              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/90 space-y-0.5">
+                                <span className="text-[10px] text-slate-500 font-bold block">
+                                  {isEn ? "Exam Standing" : "امتحانی نتیجہ"}
+                                </span>
+                                <div className="text-xs font-extrabold text-[#064E3B] tabular-nums">
+                                  92.4% (Grade A+)
+                                </div>
+                                <span className="text-[10px] text-slate-500 block">
+                                  {isEn ? "Mid-Term Report" : "ششماہی امتحان"}
+                                </span>
+                              </div>
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+
+                      {/* Preview Card Footer */}
+                      <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500 font-medium">
+                        <span className="flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-[#047857]" />
+                          <span>{isEn ? "Direct WhatsApp Alerts" : "واٹس ایپ پر فوری اطلاع"}</span>
+                        </span>
+                        <span className="text-[#064E3B] font-bold">
+                          {isEn ? "Zero App Installs" : "بغیر ایپ ڈاؤن لوڈ"}
+                        </span>
+                      </div>
                     </div>
-                  </div>
+                  </motion.div>
                 </motion.div>
               </div>
             </div>
@@ -749,9 +838,9 @@ export default function LandingPage() {
         {/* ========================================================================= */}
         <section id="features" className="relative z-10 py-16 sm:py-24 max-w-7xl mx-auto px-4 sm:px-6">
           <motion.div
-            initial={{ opacity: 0, y: 18 }}
+            initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.25 }}
+            viewport={{ once: true, amount: "some" }}
             transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
             className="text-center space-y-3 max-w-2xl mx-auto mb-12 sm:mb-14"
           >
@@ -778,13 +867,15 @@ export default function LandingPage() {
             variants={bentoContainerVariants}
             initial="hidden"
             whileInView="visible"
-            viewport={{ once: true, amount: 0.12 }}
+            viewport={{ once: true, amount: "some" }}
             className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5"
           >
             {/* Card 1 (Span 2): Offline 2GB RAM Attendance */}
             <motion.div
               variants={bentoCardVariants}
-              className="md:col-span-2 rounded-2xl bg-white border border-slate-200/90 p-6 sm:p-7 shadow-2xs hover:shadow-xl hover:shadow-emerald-950/5 hover:-translate-y-1 hover:border-emerald-300 transition-all duration-300 relative overflow-hidden group text-start"
+              whileHover={{ y: -6 }}
+              transition={SPRING_CARD_HOVER}
+              className="md:col-span-2 rounded-2xl bg-white border border-slate-200/90 p-6 sm:p-7 shadow-2xs hover:shadow-xl hover:shadow-emerald-950/10 hover:border-emerald-300 transition-colors duration-300 relative overflow-hidden group text-start"
             >
               <div className="space-y-4 relative z-10">
                 <div className="flex items-center justify-between gap-3">
@@ -826,7 +917,9 @@ export default function LandingPage() {
             {/* Card 2: Instant WhatsApp Engine */}
             <motion.div
               variants={bentoCardVariants}
-              className="rounded-2xl bg-white border border-slate-200/90 p-6 sm:p-7 shadow-2xs hover:shadow-xl hover:shadow-emerald-950/5 hover:-translate-y-1 hover:border-emerald-300 transition-all duration-300 flex flex-col justify-between gap-4 group text-start"
+              whileHover={{ y: -6 }}
+              transition={SPRING_CARD_HOVER}
+              className="rounded-2xl bg-white border border-slate-200/90 p-6 sm:p-7 shadow-2xs hover:shadow-xl hover:shadow-emerald-950/10 hover:border-emerald-300 transition-colors duration-300 flex flex-col justify-between gap-4 group text-start"
             >
               <div className="space-y-3.5">
                 <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-center text-[#064E3B] group-hover:bg-[#064E3B] group-hover:text-white group-hover:scale-105 transition-all duration-300">
@@ -844,7 +937,7 @@ export default function LandingPage() {
                 </p>
               </div>
 
-              <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/80 space-y-1.5">
+              <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/80 space-y-1.5 group-hover:bg-emerald-50 transition-colors">
                 <div className="flex items-center justify-between text-[10px] font-bold text-[#064E3B]">
                   <span>{isEn ? "WHATSAPP BROADCAST" : "واٹس ایپ پیغام"}</span>
                   <span className="inline-flex items-center gap-0.5 text-[#047857]">
@@ -863,7 +956,9 @@ export default function LandingPage() {
             {/* Card 3: Smart Fees & Concessions */}
             <motion.div
               variants={bentoCardVariants}
-              className="rounded-2xl bg-white border border-slate-200/90 p-6 sm:p-7 shadow-2xs hover:shadow-xl hover:shadow-emerald-950/5 hover:-translate-y-1 hover:border-emerald-300 transition-all duration-300 flex flex-col justify-between gap-4 group text-start"
+              whileHover={{ y: -6 }}
+              transition={SPRING_CARD_HOVER}
+              className="rounded-2xl bg-white border border-slate-200/90 p-6 sm:p-7 shadow-2xs hover:shadow-xl hover:shadow-emerald-950/10 hover:border-emerald-300 transition-colors duration-300 flex flex-col justify-between gap-4 group text-start"
             >
               <div className="space-y-3.5">
                 <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-center text-[#064E3B] group-hover:bg-[#064E3B] group-hover:text-white group-hover:scale-105 transition-all duration-300">
@@ -897,7 +992,9 @@ export default function LandingPage() {
             {/* Card 4: Clash-Free Timetable & Periods */}
             <motion.div
               variants={bentoCardVariants}
-              className="rounded-2xl bg-white border border-slate-200/90 p-6 sm:p-7 shadow-2xs hover:shadow-xl hover:shadow-emerald-950/5 hover:-translate-y-1 hover:border-emerald-300 transition-all duration-300 flex flex-col justify-between gap-4 group text-start"
+              whileHover={{ y: -6 }}
+              transition={SPRING_CARD_HOVER}
+              className="rounded-2xl bg-white border border-slate-200/90 p-6 sm:p-7 shadow-2xs hover:shadow-xl hover:shadow-emerald-950/10 hover:border-emerald-300 transition-colors duration-300 flex flex-col justify-between gap-4 group text-start"
             >
               <div className="space-y-3.5">
                 <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-center text-[#064E3B] group-hover:bg-[#064E3B] group-hover:text-white group-hover:scale-105 transition-all duration-300">
@@ -924,7 +1021,9 @@ export default function LandingPage() {
             {/* Card 5: Bilingual English & Urdu RTL */}
             <motion.div
               variants={bentoCardVariants}
-              className="rounded-2xl bg-white border border-slate-200/90 p-6 sm:p-7 shadow-2xs hover:shadow-xl hover:shadow-emerald-950/5 hover:-translate-y-1 hover:border-emerald-300 transition-all duration-300 flex flex-col justify-between gap-4 group text-start"
+              whileHover={{ y: -6 }}
+              transition={SPRING_CARD_HOVER}
+              className="rounded-2xl bg-white border border-slate-200/90 p-6 sm:p-7 shadow-2xs hover:shadow-xl hover:shadow-emerald-950/10 hover:border-emerald-300 transition-colors duration-300 flex flex-col justify-between gap-4 group text-start"
             >
               <div className="space-y-3.5">
                 <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-center text-[#064E3B] group-hover:bg-[#064E3B] group-hover:text-white group-hover:scale-105 transition-all duration-300">
@@ -956,9 +1055,9 @@ export default function LandingPage() {
         <section id="portals" className="relative z-10 py-16 sm:py-24 bg-white border-y border-slate-200/90">
           <div className="max-w-7xl mx-auto px-4 sm:px-6">
             <motion.div
-              initial={{ opacity: 0, y: 18 }}
+              initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.25 }}
+              viewport={{ once: true, amount: "some" }}
               transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
               className="text-center space-y-3 max-w-2xl mx-auto mb-10 sm:mb-12"
             >
@@ -979,15 +1078,22 @@ export default function LandingPage() {
             </motion.div>
 
             {/* Animated Segmented Role Switcher */}
-            <div className="flex items-center justify-start sm:justify-center gap-2 overflow-x-auto whitespace-nowrap scrollbar-none pb-3 mb-6 sm:mb-8">
+            <motion.div
+              initial={{ opacity: 0, y: 14 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: "some" }}
+              transition={{ duration: 0.4, ease: EASE_OUT_EXPO }}
+              className="flex items-center justify-start sm:justify-center gap-2 overflow-x-auto whitespace-nowrap scrollbar-none pb-3 mb-6 sm:mb-8"
+            >
               <div className="inline-flex items-center gap-1.5 p-1.5 rounded-2xl bg-slate-100 border border-slate-200/90 mx-auto">
                 {portalTabs.map((tab) => {
                   const Icon = tab.icon;
                   const isActive = selectedRole === tab.id;
                   return (
-                    <button
+                    <motion.button
                       key={tab.id}
                       type="button"
+                      whileTap={{ scale: 0.96 }}
                       onClick={() => setSelectedRole(tab.id)}
                       className={`relative flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap flex-shrink-0 ${
                         isActive ? "text-white" : "text-slate-600 hover:text-slate-900"
@@ -997,26 +1103,26 @@ export default function LandingPage() {
                         <motion.div
                           layoutId="portalSwitcherPill"
                           className="absolute inset-0 rounded-xl bg-[#064E3B] shadow-sm"
-                          transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                          transition={SPRING_SNAPPY}
                         />
                       )}
                       <Icon className={`w-4 h-4 relative z-10 ${isActive ? "text-[#10B981]" : "text-slate-500"}`} />
                       <span className="relative z-10">{tab.label}</span>
-                    </button>
+                    </motion.button>
                   );
                 })}
               </div>
-            </div>
+            </motion.div>
 
             {/* Active Portal Detail Showcase */}
             <div className="max-w-4xl mx-auto">
               <AnimatePresence mode="wait">
                 <motion.div
                   key={activePortal.id}
-                  initial={{ opacity: 0, y: 14 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -12 }}
-                  transition={{ duration: 0.26, ease: EASE_OUT_EXPO }}
+                  initial={{ opacity: 0, y: 18, scale: 0.985 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -14, scale: 0.985 }}
+                  transition={{ duration: 0.28, ease: EASE_OUT_EXPO }}
                   className="rounded-2xl bg-[#F8FAFC] border border-slate-200/90 p-6 sm:p-8 shadow-xs space-y-5 text-start"
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1025,13 +1131,15 @@ export default function LandingPage() {
                       <span>{activePortal.eyebrow}</span>
                     </div>
 
-                    <Link
-                      href={activePortal.ctaHref}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-xl bg-[#064E3B] hover:bg-[#047857] text-white text-xs font-bold transition-colors self-start sm:self-auto"
-                    >
-                      <span>{activePortal.ctaLabel}</span>
-                      <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
-                    </Link>
+                    <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }} transition={SPRING_SNAPPY}>
+                      <Link
+                        href={activePortal.ctaHref}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-xl bg-[#064E3B] hover:bg-[#047857] text-white text-xs font-bold transition-colors self-start sm:self-auto"
+                      >
+                        <span>{activePortal.ctaLabel}</span>
+                        <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
+                      </Link>
+                    </motion.div>
                   </div>
 
                   <div className="space-y-2">
@@ -1044,14 +1152,17 @@ export default function LandingPage() {
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1">
-                    {activePortal.caps.map((cap) => (
-                      <div
+                    {activePortal.caps.map((cap, i) => (
+                      <motion.div
                         key={cap}
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.28, delay: 0.04 * i, ease: EASE_OUT_EXPO }}
                         className="p-3 rounded-xl bg-white border border-slate-200/90 flex items-center gap-2 text-xs font-bold text-slate-800 shadow-2xs"
                       >
                         <CheckCircle2 className="w-4 h-4 text-[#10B981] flex-shrink-0" />
                         <span>{cap}</span>
-                      </div>
+                      </motion.div>
                     ))}
                   </div>
                 </motion.div>
@@ -1061,13 +1172,13 @@ export default function LandingPage() {
         </section>
 
         {/* ========================================================================= */}
-        {/* 4. SMOOTH, JITTER-FREE FAQ ACCORDION                                      */}
+        {/* 4. SMOOTH FRAMER MOTION FAQ ACCORDION (HEIGHT + OPACITY)                  */}
         {/* ========================================================================= */}
         <section id="faq" className="relative z-10 py-16 sm:py-24 max-w-4xl mx-auto px-4 sm:px-6">
           <motion.div
-            initial={{ opacity: 0, y: 18 }}
+            initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.25 }}
+            viewport={{ once: true, amount: "some" }}
             transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
             className="text-center space-y-3 mb-10 sm:mb-12"
           >
@@ -1086,48 +1197,61 @@ export default function LandingPage() {
             </p>
           </motion.div>
 
-          <div className="space-y-3">
+          <motion.div
+            variants={faqListVariants}
+            initial="hidden"
+            whileInView="visible"
+            viewport={{ once: true, amount: "some" }}
+            className="space-y-3"
+          >
             {faqItems.map((item, idx) => {
               const isOpen = openFaqIndex === idx;
               return (
-                <div
+                <motion.div
                   key={idx}
-                  className={`rounded-2xl bg-white border transition-colors duration-200 shadow-2xs ${
-                    isOpen ? "border-emerald-300 ring-1 ring-emerald-500/10" : "border-slate-200/90"
+                  variants={faqItemVariants}
+                  className={`rounded-2xl bg-white border transition-colors duration-200 shadow-2xs overflow-hidden ${
+                    isOpen ? "border-emerald-300 ring-1 ring-emerald-500/15" : "border-slate-200/90"
                   }`}
                 >
                   <button
                     type="button"
                     aria-expanded={isOpen}
                     onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
-                    className="w-full p-4 sm:p-5 min-h-[56px] flex items-center justify-between text-start gap-4 hover:bg-slate-50/70 transition-colors rounded-2xl cursor-pointer"
+                    className="w-full p-4 sm:p-5 min-h-[56px] flex items-center justify-between text-start gap-4 hover:bg-slate-50/70 transition-colors cursor-pointer"
                   >
                     <span className="font-bold text-slate-900 text-xs sm:text-sm leading-snug">
                       {item.q}
                     </span>
-                    <ChevronDown
-                      className={`w-4 h-4 flex-shrink-0 transition-transform duration-300 ${
-                        isOpen ? "rotate-180 text-[#064E3B]" : "text-slate-400"
-                      }`}
-                    />
+                    <motion.span
+                      animate={{ rotate: isOpen ? 180 : 0 }}
+                      transition={{ duration: 0.28, ease: EASE_OUT_EXPO }}
+                      className="flex-shrink-0 flex items-center justify-center"
+                    >
+                      <ChevronDown className={`w-4 h-4 ${isOpen ? "text-[#064E3B]" : "text-slate-400"}`} />
+                    </motion.span>
                   </button>
 
-                  {/* CSS Grid Row Transition: silky smooth height & opacity without layout jitter */}
-                  <div
-                    className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                      isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
-                    }`}
-                  >
-                    <div className="overflow-hidden">
-                      <div className="px-4 pb-4 sm:px-5 sm:pb-5 pt-2 text-xs sm:text-sm text-slate-600 leading-relaxed border-t border-slate-100 text-start">
-                        {item.a}
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                  <AnimatePresence initial={false}>
+                    {isOpen && (
+                      <motion.div
+                        key="faq-answer"
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: "auto", opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.3, ease: EASE_OUT_EXPO }}
+                        className="overflow-hidden"
+                      >
+                        <div className="px-4 pb-4 sm:px-5 sm:pb-5 pt-2.5 text-xs sm:text-sm text-slate-600 leading-relaxed border-t border-slate-100 text-start">
+                          {item.a}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </motion.div>
               );
             })}
-          </div>
+          </motion.div>
         </section>
 
         {/* ========================================================================= */}
@@ -1137,7 +1261,13 @@ export default function LandingPage() {
           <div className="max-w-5xl mx-auto px-4 sm:px-6">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
               {/* Left Info Column */}
-              <div className="lg:col-span-5 space-y-5 text-start">
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: "some" }}
+                transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
+                className="lg:col-span-5 space-y-5 text-start"
+              >
                 <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-[#064E3B] text-[11px] font-bold tracking-wider uppercase">
                   <MessageCircle className="w-3.5 h-3.5 text-[#047857]" />
                   <span>{isEn ? "Get In Touch" : "ہم سے رابطہ کریں"}</span>
@@ -1196,10 +1326,16 @@ export default function LandingPage() {
                     </div>
                   </div>
                 </div>
-              </div>
+              </motion.div>
 
               {/* Right Contact Form Card */}
-              <div className="lg:col-span-7">
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: "some" }}
+                transition={{ duration: 0.45, delay: 0.08, ease: EASE_OUT_EXPO }}
+                className="lg:col-span-7"
+              >
                 <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200/90 p-6 sm:p-8 shadow-xs">
                   {contactSubmitted ? (
                     <motion.div
@@ -1288,17 +1424,20 @@ export default function LandingPage() {
                         />
                       </div>
 
-                      <button
+                      <motion.button
+                        whileHover={{ y: -2 }}
+                        whileTap={{ scale: 0.98 }}
+                        transition={SPRING_SNAPPY}
                         type="submit"
-                        className="w-full py-3 min-h-[46px] rounded-xl bg-[#064E3B] hover:bg-[#047857] text-white font-bold text-xs sm:text-sm shadow-sm transition-all hover:-translate-y-0.5 flex items-center justify-center gap-2 cursor-pointer"
+                        className="w-full py-3 min-h-[46px] rounded-xl bg-[#064E3B] hover:bg-[#047857] text-white font-bold text-xs sm:text-sm shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
                       >
                         <Send className="w-4 h-4 text-emerald-300" />
                         <span>{isEn ? "Inquire via WhatsApp" : "واٹس ایپ پر رابطہ کریں"}</span>
-                      </button>
+                      </motion.button>
                     </form>
                   )}
                 </div>
-              </div>
+              </motion.div>
             </div>
           </div>
         </section>
@@ -1307,7 +1446,13 @@ export default function LandingPage() {
         {/* 6. SIGNATURE EMERALD CTA BANNER                                           */}
         {/* ========================================================================= */}
         <section className="relative z-10 py-12 sm:py-16 max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="relative rounded-2xl overflow-hidden p-7 sm:p-12 text-center space-y-4 shadow-xl border border-emerald-900/50">
+          <motion.div
+            initial={{ opacity: 0, y: 24, scale: 0.985 }}
+            whileInView={{ opacity: 1, y: 0, scale: 1 }}
+            viewport={{ once: true, amount: "some" }}
+            transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
+            className="relative rounded-2xl overflow-hidden p-7 sm:p-12 text-center space-y-4 shadow-xl border border-emerald-900/50"
+          >
             <div className="absolute inset-0 z-0">
               <img
                 src="/images/cta-school.jpg"
@@ -1341,23 +1486,37 @@ export default function LandingPage() {
               </p>
 
               <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
-                <Link
-                  href="/register"
-                  className="w-full sm:w-auto px-7 py-3 min-h-[46px] rounded-xl bg-[#10B981] hover:bg-emerald-400 text-[#03261C] font-extrabold text-xs sm:text-sm shadow-md transition-all hover:-translate-y-0.5 flex items-center justify-center gap-2"
+                <motion.div
+                  whileHover={{ y: -2, scale: 1.015 }}
+                  whileTap={{ scale: 0.97 }}
+                  transition={SPRING_SNAPPY}
+                  className="w-full sm:w-auto"
                 >
-                  <span>{isEn ? "Register Your School" : "اسکول رجسٹر کریں"}</span>
-                  <ArrowRight className="w-4 h-4 rtl:rotate-180" />
-                </Link>
+                  <Link
+                    href="/register"
+                    className="w-full sm:w-auto px-7 py-3 min-h-[46px] rounded-xl bg-[#10B981] hover:bg-emerald-400 text-[#03261C] font-extrabold text-xs sm:text-sm shadow-md transition-colors flex items-center justify-center gap-2"
+                  >
+                    <span>{isEn ? "Register Your School" : "اسکول رجسٹر کریں"}</span>
+                    <ArrowRight className="w-4 h-4 rtl:rotate-180" />
+                  </Link>
+                </motion.div>
 
-                <Link
-                  href="/login"
-                  className="w-full sm:w-auto px-6 py-3 min-h-[46px] rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs sm:text-sm border border-white/25 transition-all flex items-center justify-center gap-2"
+                <motion.div
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.97 }}
+                  transition={SPRING_SNAPPY}
+                  className="w-full sm:w-auto"
                 >
-                  <span>{isEn ? "Live Portal Login" : "پورٹل لاگ ان"}</span>
-                </Link>
+                  <Link
+                    href="/login"
+                    className="w-full sm:w-auto px-6 py-3 min-h-[46px] rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs sm:text-sm border border-white/25 transition-colors flex items-center justify-center gap-2"
+                  >
+                    <span>{isEn ? "Live Portal Login" : "پورٹل لاگ ان"}</span>
+                  </Link>
+                </motion.div>
               </div>
             </div>
-          </div>
+          </motion.div>
         </section>
 
         {/* ========================================================================= */}

@@ -44,39 +44,6 @@ body {
     linear-gradient(to bottom, rgba(0, 0, 0, 0.04) 1px, transparent 1px);
 }
 
-/* Lightweight GPU-Accelerated Ambient Animations (Respects prefers-reduced-motion) */
-@keyframes attendlixFloatSlow {
-  0%, 100% {
-    transform: translate3d(0, 0, 0);
-  }
-  50% {
-    transform: translate3d(0, -6px, 0);
-  }
-}
-
-@keyframes attendlixGlowPulse {
-  0%, 100% {
-    opacity: 0.45;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.75;
-    transform: scale(1.04);
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .animate-float-slow {
-    animation: attendlixFloatSlow 6s cubic-bezier(0.37, 0, 0.63, 1) infinite;
-    will-change: transform;
-  }
-
-  .animate-glow-pulse {
-    animation: attendlixGlowPulse 7s ease-in-out infinite;
-    will-change: transform, opacity;
-  }
-}
-
 /* Custom scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
