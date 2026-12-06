@@ -261,6 +261,7 @@ export default function PrincipalDashboard() {
   const [feeYear, setFeeYear] = useState<number>(2026);
   const [feeClassFilter, setFeeClassFilter] = useState<string>("ALL");
   const [feeStatusFilter, setFeeStatusFilter] = useState<"ALL" | "PAID" | "UNPAID" | "PENDING_VERIFICATION" | "REJECTED">("ALL");
+  const [feeSearchQuery, setFeeSearchQuery] = useState<string>("");
   const [feeRecordsList, setFeeRecordsList] = useState<FeeRecord[]>([]);
   const [pendingVerificationsList, setPendingVerificationsList] = useState<FeeRecord[]>([]);
   const [rejectFeeModal, setRejectFeeModal] = useState<{ record: FeeRecord; reason: string } | null>(null);
@@ -690,10 +691,23 @@ export default function PrincipalDashboard() {
     return filteredStudents.slice(start, start + PAGE_SIZE);
   }, [filteredStudents, studentsPage]);
 
+  const filteredFeeRecords = useMemo(() => {
+    const q = feeSearchQuery.trim().toLowerCase();
+    if (!q) return feeRecordsList;
+    return feeRecordsList.filter((rec) => {
+      return (
+        (rec.student_name || "").toLowerCase().includes(q) ||
+        (rec.roll_no || "").toLowerCase().includes(q) ||
+        (rec.transaction_id || "").toLowerCase().includes(q) ||
+        (rec.submitted_reference || "").toLowerCase().includes(q)
+      );
+    });
+  }, [feeRecordsList, feeSearchQuery]);
+
   const paginatedFeeRecords = useMemo(() => {
     const start = (feesPage - 1) * PAGE_SIZE;
-    return feeRecordsList.slice(start, start + PAGE_SIZE);
-  }, [feeRecordsList, feesPage]);
+    return filteredFeeRecords.slice(start, start + PAGE_SIZE);
+  }, [filteredFeeRecords, feesPage]);
 
   const paginatedAnnouncements = useMemo(() => {
     const start = (announcementsPage - 1) * PAGE_SIZE;
@@ -719,7 +733,7 @@ export default function PrincipalDashboard() {
 
   useEffect(() => {
     setFeesPage(1);
-  }, [feeMonth, feeYear, feeClassFilter, feeStatusFilter]);
+  }, [feeMonth, feeYear, feeClassFilter, feeStatusFilter, feeSearchQuery]);
 
   // Account Status & Permanent Delete Handlers
   const handleChangeStaffStatus = (staff: User, newStatus: AccountStatus) => {
@@ -2244,177 +2258,220 @@ export default function PrincipalDashboard() {
         {/* TAB 2: FEES & PAYMENTS MANAGEMENT (FOR BOTH PRINCIPALS & ACCOUNTANTS) */}
         {/* ========================================================================= */}
         {activeTab === "fees" && (
-          <div className="space-y-6">
+          <div className="space-y-5">
             {/* Fee Action Banner */}
             {feeActionNotice && (
-              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-semibold flex items-center justify-between gap-2 shadow-2xs">
+              <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center justify-between gap-2 shadow-2xs">
                 <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                  <CheckCircle2 className="w-4 h-4 text-[#064E3B] flex-shrink-0" />
                   <span>{feeActionNotice}</span>
                 </div>
-                <button onClick={() => setFeeActionNotice(null)} className="text-emerald-700 hover:text-emerald-900 text-xs font-bold cursor-pointer">✕</button>
+                <button
+                  type="button"
+                  onClick={() => setFeeActionNotice(null)}
+                  className="text-emerald-800 hover:text-emerald-950 text-xs font-bold cursor-pointer px-2 py-1"
+                >
+                  ✕
+                </button>
               </div>
             )}
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            {/* 1. Clean Top Header */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
-                  <CreditCard className="w-6 h-6 text-emerald-600" />
-                  <span>Monthly Fee Management & Recovery</span>
+                <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
+                  <CreditCard className="w-5 h-5 text-[#064E3B] flex-shrink-0" />
+                  <span>{isRtl ? "ماہانہ فیس اور ریکوری" : "Monthly Fee Management & Recovery"}</span>
                 </h2>
-                <p className="text-xs sm:text-sm text-slate-500">
-                  Track monthly student dues, mark instant payments, and send WhatsApp reminder alerts in 1 click.
+                <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                  {isRtl
+                    ? "طلباء کی فیس، تصدیق کی درخواستیں، اور واٹس ایپ یاددہانی ایک ہی جگہ منظم کریں۔"
+                    : "Track monthly dues, verify student payment claims, print vouchers, and send WhatsApp reminders."}
                 </p>
               </div>
             </div>
 
-            {/* School Receiving Payment Accounts Card */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-slate-900 to-slate-800 text-white shadow-sm space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-700/60 pb-2.5">
-                <div className="flex items-center gap-2">
-                  <div className="p-1.5 rounded-lg bg-emerald-500/20 text-emerald-400">
-                    <CreditCard className="w-4 h-4" />
+            {/* Light Receiving Accounts Strip */}
+            <div className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/80 border-s-4 border-s-[#064E3B] shadow-2xs space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-emerald-50 text-[#064E3B] border border-emerald-100 flex items-center justify-center flex-shrink-0">
+                    <Landmark className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-sm text-white">{t.paymentAccountsTitle || "School Receiving Payment Accounts"}</h3>
-                    <p className="text-[11px] text-slate-400">Active bank and wallet accounts where students/parents transfer tuition fees.</p>
+                    <h3 className="font-bold text-sm text-slate-900">
+                      {t.paymentAccountsTitle || (isRtl ? "اسکول کے وصولی بینک اور والٹ اکاؤنٹس" : "School Receiving Payment Accounts")}
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      {isRtl
+                        ? "والدین ان سرکاری اکاؤنٹس میں فیس منتقل کرتے ہیں۔"
+                        : "Official bank and mobile wallet channels shown on student fee slips."}
+                    </p>
                   </div>
                 </div>
-                <span className="self-start sm:self-auto text-[10px] font-semibold px-2.5 py-1 rounded-full bg-slate-700/80 text-emerald-400 border border-emerald-500/30">
-                  Managed via Super Admin
+                <span className="self-start sm:self-auto text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-[#064E3B] border border-emerald-200">
+                  {isRtl ? "سپر ایڈمن سے منظم" : "Managed via Super Admin"}
                 </span>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
                 {/* Bank */}
-                <div className="p-3 rounded-xl bg-white/5 border border-white/10 space-y-1">
-                  <div className="flex items-center gap-1.5 text-blue-400 font-semibold text-[11px]">
-                    <Landmark className="w-3.5 h-3.5" />
-                    <span>{schoolData?.bank_name || "Meezan Bank Limited"}</span>
+                <div className="p-3 rounded-xl bg-[#F8FAFC] border border-slate-200/80 space-y-1">
+                  <div className="flex items-center gap-1.5 text-sky-700 font-bold text-[11px]">
+                    <Landmark className="w-3.5 h-3.5 flex-shrink-0" />
+                    <span className="truncate">{schoolData?.bank_name || "Meezan Bank Limited"}</span>
                   </div>
-                  <div className="font-bold text-white text-xs truncate">
+                  <div className="font-semibold text-slate-900 text-xs truncate">
                     {schoolData?.bank_account_title || schoolData?.name || "School Account"}
                   </div>
-                  <div className="font-mono text-[11px] text-slate-300">
+                  <div className="font-mono text-[11px] text-slate-600 tabular-nums truncate">
                     {schoolData?.bank_account_number || "PK64MEZN0001020304050607"}
                   </div>
                 </div>
 
                 {/* Easypaisa */}
-                <div className="p-3 rounded-xl bg-white/5 border border-white/10 space-y-1">
-                  <div className="flex items-center gap-1.5 text-emerald-400 font-semibold text-[11px]">
-                    <Wallet className="w-3.5 h-3.5" />
-                    <span>Easypaisa Account</span>
+                <div className="p-3 rounded-xl bg-[#F8FAFC] border border-slate-200/80 space-y-1">
+                  <div className="flex items-center gap-1.5 text-[#064E3B] font-bold text-[11px]">
+                    <Wallet className="w-3.5 h-3.5 flex-shrink-0" />
+                    <span>Easypaisa</span>
                   </div>
-                  <div className="font-bold text-white text-xs truncate">
+                  <div className="font-semibold text-slate-900 text-xs truncate">
                     {schoolData?.easypaisa_title || schoolData?.name || "School Easypaisa"}
                   </div>
-                  <div className="font-mono text-[11px] text-slate-300">
+                  <div className="font-mono text-[11px] text-slate-600 tabular-nums">
                     {schoolData?.easypaisa_number || schoolData?.phone || "0300-4567890"}
                   </div>
                 </div>
 
                 {/* JazzCash */}
-                <div className="p-3 rounded-xl bg-white/5 border border-white/10 space-y-1">
-                  <div className="flex items-center gap-1.5 text-rose-400 font-semibold text-[11px]">
-                    <Wallet className="w-3.5 h-3.5" />
-                    <span>JazzCash Account</span>
+                <div className="p-3 rounded-xl bg-[#F8FAFC] border border-slate-200/80 space-y-1">
+                  <div className="flex items-center gap-1.5 text-rose-700 font-bold text-[11px]">
+                    <Wallet className="w-3.5 h-3.5 flex-shrink-0" />
+                    <span>JazzCash</span>
                   </div>
-                  <div className="font-bold text-white text-xs truncate">
+                  <div className="font-semibold text-slate-900 text-xs truncate">
                     {schoolData?.jazzcash_title || schoolData?.name || "School JazzCash"}
                   </div>
-                  <div className="font-mono text-[11px] text-slate-300">
+                  <div className="font-mono text-[11px] text-slate-600 tabular-nums">
                     {schoolData?.jazzcash_number || schoolData?.phone || "0300-4567890"}
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Fee Summary Cards (4 Columns) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-1">
-                <span className="text-xs font-semibold text-slate-500 uppercase">Total Students</span>
-                <div className="text-3xl font-extrabold text-slate-900">{feeSummary?.totalStudents || 0}</div>
-                <div className="text-[11px] text-slate-400">Enrolled in school</div>
+            {/* 2. Balanced Equal-Height 4-Column KPI Row */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              <div className="h-full p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  {isRtl ? "کل طلبہ" : "Total Students"}
+                </span>
+                <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 tabular-nums tracking-tight">
+                  {feeSummary?.totalStudents || 0}
+                </div>
+                <div className="text-xs text-slate-500">
+                  {isRtl ? "اسکول میں داخل" : "Enrolled in school"}
+                </div>
               </div>
 
-              <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-1">
-                <span className="text-xs font-semibold text-emerald-700 uppercase">Paid This Month</span>
-                <div className="text-3xl font-extrabold text-emerald-600">{feeSummary?.paidCount || 0}</div>
-                <div className="text-[11px] text-emerald-700 font-medium">
+              <div className="h-full p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#064E3B]">
+                  {isRtl ? "اس ماہ وصول شدہ" : "Paid This Month"}
+                </span>
+                <div className="text-2xl sm:text-3xl font-extrabold text-[#064E3B] tabular-nums tracking-tight">
+                  {feeSummary?.paidCount || 0}
+                </div>
+                <div className="text-xs text-emerald-700 font-medium tabular-nums">
                   {feeSummary?.totalStudents
                     ? Math.round((feeSummary.paidCount / feeSummary.totalStudents) * 100)
                     : 0}
-                  % recovery rate
+                  % {isRtl ? "وصولی کی شرح" : "recovery rate"}
                 </div>
               </div>
 
-              <div
-                onClick={() => setFeeStatusFilter(pendingVerificationsList.length > 0 ? "PENDING_VERIFICATION" : "UNPAID")}
-                className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-1 cursor-pointer hover:border-amber-300 transition-colors"
-                title="Click to filter pending fee records"
+              <button
+                type="button"
+                onClick={() =>
+                  setFeeStatusFilter(pendingVerificationsList.length > 0 ? "PENDING_VERIFICATION" : "UNPAID")
+                }
+                className="h-full p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/80 hover:border-amber-300 shadow-2xs flex flex-col justify-between gap-2 text-start transition-colors cursor-pointer"
+                title={isRtl ? "زیر التواء فیس فلٹر کریں" : "Filter table to pending items"}
               >
-                <span className="text-xs font-semibold text-amber-700 uppercase flex items-center justify-between">
-                  <span>Pending Approvals</span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700 flex items-center justify-between gap-1.5 w-full">
+                  <span>{isRtl ? "تصدیق زیر التواء" : "Pending Approvals"}</span>
                   {pendingVerificationsList.length > 0 && (
-                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-extrabold">
-                      {pendingVerificationsList.length} New
+                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-extrabold tabular-nums">
+                      {pendingVerificationsList.length} {isRtl ? "نئی" : "New"}
                     </span>
                   )}
                 </span>
-                <div className="text-3xl font-extrabold text-amber-600">{pendingVerificationsList.length}</div>
-                <div className="text-[11px] text-slate-500 font-medium">
-                  {feeSummary?.unpaidCount || 0} total unpaid in {feeMonth}
+                <div className="text-2xl sm:text-3xl font-extrabold text-amber-600 tabular-nums tracking-tight">
+                  {pendingVerificationsList.length}
                 </div>
-              </div>
+                <div className="text-xs text-slate-500 font-medium tabular-nums">
+                  {feeSummary?.unpaidCount || 0} {isRtl ? "کل واجب الادا" : `unpaid in ${feeMonth}`}
+                </div>
+              </button>
 
-              <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-1">
-                <span className="text-xs font-semibold text-slate-500 uppercase">Total Collected</span>
-                <div className="text-2xl font-extrabold text-slate-900">
+              <div className="h-full p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  {isRtl ? "کل وصولی" : "Total Collected"}
+                </span>
+                <div className="text-xl sm:text-2xl font-extrabold text-slate-900 tabular-nums tracking-tight">
                   PKR {(feeSummary?.totalCollectedPKR || 0).toLocaleString()}
                 </div>
-                <div className="text-[11px] text-slate-500">
-                  PKR {(feeSummary?.totalPendingPKR || 0).toLocaleString()} pending
+                <div className="text-xs text-slate-500 tabular-nums">
+                  PKR {(feeSummary?.totalPendingPKR || 0).toLocaleString()} {isRtl ? "بقایا" : "pending"}
                 </div>
               </div>
             </div>
 
-            {/* Dedicated Pending Payment Verifications Queue */}
-            <div className="rounded-2xl bg-white border border-amber-200/90 shadow-2xs overflow-hidden">
-              <div className="px-4 sm:px-5 py-3.5 bg-amber-50/70 border-b border-amber-200/80 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center">
-                    <Clock className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                      <span>Pending Fee Verifications</span>
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-600 text-white">
-                        {pendingVerificationsList.length}
-                      </span>
-                    </h3>
-                    <p className="text-[11px] text-slate-600">
-                      Review student payment claims below before marking vouchers as PAID.
-                    </p>
-                  </div>
+            {/* Conditional Pending Fee Verifications */}
+            {pendingVerificationsList.length === 0 ? (
+              <div className="px-4 py-2.5 rounded-xl bg-white border border-slate-200/80 text-xs text-slate-600 flex items-center justify-between gap-2 shadow-2xs">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#064E3B] flex-shrink-0" />
+                  <span>
+                    <strong className="text-slate-900">
+                      {isRtl ? "زیر التواء فیس تصدیقات:" : "Pending Fee Verifications:"}
+                    </strong>{" "}
+                    {isRtl
+                      ? "فی الحال کوئی طلبہ کی ادائیگی تصدیق کے لیے موجود نہیں۔"
+                      : "All caught up — 0 student payment claims awaiting review."}
+                  </span>
                 </div>
-                {pendingVerificationsList.length > 0 && feeStatusFilter !== "PENDING_VERIFICATION" && (
-                  <button
-                    type="button"
-                    onClick={() => setFeeStatusFilter("PENDING_VERIFICATION")}
-                    className="px-3 py-1.5 min-h-[36px] rounded-xl bg-white hover:bg-amber-50 text-amber-900 border border-amber-200 text-xs font-bold shadow-2xs cursor-pointer"
-                  >
-                    Filter Table to Pending
-                  </button>
-                )}
               </div>
-
-              {pendingVerificationsList.length === 0 ? (
-                <div className="p-4 text-xs text-slate-500 flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                  <span>No student payment claims awaiting verification right now.</span>
+            ) : (
+              <div className="rounded-2xl bg-white border border-amber-200/90 shadow-2xs overflow-hidden">
+                <div className="px-4 sm:px-5 py-3.5 bg-amber-50/70 border-b border-amber-200/80 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center flex-shrink-0">
+                      <Clock className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                        <span>{isRtl ? "فیس تصدیق کی درخواستیں" : "Pending Fee Verifications"}</span>
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-600 text-white tabular-nums">
+                          {pendingVerificationsList.length}
+                        </span>
+                      </h3>
+                      <p className="text-[11px] text-slate-600">
+                        {isRtl
+                          ? "وصولی کی تصدیق کے بعد منظور یا مسترد کریں۔"
+                          : "Verify payment details below before marking student vouchers as PAID."}
+                      </p>
+                    </div>
+                  </div>
+                  {feeStatusFilter !== "PENDING_VERIFICATION" && (
+                    <button
+                      type="button"
+                      onClick={() => setFeeStatusFilter("PENDING_VERIFICATION")}
+                      className="px-3.5 py-2 min-h-[44px] rounded-xl bg-white hover:bg-amber-50 text-amber-900 border border-amber-200 text-xs font-bold shadow-2xs cursor-pointer"
+                    >
+                      {isRtl ? "ٹیبل میں فلٹر کریں" : "Filter Table to Pending"}
+                    </button>
+                  )}
                 </div>
-              ) : (
+
                 <div className="divide-y divide-slate-100">
                   {pendingVerificationsList.map((pv) => (
                     <div
@@ -2424,13 +2481,13 @@ export default function PrincipalDashboard() {
                       <div className="space-y-1 min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-extrabold text-slate-900 text-sm">{pv.student_name}</span>
-                          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-semibold">
+                          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-semibold tabular-nums">
                             Roll #{pv.roll_no} • {pv.class_name} ({pv.section})
                           </span>
                           <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold">
                             {pv.month} {pv.year}
                           </span>
-                          <span className="font-extrabold text-emerald-800 text-xs">
+                          <span className="font-extrabold text-[#064E3B] text-xs tabular-nums">
                             PKR {(pv.amount || 0).toLocaleString()}
                           </span>
                         </div>
@@ -2446,7 +2503,13 @@ export default function PrincipalDashboard() {
                           )}
                           {pv.submitted_at && (
                             <span className="text-slate-400">
-                              Submitted {new Date(pv.submitted_at).toLocaleString("en-PK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                              Submitted{" "}
+                              {new Date(pv.submitted_at).toLocaleString("en-PK", {
+                                day: "numeric",
+                                month: "short",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
                             </span>
                           )}
                         </div>
@@ -2462,10 +2525,10 @@ export default function PrincipalDashboard() {
                         <button
                           type="button"
                           onClick={() => handleApproveVerification(pv)}
-                          className="px-4 py-2 min-h-[44px] rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-bold text-xs shadow-2xs flex items-center gap-1.5 cursor-pointer"
+                          className="px-4 py-2 min-h-[44px] rounded-xl bg-[#064E3B] hover:bg-[#053D2E] text-white font-bold text-xs shadow-2xs flex items-center gap-1.5 cursor-pointer"
                         >
                           <CheckCircle2 className="w-4 h-4" />
-                          <span>Approve (Mark Paid)</span>
+                          <span>{isRtl ? "منظور (ادا شدہ)" : "Approve (Mark Paid)"}</span>
                         </button>
                         <button
                           type="button"
@@ -2473,42 +2536,75 @@ export default function PrincipalDashboard() {
                           className="px-3.5 py-2 min-h-[44px] rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
                         >
                           <X className="w-4 h-4" />
-                          <span>Reject</span>
+                          <span>{isRtl ? "مسترد" : "Reject"}</span>
                         </button>
                       </div>
                     </div>
                   ))}
                 </div>
-              )}
-            </div>
+              </div>
+            )}
 
-            {/* Filters Bar: Class + Month + Status */}
-            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div className="flex flex-wrap items-center gap-3">
-                {/* Month Selector */}
-                <div>
-                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Month</label>
+            {/* 3. Single Clean Filter & Search Toolbar */}
+            <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                {/* Search Input */}
+                <div className="relative flex-1 lg:max-w-sm">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 rtl:left-auto rtl:right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={feeSearchQuery}
+                    onChange={(e) => setFeeSearchQuery(e.target.value)}
+                    placeholder={isRtl ? "طالب علم کا نام یا رول نمبر تلاش کریں..." : "Search student name or roll #..."}
+                    className="w-full ps-9 pe-9 py-2 min-h-[44px] rounded-xl border border-slate-200 bg-[#F8FAFC] focus:bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20"
+                  />
+                  {feeSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setFeeSearchQuery("")}
+                      className="absolute right-2 rtl:right-auto rtl:left-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-xs text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
+                      aria-label="Clear search"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+
+                {/* Month & Class Selectors */}
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
                   <select
                     value={feeMonth}
                     onChange={(e) => setFeeMonth(e.target.value)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold text-slate-800"
+                    aria-label={isRtl ? "مہینہ منتخب کریں" : "Select billing month"}
+                    className="flex-1 sm:flex-initial min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 bg-[#F8FAFC] hover:bg-slate-100 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20 cursor-pointer"
                   >
-                    <option value="November">November 2026</option>
-                    <option value="October">October 2026</option>
-                    <option value="December">December 2026</option>
-                    <option value="September">September 2026</option>
+                    {[
+                      "December",
+                      "November",
+                      "October",
+                      "September",
+                      "August",
+                      "July",
+                      "June",
+                      "May",
+                      "April",
+                      "March",
+                      "February",
+                      "January",
+                    ].map((m) => (
+                      <option key={m} value={m}>
+                        {m} {feeYear}
+                      </option>
+                    ))}
                   </select>
-                </div>
 
-                {/* Class Filter */}
-                <div>
-                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Class / Section</label>
                   <select
                     value={feeClassFilter}
                     onChange={(e) => setFeeClassFilter(e.target.value)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold text-slate-800"
+                    aria-label={isRtl ? "کلاس فلٹر" : "Select class or section"}
+                    className="flex-1 sm:flex-initial min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 bg-[#F8FAFC] hover:bg-slate-100 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20 cursor-pointer"
                   >
-                    <option value="ALL">All Classes</option>
+                    <option value="ALL">{isRtl ? "تمام کلاسز" : "All Classes"}</option>
                     {classesList.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name} ({c.section})
@@ -2518,45 +2614,72 @@ export default function PrincipalDashboard() {
                 </div>
               </div>
 
-              {/* Status Filter Buttons */}
-              <div>
-                <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Status Filter</label>
-                <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none p-0.5 rounded-xl border border-slate-200 bg-slate-50">
+              {/* Status Filter Pills + Record Count */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2.5 border-t border-slate-100">
+                <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none">
                   {(
                     [
-                      { id: "ALL", label: "ALL" },
+                      { id: "ALL", label: isRtl ? "تمام" : "All" },
                       {
                         id: "PENDING_VERIFICATION",
-                        label: `Pending Approval${pendingVerificationsList.length > 0 ? ` (${pendingVerificationsList.length})` : ""}`,
+                        label: `${isRtl ? "تصدیق زیر التواء" : "Pending Approval"}${
+                          pendingVerificationsList.length > 0 ? ` (${pendingVerificationsList.length})` : ""
+                        }`,
                       },
-                      { id: "PAID", label: "PAID" },
-                      { id: "UNPAID", label: "UNPAID" },
-                      { id: "REJECTED", label: "REJECTED" },
+                      { id: "PAID", label: isRtl ? "ادا شدہ" : "Paid" },
+                      { id: "UNPAID", label: isRtl ? "واجب الادا" : "Unpaid" },
+                      { id: "REJECTED", label: isRtl ? "مسترد" : "Rejected" },
                     ] as const
                   ).map((st) => (
                     <button
                       key={st.id}
+                      type="button"
                       onClick={() => setFeeStatusFilter(st.id)}
-                      className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap min-h-[36px] cursor-pointer ${
+                      className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all whitespace-nowrap min-h-[44px] cursor-pointer ${
                         feeStatusFilter === st.id
-                          ? "bg-white text-slate-900 shadow-2xs"
-                          : "text-slate-500 hover:text-slate-900"
+                          ? "bg-[#064E3B] text-white shadow-2xs"
+                          : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                       }`}
                     >
                       {st.label}
                     </button>
                   ))}
                 </div>
+
+                <div className="flex items-center gap-2 text-xs text-slate-500 font-medium whitespace-nowrap self-end sm:self-center">
+                  <span className="tabular-nums">
+                    {filteredFeeRecords.length}{" "}
+                    {isRtl
+                      ? filteredFeeRecords.length === 1
+                        ? "ریکارڈ"
+                        : "ریکارڈز"
+                      : filteredFeeRecords.length === 1
+                      ? "record"
+                      : "records"}
+                  </span>
+                  {(feeSearchQuery || feeClassFilter !== "ALL" || feeStatusFilter !== "ALL") && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFeeSearchQuery("");
+                        setFeeClassFilter("ALL");
+                        setFeeStatusFilter("ALL");
+                      }}
+                      className="text-xs font-semibold text-[#064E3B] hover:underline cursor-pointer px-1.5 py-1"
+                    >
+                      {isRtl ? "صاف کریں" : "Reset"}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 
-            {/* Monthly Fee Records (Mobile Cards on < 768px, Table on >= 768px) */}
-            
-            {/* 1. Mobile Cards View (< 768px) */}
+            {/* 4. Crisp Fee Records (Mobile Cards < 768px, Desktop Table >= 768px, 10 per page) */}
+            {/* Mobile Cards View */}
             <div className="space-y-3 block md:hidden">
               {paginatedFeeRecords.length === 0 ? (
-                <div className="p-8 text-center text-xs text-slate-500 bg-white rounded-2xl border border-slate-200">
-                  No fee records found for the selected filters.
+                <div className="p-8 text-center text-xs text-slate-500 bg-white rounded-2xl border border-slate-200/80 shadow-2xs">
+                  {isRtl ? "منتخب فلٹرز کے لیے کوئی فیس ریکارڈ نہیں ملا۔" : "No fee records found for the selected filters."}
                 </div>
               ) : (
                 paginatedFeeRecords.map((rec) => {
@@ -2566,34 +2689,34 @@ export default function PrincipalDashboard() {
                   return (
                     <div
                       key={rec.id}
-                      className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-3"
+                      className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-3"
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="font-extrabold text-slate-900 text-sm">{rec.student_name}</div>
-                          <div className="text-xs text-slate-500">
+                        <div className="min-w-0">
+                          <div className="font-bold text-slate-900 text-sm truncate">{rec.student_name}</div>
+                          <div className="text-xs text-slate-500 tabular-nums">
                             Roll #{rec.roll_no} • {rec.class_name} ({rec.section})
                           </div>
                         </div>
                         {isPaid ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-bold text-xs border border-emerald-200">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-[#064E3B] font-bold text-[11px] border border-emerald-200 shrink-0">
                             <Check className="w-3 h-3" />
-                            <span>PAID</span>
+                            <span>{isRtl ? "ادا شدہ" : "Paid"}</span>
                           </span>
                         ) : isPendingVerify ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 font-bold text-xs border border-amber-300">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 font-bold text-[11px] border border-amber-200 shrink-0">
                             <Clock className="w-3 h-3" />
-                            <span>PENDING APPROVAL</span>
+                            <span>{isRtl ? "تصدیق زیر التواء" : "Pending Approval"}</span>
                           </span>
                         ) : isRejected ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 font-bold text-xs border border-rose-200">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 font-bold text-[11px] border border-rose-200 shrink-0">
                             <AlertTriangle className="w-3 h-3" />
-                            <span>REJECTED</span>
+                            <span>{isRtl ? "مسترد" : "Rejected"}</span>
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 font-bold text-xs border border-rose-200">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 font-bold text-[11px] border border-rose-200 shrink-0">
                             <AlertTriangle className="w-3 h-3" />
-                            <span>UNPAID</span>
+                            <span>{isRtl ? "واجب الادا" : "Unpaid"}</span>
                           </span>
                         )}
                       </div>
@@ -2608,30 +2731,32 @@ export default function PrincipalDashboard() {
                         </div>
                       )}
 
-                      <div className="flex flex-col gap-1.5 pt-1 border-t border-slate-100">
+                      <div className="flex flex-col gap-2 pt-2 border-t border-slate-100">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="text-slate-500 font-medium">Monthly Fee:</span>
-                          <span className="font-extrabold text-slate-900 text-sm">
+                          <span className="text-slate-500 font-medium">{isRtl ? "ماہانہ فیس:" : "Fee Amount:"}</span>
+                          <span className="font-extrabold text-slate-900 text-sm tabular-nums">
                             PKR {(rec.amount || 0).toLocaleString()}
                           </span>
                         </div>
 
                         {!isPaid && (
-                          <div className="flex items-center justify-between gap-1.5 pt-1 text-[11px]">
-                            <span className="text-[10px] uppercase font-bold text-slate-400">Fee Adjustment:</span>
-                            <div className="flex items-center gap-1">
+                          <div className="flex items-center justify-between gap-2 text-[11px]">
+                            <span className="text-[10px] uppercase font-bold text-slate-400">
+                              {isRtl ? "ترمیم:" : "Adjust:"}
+                            </span>
+                            <div className="flex items-center gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => handleQuickAdjustFee(rec.id, -500)}
-                                className="px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-rose-50 hover:text-rose-700 text-slate-700 font-bold transition-all text-xs"
-                                title="Subtract Rs. 500 (Discount/Concession)"
+                                className="px-2.5 min-h-[38px] rounded-lg border border-slate-200 bg-[#F8FAFC] hover:bg-rose-50 hover:text-rose-700 text-slate-700 font-bold transition-colors text-xs cursor-pointer"
+                                title="Subtract Rs. 500"
                               >
                                 -500
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleQuickAdjustFee(rec.id, 500)}
-                                className="px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:text-emerald-700 text-slate-700 font-bold transition-all text-xs"
+                                className="px-2.5 min-h-[38px] rounded-lg border border-slate-200 bg-[#F8FAFC] hover:bg-emerald-50 hover:text-[#064E3B] text-slate-700 font-bold transition-colors text-xs cursor-pointer"
                                 title="Add Rs. 500"
                               >
                                 +500
@@ -2639,11 +2764,11 @@ export default function PrincipalDashboard() {
                               <button
                                 type="button"
                                 onClick={() => setAdjustFeeModal({ record: rec, amount: rec.amount || 4500 })}
-                                className="px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 font-semibold transition-all text-xs flex items-center gap-1"
-                                title="Custom Fee / Scholarship"
+                                className="px-2.5 min-h-[38px] rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 font-semibold transition-colors text-xs flex items-center gap-1 cursor-pointer"
+                                title="Edit Custom Fee"
                               >
-                                <Edit3 className="w-3 h-3 text-slate-500" />
-                                <span>Edit</span>
+                                <Edit3 className="w-3 h-3" />
+                                <span>{isRtl ? "ترمیم" : "Edit"}</span>
                               </button>
                             </div>
                           </div>
@@ -2651,24 +2776,22 @@ export default function PrincipalDashboard() {
                       </div>
 
                       {isPaid && rec.payment_method && (
-                        <div className="flex items-center justify-between text-xs text-slate-600 bg-slate-50 p-2 rounded-lg">
+                        <div className="flex items-center justify-between text-xs text-slate-600 bg-[#F8FAFC] px-3 py-2 rounded-xl border border-slate-100">
                           <span>Method:</span>
-                          <span className="font-bold text-slate-800">
-                            {rec.payment_method} {rec.transaction_id && `(TID: ${rec.transaction_id})`}
+                          <span className="font-semibold text-slate-800 font-mono">
+                            {rec.payment_method} {rec.transaction_id ? `• ${rec.transaction_id}` : ""}
                           </span>
                         </div>
                       )}
 
                       <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
-                        {/* Print Receipt / Slip Button */}
                         <button
                           type="button"
                           onClick={() => setReceiptModalRecord(rec)}
-                          className="py-2.5 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-all flex items-center justify-center gap-1.5 min-h-[44px]"
-                          title={isPaid ? "Print Fee Receipt" : "Print Fee Slip / Challan"}
+                          className="py-2 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-all flex items-center justify-center gap-1.5 min-h-[44px] cursor-pointer"
                         >
-                          <Printer className="w-4 h-4 text-slate-600" />
-                          <span>{isPaid ? "Receipt" : "Print Slip"}</span>
+                          <Printer className="w-4 h-4 text-slate-500" />
+                          <span>{isPaid ? (isRtl ? "رسید" : "Receipt") : isRtl ? "سلپ پرنٹ" : "Print Slip"}</span>
                         </button>
 
                         {isPendingVerify ? (
@@ -2676,18 +2799,18 @@ export default function PrincipalDashboard() {
                             <button
                               type="button"
                               onClick={() => handleApproveVerification(rec)}
-                              className="flex-1 py-2.5 px-3 rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-bold text-xs shadow-2xs transition-all flex items-center justify-center gap-1.5 min-h-[44px] cursor-pointer"
+                              className="flex-1 py-2 px-3 rounded-xl bg-[#064E3B] hover:bg-[#053D2E] text-white font-bold text-xs shadow-2xs transition-all flex items-center justify-center gap-1.5 min-h-[44px] cursor-pointer"
                             >
                               <CheckCircle2 className="w-4 h-4" />
-                              <span>Approve</span>
+                              <span>{isRtl ? "منظور" : "Approve"}</span>
                             </button>
                             <button
                               type="button"
                               onClick={() => setRejectFeeModal({ record: rec, reason: "" })}
-                              className="py-2.5 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs transition-all flex items-center justify-center gap-1.5 min-h-[44px] cursor-pointer"
+                              className="py-2 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs transition-all flex items-center justify-center gap-1.5 min-h-[44px] cursor-pointer"
                             >
                               <X className="w-4 h-4" />
-                              <span>Reject</span>
+                              <span>{isRtl ? "مسترد" : "Reject"}</span>
                             </button>
                           </>
                         ) : !isPaid ? (
@@ -2695,33 +2818,29 @@ export default function PrincipalDashboard() {
                             <button
                               type="button"
                               onClick={() => setMarkPaidModal({ record: rec, method: "CASH", txnId: "" })}
-                              className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-2xs transition-all flex items-center justify-center gap-1.5 min-h-[44px]"
+                              className="flex-1 py-2 px-3 rounded-xl bg-[#064E3B] hover:bg-[#053D2E] text-white font-bold text-xs shadow-2xs transition-all flex items-center justify-center gap-1.5 min-h-[44px] cursor-pointer"
                             >
                               <CheckCircle2 className="w-4 h-4" />
-                              <span>Mark Paid</span>
+                              <span>{isRtl ? "ادا شدہ" : "Mark Paid"}</span>
                             </button>
 
                             <button
                               type="button"
                               onClick={() => handleSendWhatsAppReminder(rec)}
-                              className="py-2.5 px-3 rounded-xl bg-green-50 hover:bg-green-100 text-green-800 border border-green-200 font-bold text-xs shadow-2xs transition-all flex items-center justify-center gap-1.5 min-h-[44px]"
-                              title="Send 1-Tap WhatsApp Fee Reminder"
+                              className="py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#064E3B] border border-emerald-200 font-bold text-xs transition-all flex items-center justify-center gap-1.5 min-h-[44px] cursor-pointer"
                             >
-                              <MessageSquare className="w-4 h-4 text-green-600" />
+                              <MessageSquare className="w-4 h-4" />
                               <span>WhatsApp</span>
                             </button>
                           </>
                         ) : (
-                          <div className="flex-1 flex items-center justify-between pl-1">
-                            <span className="text-xs text-emerald-700 font-semibold">
-                              ✓ Paid on {rec.paid_at ? new Date(rec.paid_at).toLocaleDateString() : "This Month"}
-                            </span>
+                          <div className="flex-1 flex items-center justify-end">
                             <button
                               type="button"
                               onClick={() => handleRevertFeeToUnpaid(rec.id)}
-                              className="text-xs text-slate-400 hover:text-rose-600 underline py-1 px-2"
+                              className="px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold text-slate-500 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
                             >
-                              Revert
+                              {isRtl ? "واپس غیر ادا شدہ" : "Revert"}
                             </button>
                           </div>
                         )}
@@ -2732,24 +2851,24 @@ export default function PrincipalDashboard() {
               )}
             </div>
 
-            {/* 2. Desktop Table View (>= 768px) */}
-            <div className="hidden md:block bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
-              <table className="w-full text-left text-xs sm:text-sm">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+            {/* Desktop Table View (>= 768px) */}
+            <div className="hidden md:block bg-white rounded-2xl border border-slate-200/80 overflow-x-auto shadow-2xs">
+              <table className="w-full text-start text-xs sm:text-sm">
+                <thead className="bg-[#F8FAFC] border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                   <tr>
-                    <th className="py-3 px-4 sm:px-6">Roll No & Student</th>
-                    <th className="py-3 px-4">Class</th>
-                    <th className="py-3 px-4">Fee Amount</th>
-                    <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4">Payment Method</th>
-                    <th className="py-3 px-4 text-right">Action</th>
+                    <th className="py-3.5 px-4 sm:px-5 text-start">{isRtl ? "طالب علم اور رول نمبر" : "Student & Roll #"}</th>
+                    <th className="py-3.5 px-4 text-start">{isRtl ? "کلاس" : "Class"}</th>
+                    <th className="py-3.5 px-4 text-start">{isRtl ? "فیس رقم" : "Fee Amount"}</th>
+                    <th className="py-3.5 px-4 text-start">{isRtl ? "اسٹیٹس" : "Status"}</th>
+                    <th className="py-3.5 px-4 text-start">{isRtl ? "ادائیگی / ٹرانزیکشن" : "Payment / Trx Info"}</th>
+                    <th className="py-3.5 px-4 sm:px-5 text-end">{isRtl ? "اعمال" : "Actions"}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {paginatedFeeRecords.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-8 text-center text-xs text-slate-500">
-                        No fee records found for the selected filters.
+                      <td colSpan={6} className="py-10 text-center text-xs text-slate-500">
+                        {isRtl ? "منتخب فلٹرز کے لیے کوئی فیس ریکارڈ نہیں ملا۔" : "No fee records found for the selected filters."}
                       </td>
                     </tr>
                   ) : (
@@ -2758,39 +2877,44 @@ export default function PrincipalDashboard() {
                       const isPendingVerify = rec.status === "PENDING_VERIFICATION";
                       const isRejected = rec.status === "REJECTED";
                       return (
-                        <tr key={rec.id} className="hover:bg-slate-50/60 transition-colors">
-                          <td className="py-3.5 px-4 sm:px-6">
+                        <tr key={rec.id} className="hover:bg-[#F8FAFC]/80 transition-colors">
+                          <td className="py-3.5 px-4 sm:px-5">
                             <div className="font-bold text-slate-900">{rec.student_name}</div>
-                            <div className="text-[11px] text-slate-400">Roll #{rec.roll_no}</div>
+                            <div className="text-[11px] text-slate-500 tabular-nums">Roll #{rec.roll_no}</div>
                           </td>
-                          <td className="py-3.5 px-4">
-                            <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 text-xs font-semibold">
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold">
                               {rec.class_name} - {rec.section}
                             </span>
                           </td>
-                          <td className="py-3.5 px-4 font-bold text-slate-900">
+                          <td className="py-3.5 px-4 whitespace-nowrap">
                             <div className="flex items-center gap-2">
-                              <span>PKR {(rec.amount || 0).toLocaleString()}</span>
+                              <span className="font-bold text-slate-900 tabular-nums">
+                                PKR {(rec.amount || 0).toLocaleString()}
+                              </span>
                               {!isPaid && (
                                 <div className="inline-flex items-center gap-1">
                                   <button
+                                    type="button"
                                     onClick={() => handleQuickAdjustFee(rec.id, -500)}
-                                    className="px-1.5 py-0.5 rounded text-[10px] font-bold border border-slate-200 bg-slate-50 hover:bg-rose-50 hover:text-rose-700 text-slate-600 transition-colors"
+                                    className="px-2 py-1 rounded-md text-[10px] font-bold border border-slate-200 bg-[#F8FAFC] hover:bg-rose-50 hover:text-rose-700 text-slate-600 transition-colors cursor-pointer"
                                     title="Quick - Rs. 500 Discount"
                                   >
                                     -500
                                   </button>
                                   <button
+                                    type="button"
                                     onClick={() => handleQuickAdjustFee(rec.id, 500)}
-                                    className="px-1.5 py-0.5 rounded text-[10px] font-bold border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:text-emerald-700 text-slate-600 transition-colors"
+                                    className="px-2 py-1 rounded-md text-[10px] font-bold border border-slate-200 bg-[#F8FAFC] hover:bg-emerald-50 hover:text-[#064E3B] text-slate-600 transition-colors cursor-pointer"
                                     title="Quick + Rs. 500"
                                   >
                                     +500
                                   </button>
                                   <button
+                                    type="button"
                                     onClick={() => setAdjustFeeModal({ record: rec, amount: rec.amount || 4500 })}
-                                    className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-                                    title="Set Custom Fee Amount / Scholarship"
+                                    className="p-1.5 rounded-md text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
+                                    title="Edit Custom Fee / Scholarship"
                                   >
                                     <Edit3 className="w-3.5 h-3.5" />
                                   </button>
@@ -2798,26 +2922,26 @@ export default function PrincipalDashboard() {
                               )}
                             </div>
                           </td>
-                          <td className="py-3.5 px-4">
+                          <td className="py-3.5 px-4 whitespace-nowrap">
                             {isPaid ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-bold text-xs border border-emerald-200">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-[#064E3B] font-bold text-[11px] border border-emerald-200">
                                 <Check className="w-3 h-3" />
-                                <span>PAID</span>
+                                <span>{isRtl ? "ادا شدہ" : "Paid"}</span>
                               </span>
                             ) : isPendingVerify ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 font-bold text-xs border border-amber-300">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 font-bold text-[11px] border border-amber-200">
                                 <Clock className="w-3 h-3" />
-                                <span>PENDING APPROVAL</span>
+                                <span>{isRtl ? "تصدیق زیر التواء" : "Pending Approval"}</span>
                               </span>
                             ) : isRejected ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 font-bold text-xs border border-rose-200">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 font-bold text-[11px] border border-rose-200">
                                 <AlertTriangle className="w-3 h-3" />
-                                <span>REJECTED</span>
+                                <span>{isRtl ? "مسترد" : "Rejected"}</span>
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 font-bold text-xs border border-rose-200">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 font-bold text-[11px] border border-rose-200">
                                 <AlertTriangle className="w-3 h-3" />
-                                <span>UNPAID</span>
+                                <span>{isRtl ? "واجب الادا" : "Unpaid"}</span>
                               </span>
                             )}
                           </td>
@@ -2826,7 +2950,7 @@ export default function PrincipalDashboard() {
                               <div>
                                 <span className="font-semibold text-slate-800">{rec.payment_method || "CASH"}</span>
                                 {rec.transaction_id && (
-                                  <span className="block text-[10px] font-mono text-slate-400">
+                                  <span className="block text-[11px] font-mono text-slate-400">
                                     TID: {rec.transaction_id}
                                   </span>
                                 )}
@@ -2837,7 +2961,7 @@ export default function PrincipalDashboard() {
                                   {rec.submitted_method || "Transfer"} (Claim)
                                 </span>
                                 {rec.submitted_reference && (
-                                  <span className="block text-[10px] font-mono text-slate-500">
+                                  <span className="block text-[11px] font-mono text-slate-500">
                                     Ref: {rec.submitted_reference}
                                   </span>
                                 )}
@@ -2846,17 +2970,16 @@ export default function PrincipalDashboard() {
                               <span className="text-slate-400">—</span>
                             )}
                           </td>
-                          <td className="py-3.5 px-4 text-right">
-                            <div className="flex items-center justify-end gap-1.5">
-                              {/* Print Slip / Receipt Button */}
+                          <td className="py-3.5 px-4 sm:px-5">
+                            <div className="flex flex-wrap items-center justify-end gap-2">
                               <button
                                 type="button"
                                 onClick={() => setReceiptModalRecord(rec)}
-                                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center gap-1 shadow-2xs transition-all min-h-[36px]"
+                                className="px-3 py-2 min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
                                 title={isPaid ? "Print Fee Receipt" : "Print Fee Slip / Challan"}
                               >
                                 <Printer className="w-3.5 h-3.5 text-slate-500" />
-                                <span className="hidden sm:inline">{isPaid ? "Receipt" : "Print Slip"}</span>
+                                <span>{isPaid ? (isRtl ? "رسید" : "Receipt") : isRtl ? "سلپ" : "Print Slip"}</span>
                               </button>
 
                               {isPendingVerify ? (
@@ -2864,47 +2987,44 @@ export default function PrincipalDashboard() {
                                   <button
                                     type="button"
                                     onClick={() => handleApproveVerification(rec)}
-                                    className="px-3 py-1.5 rounded-lg bg-[#0B3B2E] hover:bg-[#082C22] text-white font-bold text-xs shadow-2xs transition-all min-h-[36px] cursor-pointer"
+                                    className="px-3.5 py-2 min-h-[44px] rounded-xl bg-[#064E3B] hover:bg-[#053D2E] text-white font-bold text-xs shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
                                   >
-                                    Approve
+                                    {isRtl ? "منظور" : "Approve"}
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => setRejectFeeModal({ record: rec, reason: "" })}
-                                    className="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs transition-all min-h-[36px] cursor-pointer"
+                                    className="px-3 py-2 min-h-[44px] rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs transition-colors cursor-pointer whitespace-nowrap"
                                   >
-                                    Reject
+                                    {isRtl ? "مسترد" : "Reject"}
                                   </button>
                                 </>
                               ) : !isPaid ? (
                                 <>
-                                  {/* 1-Click Mark as Paid */}
                                   <button
-                                    onClick={() =>
-                                      setMarkPaidModal({ record: rec, method: "CASH", txnId: "" })
-                                    }
-                                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-2xs transition-all min-h-[36px]"
+                                    type="button"
+                                    onClick={() => setMarkPaidModal({ record: rec, method: "CASH", txnId: "" })}
+                                    className="px-3.5 py-2 min-h-[44px] rounded-xl bg-[#064E3B] hover:bg-[#053D2E] text-white font-bold text-xs shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
                                   >
-                                    Mark Paid
+                                    {isRtl ? "ادا شدہ" : "Mark Paid"}
                                   </button>
-
-                                  {/* 1-Tap Send WhatsApp Reminder */}
                                   <button
                                     type="button"
                                     onClick={() => handleSendWhatsAppReminder(rec)}
-                                    className="px-3 py-1.5 rounded-lg bg-green-600 hover:bg-green-700 text-white font-semibold text-xs flex items-center gap-1 shadow-2xs transition-all min-h-[36px]"
+                                    className="px-3 py-2 min-h-[44px] rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#064E3B] border border-emerald-200 font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                                     title="Send 1-Tap WhatsApp Fee Reminder to Parent"
                                   >
                                     <MessageSquare className="w-3.5 h-3.5" />
-                                    <span className="hidden sm:inline">WhatsApp</span>
+                                    <span>WhatsApp</span>
                                   </button>
                                 </>
                               ) : (
                                 <button
+                                  type="button"
                                   onClick={() => handleRevertFeeToUnpaid(rec.id)}
-                                  className="text-xs text-slate-400 hover:text-rose-600 underline px-2 py-1"
+                                  className="px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold text-slate-500 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer whitespace-nowrap"
                                 >
-                                  Revert
+                                  {isRtl ? "واپس کریں" : "Revert"}
                                 </button>
                               )}
                             </div>
@@ -2919,7 +3039,7 @@ export default function PrincipalDashboard() {
 
             <PaginationControls
               currentPage={feesPage}
-              totalItems={feeRecordsList.length}
+              totalItems={filteredFeeRecords.length}
               pageSize={PAGE_SIZE}
               onPageChange={setFeesPage}
               isRtl={isRtl}
