@@ -396,6 +396,71 @@ export default function StudentDashboard() {
     return cls?.class_teacher_name || "Ms. Sadia Tariq";
   }, [classesDirectory, currentStudent?.class_id]);
 
+  const currentWeekday = useMemo<DayOfWeek | null>(() => {
+    const parts = todayDateStr.split("-").map(Number);
+    const dayIndex =
+      parts.length === 3 ? new Date(parts[0], parts[1] - 1, parts[2]).getDay() : new Date().getDay();
+    const map: Record<number, DayOfWeek> = {
+      1: "MON",
+      2: "TUE",
+      3: "WED",
+      4: "THU",
+      5: "FRI",
+      6: "SAT",
+    };
+    return map[dayIndex] || null;
+  }, [todayDateStr]);
+
+  const breakPeriods = useMemo(
+    () => schoolPeriods.filter((p) => p.type !== "TEACHING"),
+    [schoolPeriods]
+  );
+
+  const timetableByDay = useMemo(() => {
+    const result: Record<
+      DayOfWeek,
+      {
+        slotsCount: number;
+        timeline: Array<
+          | { kind: "LECTURE"; start_time: string; slot: TimetableSlot }
+          | { kind: "BREAK"; start_time: string; period: SchoolPeriod }
+        >;
+      }
+    > = {
+      MON: { slotsCount: 0, timeline: [] },
+      TUE: { slotsCount: 0, timeline: [] },
+      WED: { slotsCount: 0, timeline: [] },
+      THU: { slotsCount: 0, timeline: [] },
+      FRI: { slotsCount: 0, timeline: [] },
+      SAT: { slotsCount: 0, timeline: [] },
+    };
+
+    for (const day of DAYS_ORDER) {
+      const slotsForDay = classTimetable.filter((s) => s.day_of_week === day);
+      if (slotsForDay.length === 0) continue;
+
+      const timeline = [
+        ...slotsForDay.map((slot) => ({
+          kind: "LECTURE" as const,
+          start_time: slot.start_time,
+          slot,
+        })),
+        ...breakPeriods.map((bp) => ({
+          kind: "BREAK" as const,
+          start_time: bp.start_time,
+          period: bp,
+        })),
+      ].sort((a, b) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time));
+
+      result[day] = {
+        slotsCount: slotsForDay.length,
+        timeline,
+      };
+    }
+
+    return result;
+  }, [classTimetable, breakPeriods]);
+
   const totalFeeDue = useMemo(() => {
     return unpaidFeeRecords.reduce((acc, f) => acc + (f.amount || 0), 0);
   }, [unpaidFeeRecords]);
@@ -2817,24 +2882,27 @@ export default function StudentDashboard() {
         {/* TAB 3: CLASS TIMETABLE & SCHEDULE */}
         {/* ========================================================================= */}
         {activeTab === "timetable" && (
-          <div className="space-y-4">
-            {/* Header Card */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                    <Clock className="w-5 h-5 text-emerald-600" />
+          <div className="space-y-3">
+            {/* Header & Day Filter Card */}
+            <div className="p-3.5 sm:p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="min-w-0">
+                  <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
+                    <Clock className="w-4 h-4 sm:w-5 sm:h-5 text-[#064E3B] flex-shrink-0" />
                     <span>{t.weeklyTimetable || "Weekly Class Timetable"}</span>
                   </h2>
-                  <p className="text-xs text-slate-500">
-                    {currentStudent?.class_name} - Section {currentStudent?.section} • Monday to Saturday
+                  <p className="text-xs text-slate-500 mt-0.5 truncate">
+                    {currentStudent?.class_name} •{" "}
+                    {isRtl ? `سیکشن ${currentStudent?.section || ""}` : `Section ${currentStudent?.section || ""}`} •{" "}
+                    {isRtl ? "پیر تا ہفتہ" : "Monday – Saturday"}
                   </p>
                 </div>
 
-                {/* Day Filter Pills */}
-                <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none py-1.5">
+                {/* Day Filter Pills (min-h-[44px] touch targets + subtle Today highlight) */}
+                <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none py-0.5">
                   {(["ALL", "MON", "TUE", "WED", "THU", "FRI", "SAT"] as const).map((d) => {
                     const active = selectedDayFilter === d;
+                    const isTodayPill = d !== "ALL" && currentWeekday === d;
                     const labels: Record<string, string> = {
                       ALL: t.all || "All",
                       MON: isRtl ? "پیر" : "Mon",
@@ -2849,13 +2917,24 @@ export default function StudentDashboard() {
                         key={d}
                         type="button"
                         onClick={() => setSelectedDayFilter(d)}
-                        className={`px-4 py-2 min-h-[40px] rounded-xl text-xs font-semibold whitespace-nowrap transition-all flex-shrink-0 ${
+                        aria-current={isTodayPill ? "date" : undefined}
+                        className={`px-3.5 py-2 min-h-[44px] rounded-xl text-xs whitespace-nowrap transition-colors flex-shrink-0 inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                           active
-                            ? "bg-slate-900 text-white shadow-2xs font-bold"
-                            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                            ? "bg-[#064E3B] text-white shadow-2xs font-bold border border-[#064E3B]"
+                            : isTodayPill
+                            ? "bg-emerald-50 text-[#064E3B] border border-emerald-300/80 hover:bg-emerald-100/80 font-bold"
+                            : "bg-slate-100 text-slate-700 border border-transparent hover:bg-slate-200/80 font-semibold"
                         }`}
                       >
-                        {labels[d]}
+                        {isTodayPill && (
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
+                              active ? "bg-emerald-300" : "bg-[#064E3B]"
+                            }`}
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span>{labels[d]}</span>
                       </button>
                     );
                   })}
@@ -2875,130 +2954,157 @@ export default function StudentDashboard() {
               };
 
               const daysToDisplay =
-                selectedDayFilter === "ALL"
-                  ? (["MON", "TUE", "WED", "THU", "FRI", "SAT"] as DayOfWeek[])
-                  : [selectedDayFilter];
+                selectedDayFilter === "ALL" ? DAYS_ORDER : [selectedDayFilter];
 
-              const hasAnySlots = classTimetable.some((s) => daysToDisplay.includes(s.day_of_week));
+              const hasAnySlots = daysToDisplay.some((d) => timetableByDay[d].slotsCount > 0);
 
               if (!hasAnySlots) {
                 return (
-                  <div className="p-8 rounded-2xl bg-white border border-slate-200 text-center text-slate-400 space-y-2">
-                    <Clock className="w-8 h-8 mx-auto opacity-30" />
-                    <p className="text-xs font-medium">
-                      {t.noClassesForClass || "No periods scheduled for this class yet."}
+                  <div className="p-8 rounded-2xl bg-white border border-slate-200/80 text-center text-slate-400 space-y-2 shadow-2xs">
+                    <Clock className="w-7 h-7 mx-auto opacity-35 text-[#064E3B]" />
+                    <p className="text-xs font-medium text-slate-500">
+                      {selectedDayFilter === "ALL"
+                        ? t.noClassesForClass || "No periods scheduled for this class yet."
+                        : t.noClassesToday || "No classes scheduled for this day."}
                     </p>
                   </div>
                 );
               }
 
-              const breakPeriods = schoolPeriods.filter((p) => p.type !== "TEACHING");
-
               return (
-                <div className="space-y-4">
+                <div className="space-y-2.5">
                   {daysToDisplay.map((day) => {
-                    const slotsForDay = classTimetable.filter((s) => s.day_of_week === day);
-                    if (selectedDayFilter === "ALL" && slotsForDay.length === 0) return null;
+                    const daySchedule = timetableByDay[day];
+                    if (selectedDayFilter === "ALL" && daySchedule.slotsCount === 0) return null;
 
-                    const timelineForDay = [
-                      ...slotsForDay.map((slot) => ({
-                        kind: "LECTURE" as const,
-                        start_time: slot.start_time,
-                        slot,
-                      })),
-                      ...(slotsForDay.length > 0
-                        ? breakPeriods.map((bp) => ({
-                            kind: "BREAK" as const,
-                            start_time: bp.start_time,
-                            period: bp,
-                          }))
-                        : []),
-                    ].sort((a, b) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time));
+                    const isTodayCard = currentWeekday === day;
 
                     return (
                       <div
                         key={day}
-                        className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden"
+                        className={`bg-white rounded-2xl border shadow-2xs overflow-hidden ${
+                          isTodayCard ? "border-emerald-300/80" : "border-slate-200/80"
+                        }`}
                       >
-                        <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
-                          <span className="font-extrabold text-xs text-slate-900">
-                            {isRtl ? dayLabels[day].ur : dayLabels[day].en}
-                          </span>
-                          <span className="text-[10px] font-bold text-slate-500">
-                            {slotsForDay.length} {slotsForDay.length === 1 ? (isRtl ? "پیریڈ" : "Period") : (isRtl ? "پیریڈز" : "Periods")}
+                        <div
+                          className={`px-3.5 sm:px-4 py-2 border-b flex items-center justify-between gap-2 ${
+                            isTodayCard
+                              ? "bg-emerald-50/70 border-emerald-200/70"
+                              : "bg-slate-50/80 border-slate-100"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="font-extrabold text-xs sm:text-[13px] text-slate-900">
+                              {isRtl ? dayLabels[day].ur : dayLabels[day].en}
+                            </span>
+                            {isTodayCard && (
+                              <span className="px-1.5 py-0.5 rounded bg-[#064E3B] text-white text-[10px] font-bold leading-none">
+                                {isRtl ? "آج" : "Today"}
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[11px] font-semibold text-slate-500 tabular-nums whitespace-nowrap">
+                            {daySchedule.slotsCount}{" "}
+                            {daySchedule.slotsCount === 1
+                              ? isRtl
+                                ? "پیریڈ"
+                                : "Period"
+                              : isRtl
+                              ? "پیریڈز"
+                              : "Periods"}
                           </span>
                         </div>
 
-                        <div className="p-3 sm:p-4 divide-y divide-slate-100">
-                          {slotsForDay.length === 0 ? (
-                            <div className="text-xs text-slate-400 py-2">
+                        <div className="divide-y divide-slate-100">
+                          {daySchedule.slotsCount === 0 ? (
+                            <div className="px-3.5 py-3 text-xs text-slate-400">
                               {t.noClassesToday || "No classes scheduled."}
                             </div>
                           ) : (
-                            timelineForDay.map((entry) => {
+                            daySchedule.timeline.map((entry) => {
                               if (entry.kind === "BREAK") {
+                                const isAssembly = entry.period.type === "ASSEMBLY";
+                                const stripLabel = isRtl
+                                  ? entry.period.label_ur || (isAssembly ? "اسمبلی" : "وقفہ / ریسس")
+                                  : entry.period.label || (isAssembly ? "Assembly" : "Break / Recess");
+
                                 return (
                                   <div
                                     key={`${day}-${entry.period.id}`}
-                                    className="py-2.5 first:pt-0 last:pb-0"
+                                    className={`px-3.5 sm:px-4 py-1.5 flex items-center justify-between gap-2 text-xs ${
+                                      isAssembly
+                                        ? "bg-emerald-50/35 text-slate-700"
+                                        : "bg-amber-50/55 text-amber-900"
+                                    }`}
                                   >
-                                    <div className="px-3 py-2 rounded-xl bg-amber-50/70 border border-amber-200/80 flex items-center justify-between gap-3">
-                                      <div className="flex items-center gap-2 min-w-0">
-                                        <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold flex-shrink-0">
-                                          {entry.period.type === "ASSEMBLY"
-                                            ? isRtl ? "اسمبلی" : "Assembly"
-                                            : isRtl ? "وقفہ" : "Break"}
-                                        </span>
-                                        <span className="font-bold text-amber-950 text-xs truncate">
-                                          {isRtl && entry.period.label_ur ? entry.period.label_ur : entry.period.label}
-                                        </span>
-                                      </div>
-                                      <span className="px-2.5 py-1 rounded-lg bg-white text-amber-800 border border-amber-200 font-mono text-xs font-bold whitespace-nowrap flex-shrink-0">
-                                        {formatTime12h(entry.period.start_time)} – {formatTime12h(entry.period.end_time)}
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <span
+                                        className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
+                                          isAssembly ? "bg-[#064E3B]/70" : "bg-amber-500"
+                                        }`}
+                                        aria-hidden="true"
+                                      />
+                                      <span className="font-semibold text-[11px] sm:text-xs truncate">
+                                        {stripLabel}
                                       </span>
                                     </div>
+                                    <span
+                                      dir="ltr"
+                                      className={`font-mono text-[11px] font-medium whitespace-nowrap flex-shrink-0 tabular-nums ${
+                                        isAssembly ? "text-slate-600" : "text-amber-800"
+                                      }`}
+                                    >
+                                      {formatTime12h(entry.period.start_time)} – {formatTime12h(entry.period.end_time)}
+                                    </span>
                                   </div>
                                 );
                               }
 
                               const { slot } = entry;
                               const matchedPeriod = resolvePeriodForSlot(schoolPeriods, slot);
-                              const periodLabel = slot.period_label || matchedPeriod?.label;
+                              const periodLabel = isRtl
+                                ? matchedPeriod?.label_ur || slot.period_label || matchedPeriod?.label
+                                : slot.period_label || matchedPeriod?.label;
+                              const teacherDisplayName =
+                                slot.teacher_name || (isRtl ? "مقررہ استاد" : "Assigned Teacher");
 
                               return (
                                 <div
                                   key={slot.id}
-                                  className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
+                                  className="px-3.5 sm:px-4 py-2 flex items-center justify-between gap-2.5 sm:gap-3 hover:bg-slate-50/70 transition-colors"
                                 >
-                                  <div className="space-y-0.5 min-w-0">
-                                    <div className="flex items-center gap-2 flex-wrap">
-                                      {periodLabel && (
-                                        <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-[10px] font-bold flex-shrink-0">
-                                          {periodLabel}
-                                        </span>
-                                      )}
-                                      <span className="font-bold text-slate-900 text-sm">{slot.subject}</span>
-                                    </div>
-                                    <div className="text-xs text-slate-500 flex items-center gap-1.5">
-                                      <span>
-                                        {isRtl ? "استاد:" : "Teacher:"}{" "}
-                                        <button
-                                          type="button"
-                                          onClick={() => openTeacherProfile(slot.teacher_id, slot.teacher_name)}
-                                          className="font-bold text-emerald-800 cursor-pointer hover:text-emerald-900 hover:underline transition-colors"
-                                          title={isRtl ? "استاد کا پروفائل دیکھیں" : "View Teacher Profile"}
-                                        >
-                                          {slot.teacher_name || "Assigned Teacher"}
-                                        </button>
+                                  <div className="flex items-center flex-wrap sm:flex-nowrap gap-x-2 gap-y-0.5 min-w-0 flex-1">
+                                    {periodLabel && (
+                                      <span className="px-2 py-0.5 rounded-md bg-[#064E3B] text-white text-[10px] font-bold tracking-tight whitespace-nowrap flex-shrink-0">
+                                        {periodLabel}
                                       </span>
-                                    </div>
+                                    )}
+                                    <span className="font-bold text-slate-900 text-xs sm:text-[13px] leading-snug">
+                                      {slot.subject}
+                                    </span>
+                                    <span
+                                      className="text-slate-300 text-xs select-none flex-shrink-0"
+                                      aria-hidden="true"
+                                    >
+                                      •
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => openTeacherProfile(slot.teacher_id, slot.teacher_name)}
+                                      className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#064E3B] hover:text-[#053E2F] underline decoration-[#064E3B]/35 hover:decoration-[#064E3B] underline-offset-2 rounded px-1 -mx-1 py-0.5 hover:bg-emerald-50/90 transition-colors cursor-pointer whitespace-nowrap flex-shrink-0"
+                                      title={isRtl ? "استاد کا پروفائل دیکھیں" : "View Teacher Profile"}
+                                    >
+                                      <span>{teacherDisplayName}</span>
+                                      <ChevronRight className="w-3 h-3 opacity-65 rtl:rotate-180 flex-shrink-0" />
+                                    </button>
                                   </div>
 
-                                  <div className="text-end flex-shrink-0">
-                                    <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono text-xs font-bold whitespace-nowrap">
-                                      {formatTime12h(slot.start_time)} – {formatTime12h(slot.end_time)}
-                                    </span>
-                                  </div>
+                                  <span
+                                    dir="ltr"
+                                    className="px-2 sm:px-2.5 py-0.5 rounded-md bg-emerald-50/80 text-[#064E3B] border border-emerald-200/80 font-mono text-[11px] font-semibold whitespace-nowrap flex-shrink-0 tabular-nums"
+                                  >
+                                    {formatTime12h(slot.start_time)} – {formatTime12h(slot.end_time)}
+                                  </span>
                                 </div>
                               );
                             })
