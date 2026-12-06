@@ -148,10 +148,38 @@ export default function StudentDashboard() {
   const [attendanceCalendarDate, setAttendanceCalendarDate] = useState<string>("");
   const [attendancePage, setAttendancePage] = useState<number>(1);
 
-  // Timetable State
+  // Timetable State (defaults to current weekday Mon-Sat, or Monday on Sunday)
   const [classTimetable, setClassTimetable] = useState<TimetableSlot[]>([]);
   const [schoolPeriods, setSchoolPeriods] = useState<SchoolPeriod[]>([]);
-  const [selectedDayFilter, setSelectedDayFilter] = useState<DayOfWeek | "ALL">("ALL");
+  const [selectedDayFilter, setSelectedDayFilter] = useState<DayOfWeek | "ALL">(() => {
+    const jsDay = new Date().getDay();
+    const map: Record<number, DayOfWeek> = {
+      1: "MON",
+      2: "TUE",
+      3: "WED",
+      4: "THU",
+      5: "FRI",
+      6: "SAT",
+    };
+    return map[jsDay] || "MON";
+  });
+
+  // Overview Command Center State
+  const [overviewChartMode, setOverviewChartMode] = useState<"subject_scores" | "attendance_overview">("subject_scores");
+  const [overviewHoveredBarIdx, setOverviewHoveredBarIdx] = useState<number | null>(null);
+  const [overviewScheduleDay, setOverviewScheduleDay] = useState<DayOfWeek>(() => {
+    const jsDay = new Date().getDay();
+    const map: Record<number, DayOfWeek> = {
+      0: "MON",
+      1: "MON",
+      2: "TUE",
+      3: "WED",
+      4: "THU",
+      5: "FRI",
+      6: "SAT",
+    };
+    return map[jsDay] || "MON";
+  });
 
   // Exam Results Filter & Pagination State
   const [selectedExamFilter, setSelectedExamFilter] = useState<string>("ALL");
@@ -704,6 +732,7 @@ export default function StudentDashboard() {
     window.addEventListener("attendlix:periods-updated", handleReportUpdate);
     window.addEventListener("attendlix:subjects-updated", handleReportUpdate);
     window.addEventListener("attendlix:exam-marks-updated", handleReportUpdate);
+    window.addEventListener("attendlix:homework-updated", handleReportUpdate);
     window.addEventListener("attendlix:attendance-updated", handleReportUpdate);
     window.addEventListener("storage", handleReportUpdate);
     return () => {
@@ -714,6 +743,7 @@ export default function StudentDashboard() {
       window.removeEventListener("attendlix:periods-updated", handleReportUpdate);
       window.removeEventListener("attendlix:subjects-updated", handleReportUpdate);
       window.removeEventListener("attendlix:exam-marks-updated", handleReportUpdate);
+      window.removeEventListener("attendlix:homework-updated", handleReportUpdate);
       window.removeEventListener("attendlix:attendance-updated", handleReportUpdate);
       window.removeEventListener("storage", handleReportUpdate);
     };
@@ -968,6 +998,282 @@ export default function StudentDashboard() {
     setAnnouncementPage(1);
   }, [announcementFilter, announcementSearch]);
 
+  // ---------------------------------------------------------------------------
+  // STUDENT / PARENT OVERVIEW — REAL-DATA ERP SNAPSHOT & INTERACTIVE CHART
+  // ---------------------------------------------------------------------------
+  const studentOverviewSummary = useMemo(() => {
+    const monthRecords = attendanceRecords.filter((r) =>
+      r.date.startsWith(currentMonthKey)
+    );
+    const scopedRecords = monthRecords.length > 0 ? monthRecords : attendanceRecords;
+    const mPresent = scopedRecords.filter((r) => r.status === "PRESENT").length;
+    const mLate = scopedRecords.filter((r) => r.status === "LATE").length;
+    const mAbsent = scopedRecords.filter((r) => r.status === "ABSENT").length;
+    const mLeave = scopedRecords.filter((r) => r.status === "LEAVE").length;
+    const mTotal = scopedRecords.length;
+    const monthRate = mTotal > 0 ? Math.round(((mPresent + mLate) / mTotal) * 100) : 0;
+
+    const totalPossible = examMarksList.reduce((sum, item) => sum + (Number(item.total_marks) || 0), 0);
+    const totalObtained = examMarksList.reduce((sum, item) => sum + (Number(item.obtained_marks) || 0), 0);
+    const academicPct = totalPossible > 0 ? Math.round((totalObtained / totalPossible) * 1000) / 10 : 0;
+    const academicGrade =
+      academicPct >= 80
+        ? "A+"
+        : academicPct >= 70
+        ? "A"
+        : academicPct >= 60
+        ? "B"
+        : academicPct >= 50
+        ? "C"
+        : academicPct >= 40
+        ? "D"
+        : examMarksList.length > 0
+        ? "F"
+        : "—";
+
+    const activeHomeworkPendingCount = homeworkList.filter(
+      (hw) => !completedHwIds.includes(hw.id)
+    ).length;
+
+    const latestVoucher = feeRecords[0] || null;
+    const feeState: "PAID" | "PENDING_VERIFICATION" | "UNPAID" =
+      totalFeeDue === 0
+        ? "PAID"
+        : pendingFeeCount > 0
+        ? "PENDING_VERIFICATION"
+        : "UNPAID";
+
+    return {
+      monthLabel: formatAttendanceMonthLabel(currentMonthKey),
+      usingFallbackAttendance: monthRecords.length === 0 && attendanceRecords.length > 0,
+      monthRate,
+      mPresent,
+      mLate,
+      mAbsent,
+      mLeave,
+      mTotal,
+      academicPct,
+      academicGrade,
+      examsCount: examMarksList.length,
+      totalHomeworkCount: homeworkList.length,
+      activeHomeworkPendingCount,
+      latestVoucher,
+      feeState,
+      feeAmount: totalFeeDue > 0 ? totalFeeDue : latestVoucher?.amount || 0,
+    };
+  }, [
+    attendanceRecords,
+    currentMonthKey,
+    examMarksList,
+    homeworkList,
+    completedHwIds,
+    feeRecords,
+    totalFeeDue,
+    pendingFeeCount,
+    isRtl,
+  ]);
+
+  const studentOverviewChart = useMemo(() => {
+    type StudentBarItem = {
+      id: string;
+      label: string;
+      sublabel: string;
+      pct: number;
+      isLow: boolean;
+      primaryDetail: string;
+      secondaryDetail: string;
+      drillTab: "exams" | "attendance";
+      drillSubject?: string;
+      drillMonth?: string;
+      drillDate?: string;
+    };
+
+    if (overviewChartMode === "subject_scores") {
+      const bySubject = new Map<string, { obt: number; tot: number; count: number }>();
+      examMarksList.forEach((m) => {
+        const subj = (m.subject || "Subject").trim();
+        const cur = bySubject.get(subj) || { obt: 0, tot: 0, count: 0 };
+        cur.obt += Number(m.obtained_marks) || 0;
+        cur.tot += Number(m.total_marks) || 0;
+        cur.count += 1;
+        bySubject.set(subj, cur);
+      });
+
+      const bars: StudentBarItem[] = Array.from(bySubject.entries())
+        .map(([subj, val]) => {
+          const pct = val.tot > 0 ? Math.round((val.obt / val.tot) * 100) : 0;
+          return {
+            id: subj,
+            label: subj.length > 11 ? `${subj.slice(0, 10)}…` : subj,
+            sublabel: `${val.obt}/${val.tot}`,
+            pct,
+            isLow: pct < 60,
+            primaryDetail: `${subj}: ${pct}%`,
+            secondaryDetail: `${val.obt}/${val.tot} ${isRtl ? "کل نمبرات" : "marks across"} ${val.count} ${
+              val.count === 1 ? (isRtl ? "ٹیسٹ" : "assessment") : isRtl ? "ٹیسٹس" : "assessments"
+            }`,
+            drillTab: "exams" as const,
+            drillSubject: subj,
+          };
+        })
+        .sort((a, b) => b.pct - a.pct)
+        .slice(0, 7);
+
+      const headlinePct =
+        bars.length > 0 ? Math.round(bars.reduce((acc, b) => acc + b.pct, 0) / bars.length) : 0;
+
+      return {
+        bars,
+        headlinePct,
+        summaryText:
+          bars.length > 0
+            ? isRtl
+              ? `${bars.length} مضامین میں امتحانی کارکردگی`
+              : `Subject-wise performance across ${bars.length} subject(s)`
+            : isRtl
+            ? "ابھی تک کوئی امتحانی نمبر درج نہیں ہوئے"
+            : "No exam scores recorded yet",
+      };
+    }
+
+    // Mode: Attendance Overview (multi-month if >= 2 months present, otherwise recent 6 recorded days)
+    const byMonth = new Map<
+      string,
+      { present: number; late: number; absent: number; leave: number; total: number }
+    >();
+    attendanceRecords.forEach((r) => {
+      if (!r.date || r.date.length < 7) return;
+      const ym = r.date.slice(0, 7);
+      const cur = byMonth.get(ym) || { present: 0, late: 0, absent: 0, leave: 0, total: 0 };
+      if (r.status === "PRESENT") cur.present++;
+      else if (r.status === "LATE") cur.late++;
+      else if (r.status === "ABSENT") cur.absent++;
+      else if (r.status === "LEAVE") cur.leave++;
+      cur.total++;
+      byMonth.set(ym, cur);
+    });
+
+    if (byMonth.size >= 2) {
+      const bars: StudentBarItem[] = Array.from(byMonth.entries())
+        .sort(([a], [b]) => a.localeCompare(b))
+        .slice(-6)
+        .map(([ym, stats]) => {
+          const pct =
+            stats.total > 0
+              ? Math.round(((stats.present + stats.late) / stats.total) * 100)
+              : 0;
+          const [y, m] = ym.split("-").map(Number);
+          const monthDate = new Date(y, m - 1, 1);
+          const shortMonth = monthDate.toLocaleDateString(isRtl ? "ur-PK" : "en-US", {
+            month: "short",
+          });
+          return {
+            id: ym,
+            label: shortMonth,
+            sublabel: `${stats.present + stats.late}/${stats.total}d`,
+            pct,
+            isLow: pct < 75,
+            primaryDetail: `${formatAttendanceMonthLabel(ym)}: ${pct}%`,
+            secondaryDetail: `${stats.present} Present • ${stats.absent} Absent • ${stats.late} Late • ${stats.leave} Leave`,
+            drillTab: "attendance" as const,
+            drillMonth: ym,
+          };
+        });
+
+      const headlinePct =
+        bars.length > 0 ? Math.round(bars.reduce((acc, b) => acc + b.pct, 0) / bars.length) : 0;
+
+      return {
+        bars,
+        headlinePct,
+        summaryText: isRtl
+          ? `${bars.length} مہینوں کی ماہانہ حاضری کی شرح`
+          : `Monthly attendance rate across ${bars.length} recorded months`,
+      };
+    }
+
+    // Recent up to 6 recorded school days fallback when < 2 months exist
+    const recentDays = [...attendanceRecords]
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(-6);
+    const bars: StudentBarItem[] = recentDays.map((r) => {
+      const pct = r.status === "PRESENT" ? 100 : r.status === "LATE" ? 80 : 0;
+      const [yy, mm, dd] = r.date.split("-").map(Number);
+      const dt = new Date(yy, mm - 1, dd);
+      const dayLabel = dt.toLocaleDateString(isRtl ? "ur-PK" : "en-US", { weekday: "short" });
+      const dateLabel = dt.toLocaleDateString(isRtl ? "ur-PK" : "en-US", { day: "numeric", month: "short" });
+      return {
+        id: r.id,
+        label: dayLabel,
+        sublabel: dateLabel,
+        pct,
+        isLow: r.status === "ABSENT",
+        primaryDetail: `${dateLabel}: ${r.status}`,
+        secondaryDetail: cleanRemarkText(r.remarks) || `Recorded by ${r.marked_by || "Class Teacher"}`,
+        drillTab: "attendance" as const,
+        drillDate: r.date,
+      };
+    });
+
+    return {
+      bars,
+      headlinePct: studentOverviewSummary.monthRate,
+      summaryText: isRtl
+        ? `حالیہ ${bars.length} تعلیمی دنوں کی حاضری`
+        : `Attendance across last ${bars.length} recorded school day(s)`,
+    };
+  }, [overviewChartMode, examMarksList, attendanceRecords, studentOverviewSummary.monthRate, isRtl]);
+
+  const studentOverviewUpdates = useMemo(() => {
+    const homeworkPreview = [...homeworkList]
+      .sort((a, b) =>
+        (b.assigned_date || b.created_at || "").localeCompare(a.assigned_date || a.created_at || "")
+      )
+      .slice(0, 4);
+
+    type NoticeOrRemarkItem = {
+      id: string;
+      kind: "ANNOUNCEMENT" | "REMARK";
+      title: string;
+      preview: string;
+      createdAt: string;
+      unread: boolean;
+      rawId: string;
+      teacherName?: string;
+    };
+
+    const noticeItems: NoticeOrRemarkItem[] = [
+      ...announcements.map((ann) => ({
+        id: `ann-${ann.id}`,
+        kind: "ANNOUNCEMENT" as const,
+        title: ann.title,
+        preview: ann.content,
+        createdAt: ann.created_at,
+        unread: !readAnnouncementSet.has(ann.id),
+        rawId: ann.id,
+      })),
+      ...studentReports.map((rep) => ({
+        id: `rep-${rep.id}`,
+        kind: "REMARK" as const,
+        title: rep.teacher_name || (isRtl ? "استاد کا مشاہدہ" : "Teacher Remark"),
+        preview:
+          cleanRemarkText(rep.remarks) ||
+          (isRtl ? "مثبت تعلیمی پیش رفت درج کی گئی۔" : "Positive classroom progress noted."),
+        createdAt: rep.created_at,
+        unread: !readRemarkSet.has(rep.id),
+        rawId: rep.id,
+        teacherName: rep.teacher_name,
+      })),
+    ]
+      .sort((a, b) => {
+        if (a.unread !== b.unread) return a.unread ? -1 : 1;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      })
+      .slice(0, Math.max(2, 10 - homeworkPreview.length));
+
+    return { homeworkPreview, noticeItems };
+  }, [homeworkList, announcements, studentReports, readAnnouncementSet, readRemarkSet, isRtl]);
+
   const studentNavItems = [
     { id: "overview", label: t.tabOverview || "Overview", icon: School },
     { id: "announcements", label: isRtl ? "سرکاری اعلانات" : "Announcements", icon: Megaphone, badge: unreadAnnouncementsCount > 0 ? unreadAnnouncementsCount : undefined },
@@ -1002,419 +1308,857 @@ export default function StudentDashboard() {
         )}
 
         {/* ========================================================================= */}
-        {/* TAB 1: OVERVIEW & ANNOUNCEMENTS */}
+        {/* TAB 1: STUDENT / PARENT EXECUTIVE OVERVIEW                                */}
         {/* ========================================================================= */}
-        {activeTab === "overview" && (
-          <div className="space-y-6">
-            {/* Student Identity Header */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        {activeTab === "overview" && (() => {
+          const hoveredBar =
+            overviewHoveredBarIdx !== null && studentOverviewChart.bars[overviewHoveredBarIdx]
+              ? studentOverviewChart.bars[overviewHoveredBarIdx]
+              : studentOverviewChart.bars.length > 0
+              ? studentOverviewChart.bars[studentOverviewChart.bars.length - 1]
+              : null;
+
+          const dayPillLabels: { id: DayOfWeek; en: string; ur: string }[] = [
+            { id: "MON", en: "Mon", ur: "پیر" },
+            { id: "TUE", en: "Tue", ur: "منگل" },
+            { id: "WED", en: "Wed", ur: "بدھ" },
+            { id: "THU", en: "Thu", ur: "جمعرات" },
+            { id: "FRI", en: "Fri", ur: "جمعہ" },
+            { id: "SAT", en: "Sat", ur: "ہفتہ" },
+          ];
+
+          const selectedDaySchedule = timetableByDay[overviewScheduleDay]?.timeline || [];
+
+          const handleDrillFromStudentBar = (
+            bar: (typeof studentOverviewChart.bars)[number]
+          ) => {
+            if (bar.drillTab === "exams") {
+              setSelectedExamFilter("ALL");
+              if (bar.drillSubject) setSelectedSubjectFilter(bar.drillSubject);
+              setActiveTab("exams");
+              return;
+            }
+            if (bar.drillMonth) {
+              setAttendanceDateMode("ALL");
+              setAttendanceCalendarDate("");
+              setAttendanceMonthFilter(bar.drillMonth);
+            } else if (bar.drillDate) {
+              setAttendanceDateMode("CUSTOM");
+              setAttendanceCalendarDate(bar.drillDate);
+            }
+            setActiveTab("attendance");
+          };
+
+          const todayStatusLabel =
+            todayAttendance?.status === "PRESENT"
+              ? isRtl
+                ? "حاضر"
+                : "Present"
+              : todayAttendance?.status === "LATE"
+              ? isRtl
+                ? "تاخیر"
+                : "Late"
+              : todayAttendance?.status === "ABSENT"
+              ? isRtl
+                ? "غیر حاضر"
+                : "Absent"
+              : todayAttendance?.status === "LEAVE"
+              ? isRtl
+                ? "رخصت"
+                : "Leave"
+              : isRtl
+              ? "زیر التواء"
+              : "Pending";
+
+          return (
+            <div className="space-y-5 sm:space-y-6">
+              {/* Warm Student Identity Header */}
+              <div className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/80 shadow-[0_8px_30px_rgb(0,0,0,0.03)] flex flex-col xl:flex-row xl:items-center justify-between gap-4">
                 <div className="flex items-center gap-3.5 min-w-0">
-                  {(currentStudent?.avatar_url || currentUser?.avatar_url) ? (
+                  {currentStudent?.avatar_url || currentUser?.avatar_url ? (
                     <img
                       src={currentStudent?.avatar_url || currentUser?.avatar_url}
                       alt={currentStudent?.name || "Student"}
-                      className="w-12 h-12 rounded-xl object-cover border border-emerald-300 shadow-2xs flex-shrink-0"
+                      className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl object-cover border-2 border-[#10B981]/40 shadow-2xs flex-shrink-0"
                     />
                   ) : (
-                    <div className="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-extrabold text-base border border-emerald-200 flex-shrink-0">
+                    <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-[#064E3B] to-[#047857] text-emerald-100 flex items-center justify-center font-extrabold text-lg sm:text-xl shadow-sm flex-shrink-0">
                       {currentStudent?.name?.charAt(0) || currentUser?.name?.charAt(0) || "S"}
                     </div>
                   )}
+
                   <div className="min-w-0 space-y-0.5">
-                    <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 truncate">
-                      {currentStudent?.name || currentUser?.name}
-                    </h1>
-                    <p className="text-xs font-medium text-slate-600">
-                      {currentStudent?.class_name} • {isRtl ? "سیکشن" : "Section"} {currentStudent?.section} •{" "}
-                      {isRtl ? "رول نمبر" : "Roll"} #{currentStudent?.roll_no}
-                    </p>
-                    <div className="text-[11px] text-slate-400 truncate">
-                      {schoolData?.name} ({schoolData?.city})
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h1 className="text-lg sm:text-2xl font-extrabold text-slate-900 tracking-tight truncate">
+                        {currentStudent?.name || currentUser?.name}
+                      </h1>
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-[#064E3B] border border-emerald-200 tabular-nums">
+                        {isRtl ? "رول نمبر" : "Roll"} #{currentStudent?.roll_no || "01"}
+                      </span>
+                    </div>
+
+                    <div className="text-xs text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span className="font-semibold text-slate-800">
+                        {currentStudent?.class_name} ({isRtl ? `سیکشن ${currentStudent?.section}` : `Section ${currentStudent?.section}`})
+                      </span>
+                      <span>•</span>
+                      <span className="text-slate-500">
+                        {schoolData?.name}
+                      </span>
+                      <span>•</span>
+                      <button
+                        type="button"
+                        onClick={() => openTeacherProfile(undefined, classTeacherName)}
+                        className="font-bold text-[#064E3B] hover:underline cursor-pointer"
+                      >
+                        {classTeacherName}
+                      </button>
                     </div>
                   </div>
                 </div>
 
-                {/* Attendance Rate Pill - Clickable to Attendance Tab */}
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("attendance")}
-                  className="px-4 py-2 min-h-[44px] rounded-xl bg-emerald-50 hover:bg-emerald-100/90 border border-emerald-200 text-emerald-900 text-start sm:text-end transition-colors cursor-pointer self-start sm:self-auto flex-shrink-0"
-                  title={isRtl ? "مکمل حاضری ریکارڈ دیکھیں" : "View Full Attendance History"}
-                >
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                    {isRtl ? "حاضری کی شرح" : "Attendance Rate"}
-                  </span>
-                  <span className="text-base sm:text-lg font-extrabold">
-                    {overallAttendancePercent}% {isRtl ? "حاضر" : "Present"}
-                  </span>
-                </button>
-              </div>
-            </div>
-
-            {/* Today's Snapshot (3 Clean Interactive Cards) */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between px-0.5">
-                <h3 className="font-extrabold text-slate-900 text-sm tracking-tight flex items-center gap-2">
-                  <span>{isRtl ? "آج کا خلاصہ" : "Today's Snapshot"}</span>
-                  <span className="text-xs font-medium text-slate-400">
-                    • {new Date().toLocaleDateString(isRtl ? "ur-PK" : "en-PK", { weekday: "short", day: "numeric", month: "short" })}
-                  </span>
-                </h3>
+                {/* Parent Quick Actions */}
+                <div className="flex flex-wrap items-center gap-2 self-start xl:self-auto">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLeaveDate(todayDateStr);
+                      setShowLeaveModal(true);
+                    }}
+                    className="px-4 py-2 min-h-[44px] rounded-xl text-xs font-bold bg-[#064E3B] hover:bg-[#047857] text-white shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5 text-emerald-300" />
+                    <span>{isRtl ? "رخصت نوٹ بھیجیں" : "Submit Leave Note"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("chat")}
+                    className="px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-bold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 transition-all flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5 text-[#047857]" />
+                    <span>{isRtl ? "استاد سے رابطہ" : "Ask Teacher"}</span>
+                  </button>
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                {/* Card 1: Today's Attendance */}
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("attendance")}
-                  className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs hover:shadow-sm hover:border-emerald-300 transition-all cursor-pointer group active:scale-[0.99] flex flex-col justify-between gap-3 text-start"
-                  title={isRtl ? "مکمل حاضری ریکارڈ کھولنے کے لیے کلک کریں" : "Click to view full attendance record"}
-                >
-                  <div className="space-y-2.5 w-full">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
-                        <span>{isRtl ? "آج کی حاضری" : "Today's Attendance"}</span>
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                          todayAttendance?.status === "PRESENT"
-                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                            : todayAttendance?.status === "LATE"
-                            ? "bg-amber-50 text-amber-700 border-amber-200"
-                            : todayAttendance?.status === "ABSENT"
-                            ? "bg-rose-50 text-rose-700 border-rose-200"
-                            : todayAttendance?.status === "LEAVE"
-                            ? "bg-sky-50 text-sky-700 border-sky-200"
-                            : "bg-slate-100 text-slate-600 border-slate-200"
-                        }`}
-                      >
-                        {todayAttendance?.status === "PRESENT"
-                          ? isRtl ? "حاضر" : "On-Time"
-                          : todayAttendance?.status === "LATE"
-                          ? isRtl ? "تاخیر" : "Late"
-                          : todayAttendance?.status === "ABSENT"
-                          ? isRtl ? "غیر حاضر" : "Absent"
-                          : todayAttendance?.status === "LEAVE"
-                          ? isRtl ? "رخصت" : "Leave"
-                          : isRtl ? "زیر التواء" : "Pending"}
-                      </span>
-                    </div>
-
-                    <div className="text-lg sm:text-xl font-extrabold text-slate-900">
-                      {todayAttendance?.status === "PRESENT" ? (
-                        <span className="text-emerald-700">{isRtl ? "حاضر • 08:05 AM" : "Present • 08:05 AM"}</span>
-                      ) : todayAttendance?.status === "LATE" ? (
-                        <span className="text-amber-600">{isRtl ? "تاخیر • 08:24 AM" : "Late • 08:24 AM"}</span>
-                      ) : todayAttendance?.status === "ABSENT" ? (
-                        <span className="text-rose-600">{isRtl ? "غیر حاضر" : "Marked Absent"}</span>
-                      ) : todayAttendance?.status === "LEAVE" ? (
-                        <span className="text-sky-700">{isRtl ? "منظور شدہ رخصت" : "Approved Leave"}</span>
-                      ) : (
-                        <span className="text-slate-500">{isRtl ? "ابھی مارک نہیں ہوئی" : "Not Marked Yet"}</span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="w-full text-xs text-slate-500 font-medium flex items-center justify-between pt-2.5 border-t border-slate-100">
-                    <span className="truncate">
-                      {todayAttendance
-                        ? isRtl ? "گیٹ لاگ دستیاب ہے" : "Gate check-in logged"
-                        : isRtl ? "رول کال کا انتظار ہے" : "Awaiting roll-call"}
-                    </span>
-                    <span className="text-xs font-bold text-emerald-700 flex items-center gap-0.5 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 transition-transform flex-shrink-0">
-                      <span>{isRtl ? "ریکارڈ دیکھیں" : "View Record"}</span>
-                      <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
-                    </span>
-                  </div>
-                </button>
-
-                {/* Card 2: Today's Homework */}
+              {/* 1. Signature Emerald Hero KPI & 4-Card Student Snapshot Row */}
+              <div className="grid grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
+                {/* Card 1: Lead Emerald Hero Card — Current Month Attendance */}
                 <button
                   type="button"
                   onClick={() => {
-                    setHomeworkDateFilter("TODAY");
+                    setAttendanceDateMode("ALL");
+                    setAttendanceCalendarDate("");
+                    setAttendanceMonthFilter(currentMonthKey);
+                    setActiveTab("attendance");
+                  }}
+                  className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-[#064E3B] via-[#054434] to-[#047857] text-white shadow-lg shadow-emerald-950/10 hover:-translate-y-0.5 hover:shadow-xl transition-all text-start cursor-pointer flex flex-col justify-between group"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-200/90 truncate">
+                      {isRtl
+                        ? `حاضری (${studentOverviewSummary.monthLabel})`
+                        : studentOverviewSummary.monthLabel}
+                    </span>
+                    <div className="w-8 h-8 rounded-xl bg-white/15 border border-white/15 text-emerald-200 flex items-center justify-center flex-shrink-0">
+                      <CalendarCheck className="w-4 h-4" />
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex items-baseline gap-2 flex-wrap">
+                    <span className="text-2xl sm:text-3xl font-extrabold tracking-tight tabular-nums text-white">
+                      {studentOverviewSummary.monthRate}%
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#10B981]/25 text-emerald-100 border border-[#10B981]/40">
+                      {isRtl ? "آج:" : "Today:"} {todayStatusLabel}
+                    </span>
+                  </div>
+
+                  <div className="mt-3 pt-2.5 border-t border-white/15 flex items-center justify-between gap-2 text-[11px] font-semibold text-emerald-100/90 tabular-nums">
+                    <span>
+                      P:{studentOverviewSummary.mPresent} • A:{studentOverviewSummary.mAbsent} • L:{studentOverviewSummary.mLate + studentOverviewSummary.mLeave}
+                    </span>
+                    <span className="inline-flex items-center gap-0.5 text-emerald-200 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 transition-transform flex-shrink-0">
+                      <span>{isRtl ? "ریکارڈ" : "Record"}</span>
+                      <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
+                    </span>
+                  </div>
+                </button>
+
+                {/* Card 2: Homework & Tasks */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHomeworkDateFilter("ALL");
                     setCustomCalendarDate("");
                     setActiveTab("homework");
                   }}
-                  className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs hover:shadow-sm hover:border-emerald-300 transition-all cursor-pointer group active:scale-[0.99] flex flex-col justify-between gap-3 text-start"
-                  title={isRtl ? "آج کا ہوم ورک دیکھنے کے لیے کلک کریں" : "Click to view today's homework"}
+                  className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/80 shadow-[0_8px_30px_rgb(0,0,0,0.03)] hover:border-emerald-300 transition-all text-start cursor-pointer flex flex-col justify-between group"
                 >
-                  <div className="space-y-2.5 w-full">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                        <BookOpen className="w-3.5 h-3.5 text-indigo-600 flex-shrink-0" />
-                        <span>{isRtl ? "آج کا ہوم ورک" : "Today's Homework"}</span>
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                          todayHomeworkCount === 0
-                            ? "bg-slate-100 text-slate-600 border-slate-200"
-                            : todayDoneCount === todayHomeworkCount
-                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                            : "bg-indigo-50 text-indigo-700 border-indigo-200"
-                        }`}
-                      >
-                        {todayHomeworkCount === 0
-                          ? isRtl ? "کوئی نہیں" : "Clear"
-                          : todayDoneCount === todayHomeworkCount
-                          ? isRtl ? "مکمل" : "All Done"
-                          : `${todayDoneCount}/${todayHomeworkCount} ${isRtl ? "مکمل" : "Done"}`}
-                      </span>
-                    </div>
-
-                    <div className="text-lg sm:text-xl font-extrabold text-slate-900">
-                      {todayHomeworkCount > 0 ? (
-                        <span>
-                          {todayHomeworkCount}{" "}
-                          {todayHomeworkCount === 1
-                            ? isRtl ? "ٹاسک آج" : "Task Today"
-                            : isRtl ? "ٹاسکس آج" : "Tasks Today"}
-                        </span>
-                      ) : (
-                        <span className="text-slate-500">{isRtl ? "کوئی ٹاسک نہیں" : "No Tasks Today"}</span>
-                      )}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      {isRtl ? "ہوم ورک اور ٹاسکس" : "Homework & Tasks"}
+                    </span>
+                    <div className="w-8 h-8 rounded-xl bg-emerald-50 text-[#047857] flex items-center justify-center flex-shrink-0">
+                      <BookOpen className="w-4 h-4" />
                     </div>
                   </div>
 
-                  <div className="w-full text-xs text-slate-500 font-medium flex items-center justify-between pt-2.5 border-t border-slate-100">
-                    <span className="truncate">
-                      {todayHomeworkCount > 0
-                        ? isRtl ? "مضامین کی فہرست کھولیں" : "Assigned by teachers"
-                        : isRtl ? "گزشتہ ڈائری دیکھیں" : "Browse full diary"}
+                  <div className="mt-3 flex items-baseline gap-2 flex-wrap">
+                    <span className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight tabular-nums">
+                      {studentOverviewSummary.totalHomeworkCount}
                     </span>
-                    <span className="text-xs font-bold text-emerald-700 flex items-center gap-0.5 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 transition-transform flex-shrink-0">
-                      <span>{isRtl ? "ڈائری کھولیں" : "Open Diary"}</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold border tabular-nums ${
+                        studentOverviewSummary.activeHomeworkPendingCount === 0
+                          ? "bg-emerald-50 text-[#064E3B] border-emerald-200"
+                          : "bg-amber-50 text-amber-800 border-amber-200"
+                      }`}
+                    >
+                      {studentOverviewSummary.activeHomeworkPendingCount === 0
+                        ? isRtl
+                          ? "سب مکمل"
+                          : "All Done"
+                        : `${studentOverviewSummary.activeHomeworkPendingCount} ${
+                            isRtl ? "باقی" : "Pending"
+                          }`}
+                    </span>
+                  </div>
+
+                  <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] font-semibold text-slate-500">
+                    <span className="tabular-nums">
+                      {todayHomeworkCount}{" "}
+                      {isRtl ? "آج کا ہوم ورک" : "assigned today"}
+                    </span>
+                    <span className="font-bold text-[#064E3B] inline-flex items-center gap-0.5 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 transition-transform">
+                      <span>{isRtl ? "ڈائری" : "Diary"}</span>
                       <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
                     </span>
                   </div>
                 </button>
 
-                {/* Card 3: Fee Status */}
+                {/* Card 3: Academic Standing */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedExamFilter("ALL");
+                    setSelectedSubjectFilter("ALL");
+                    setActiveTab("exams");
+                  }}
+                  className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/80 shadow-[0_8px_30px_rgb(0,0,0,0.03)] hover:border-emerald-300 transition-all text-start cursor-pointer flex flex-col justify-between group"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      {isRtl ? "تعلیمی کارکردگی" : "Academic Standing"}
+                    </span>
+                    <div className="w-8 h-8 rounded-xl bg-emerald-50 text-[#047857] flex items-center justify-center flex-shrink-0">
+                      <Award className="w-4 h-4" />
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex items-baseline gap-2 flex-wrap">
+                    <span className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight tabular-nums">
+                      {studentOverviewSummary.academicPct}%
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-[#064E3B] border border-emerald-200">
+                      {isRtl ? "گریڈ" : "Grade"} {studentOverviewSummary.academicGrade}
+                    </span>
+                  </div>
+
+                  <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] font-semibold text-slate-500">
+                    <span className="tabular-nums">
+                      {studentOverviewSummary.examsCount}{" "}
+                      {isRtl ? "امتحانی اندراج" : "recorded tests"}
+                    </span>
+                    <span className="font-bold text-[#064E3B] inline-flex items-center gap-0.5 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 transition-transform">
+                      <span>{isRtl ? "نمبرات" : "Marks"}</span>
+                      <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
+                    </span>
+                  </div>
+                </button>
+
+                {/* Card 4: Fee Status */}
                 <button
                   type="button"
                   onClick={() => setActiveTab("fees")}
-                  className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs hover:shadow-sm hover:border-emerald-300 transition-all cursor-pointer group active:scale-[0.99] flex flex-col justify-between gap-3 text-start"
-                  title={isRtl ? "اسکول فیس کی تفصیلات کے لیے کلک کریں" : "Click to view and pay school fees"}
+                  className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/80 shadow-[0_8px_30px_rgb(0,0,0,0.03)] hover:border-emerald-300 transition-all text-start cursor-pointer flex flex-col justify-between group"
                 >
-                  <div className="space-y-2.5 w-full">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                        <CreditCard className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
-                        <span>{isRtl ? "فیس کی صورتحال" : "Fee Status"}</span>
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                          totalFeeDue === 0
-                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                            : pendingFeeCount > 0
-                            ? "bg-blue-50 text-blue-700 border-blue-200"
-                            : "bg-amber-50 text-amber-700 border-amber-200"
-                        }`}
-                      >
-                        {totalFeeDue === 0
-                          ? isRtl ? "ادا شدہ" : "Cleared"
-                          : pendingFeeCount > 0
-                          ? isRtl ? "تصدیق زیر التواء" : "Pending Review"
-                          : isRtl ? "واجب الادا" : "Due"}
-                      </span>
-                    </div>
-
-                    <div className="text-lg sm:text-xl font-extrabold text-slate-900">
-                      {totalFeeDue === 0 ? (
-                        <span className="text-emerald-700">{isRtl ? "فیس ادا شدہ ✓" : "Paid ✓"}</span>
-                      ) : (
-                        <span className="text-amber-700">PKR {totalFeeDue.toLocaleString()}</span>
-                      )}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      {isRtl ? "فیس کی صورتحال" : "Fee Status"}
+                    </span>
+                    <div className="w-8 h-8 rounded-xl bg-emerald-50 text-[#047857] flex items-center justify-center flex-shrink-0">
+                      <CreditCard className="w-4 h-4" />
                     </div>
                   </div>
 
-                  <div className="w-full text-xs text-slate-500 font-medium flex items-center justify-between pt-2.5 border-t border-slate-100">
-                    <span className="truncate">
-                      {totalFeeDue === 0
-                        ? isRtl ? "تمام واجبات کلیئر ہیں" : "All dues cleared"
-                        : isRtl ? "جاز کیش / ایزی پیسہ" : "JazzCash / Easypaisa"}
+                  <div className="mt-3 flex items-baseline gap-2 flex-wrap">
+                    <span className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight tabular-nums">
+                      {studentOverviewSummary.feeState === "PAID"
+                        ? isRtl
+                          ? "ادا شدہ"
+                          : "Paid"
+                        : `PKR ${studentOverviewSummary.feeAmount.toLocaleString()}`}
                     </span>
-                    <span className="text-xs font-bold text-emerald-700 flex items-center gap-0.5 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 transition-transform flex-shrink-0">
-                      <span>{isRtl ? "فیس تفصیل" : "Fee Details"}</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                        studentOverviewSummary.feeState === "PAID"
+                          ? "bg-emerald-50 text-[#064E3B] border-emerald-200"
+                          : studentOverviewSummary.feeState === "PENDING_VERIFICATION"
+                          ? "bg-sky-50 text-sky-700 border-sky-200"
+                          : "bg-amber-50 text-amber-800 border-amber-200"
+                      }`}
+                    >
+                      {studentOverviewSummary.feeState === "PAID"
+                        ? isRtl
+                          ? "مکمل"
+                          : "Cleared"
+                        : studentOverviewSummary.feeState === "PENDING_VERIFICATION"
+                        ? isRtl
+                          ? "تصدیق زیر التواء"
+                          : "Pending Review"
+                        : isRtl
+                        ? "واجب الادا"
+                        : "Unpaid"}
+                    </span>
+                  </div>
+
+                  <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] font-semibold text-slate-500">
+                    <span className="truncate">
+                      {studentOverviewSummary.latestVoucher
+                        ? `${studentOverviewSummary.latestVoucher.month} ${studentOverviewSummary.latestVoucher.year}`
+                        : isRtl
+                        ? "واؤچر لاگ"
+                        : "Monthly Voucher"}
+                    </span>
+                    <span className="font-bold text-[#064E3B] inline-flex items-center gap-0.5 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 transition-transform flex-shrink-0">
+                      <span>{isRtl ? "تفصیل" : "Fees"}</span>
                       <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
                     </span>
                   </div>
                 </button>
               </div>
-            </div>
 
-            {/* Teacher Remarks & Progress Reports */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2 px-0.5">
-                <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-emerald-600" />
-                  <span>{isRtl ? "اساتذہ کی آراء اور رپورٹس" : "Teacher Remarks & Progress Reports"}</span>
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("reports")}
-                  className="text-xs font-bold text-emerald-700 hover:text-emerald-800 hover:underline flex items-center gap-1 min-h-[36px] cursor-pointer"
-                >
-                  <span>{isRtl ? "تمام رپورٹس دیکھیں" : "View All Reports"}</span>
-                  <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
-                </button>
-              </div>
+              {/* 2 & 3. Main ERP Grid: Centerpiece Interactive Chart + Right Timetable & Updates */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                {/* LEFT / PRIMARY COLUMN: Centerpiece Interactive Chart */}
+                <div className="lg:col-span-7 xl:col-span-8 bg-white rounded-2xl border border-slate-200/80 shadow-[0_8px_30px_rgb(0,0,0,0.03)] p-4 sm:p-6 space-y-5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <div className="w-8 h-8 rounded-xl bg-emerald-50 text-[#064E3B] flex items-center justify-center flex-shrink-0">
+                          <BarChart3 className="w-4 h-4" />
+                        </div>
+                        <h2 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">
+                          {overviewChartMode === "subject_scores"
+                            ? isRtl
+                              ? "مضامین کے نمبرات اور تعلیمی گراف"
+                              : "Subject Performance Analytics"
+                            : isRtl
+                            ? "حاضری کا ماہانہ اور روزانہ جائزہ"
+                            : "Attendance Performance Trend"}
+                        </h2>
+                      </div>
+                      <p className="text-xs text-slate-500">{studentOverviewChart.summaryText}</p>
+                    </div>
 
-              {studentReports.length === 0 ? (
-                <div className="p-5 rounded-2xl bg-white border border-slate-200/90 text-center text-xs text-slate-500 shadow-2xs">
-                  {isRtl
-                    ? "اساتذہ کی طرف سے اس ٹرم کے لیے ابھی کوئی رپورٹ درج نہیں کی گئی۔"
-                    : "No teacher remarks have been added for this term yet."}
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                  {studentReports.slice(0, 2).map((rep) => {
-                    const catMap = {
-                      ACADEMIC: { label: "Academic Progress", labelUr: "تعلیمی کارکردگی", color: "bg-blue-50 text-blue-700 border-blue-200" },
-                      PARTICIPATION: { label: "Class Participation", labelUr: "کلاس میں شرکت", color: "bg-emerald-50 text-emerald-700 border-emerald-200" },
-                      BEHAVIOUR: { label: "Discipline & Conduct", labelUr: "نظم و ضبط و اخلاق", color: "bg-purple-50 text-purple-700 border-purple-200" },
-                      GENERAL: { label: "General Note", labelUr: "عمومی نوٹ", color: "bg-slate-50 text-slate-700 border-slate-200" },
-                    }[rep.category] || { label: "General Note", labelUr: "عمومی نوٹ", color: "bg-slate-50 text-slate-700 border-slate-200" };
-
-                    const ratingMap = {
-                      EXCELLENT: { label: isRtl ? "شاندار" : "Excellent", color: "bg-emerald-50 text-emerald-800 border-emerald-200" },
-                      GOOD: { label: isRtl ? "بہتر" : "Good", color: "bg-blue-50 text-blue-800 border-blue-200" },
-                      NEEDS_ATTENTION: { label: isRtl ? "توجہ طلب" : "Needs Attention", color: "bg-amber-50 text-amber-800 border-amber-200" },
-                      NEEDS_PRACTICE: { label: isRtl ? "مشق درکار" : "Needs Practice", color: "bg-purple-50 text-purple-800 border-purple-200" },
-                    }[rep.rating || "GOOD"] || { label: isRtl ? "نوٹ" : "Note", color: "bg-slate-100 text-slate-800 border-slate-200" };
-
-                    const displayRemark =
-                      cleanRemarkText(rep.remarks) ||
-                      (isRtl
-                        ? "استاد کی جانب سے کلاس روم کی مثبت پیش رفت درج کی گئی۔"
-                        : "Positive classroom progress noted for this term.");
-
-                    return (
-                      <div
-                        key={rep.id}
-                        className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-3 hover:border-emerald-300 transition-all flex flex-col justify-between"
+                    {/* Interactive Mode Switcher */}
+                    <div className="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200/70 self-start sm:self-auto">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOverviewChartMode("subject_scores");
+                          setOverviewHoveredBarIdx(null);
+                        }}
+                        className={`px-3 py-2 min-h-[44px] rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                          overviewChartMode === "subject_scores"
+                            ? "bg-[#064E3B] text-white shadow-2xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
                       >
-                        <div className="space-y-2.5">
-                          <div className="flex items-center justify-between gap-2 flex-wrap">
-                            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${catMap.color}`}>
-                              {isRtl ? catMap.labelUr : catMap.label}
-                            </span>
-                            {rep.rating && (
-                              <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${ratingMap.color}`}>
-                                {ratingMap.label}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-xs sm:text-[13px] text-slate-700 font-sans leading-relaxed">
-                            “{displayRemark}”
-                          </p>
+                        {isRtl ? "مضامین اسکور (%)" : "Subject Scores (%)"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOverviewChartMode("attendance_overview");
+                          setOverviewHoveredBarIdx(null);
+                        }}
+                        className={`px-3 py-2 min-h-[44px] rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                          overviewChartMode === "attendance_overview"
+                            ? "bg-[#064E3B] text-white shadow-2xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        {isRtl ? "حاضری جائزہ" : "Attendance Overview"}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Interactive Hover / Tap Inspection Bar */}
+                  {hoveredBar && (
+                    <div className="px-4 py-3 rounded-xl bg-[#F8FAFC] border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="w-2.5 h-2.5 rounded-full bg-[#10B981] flex-shrink-0" />
+                          <span className="text-xs font-extrabold text-slate-900 tabular-nums">
+                            {hoveredBar.primaryDetail}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                          {hoveredBar.secondaryDetail}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDrillFromStudentBar(hoveredBar)}
+                        className="px-3.5 py-2 min-h-[38px] rounded-lg bg-[#064E3B] hover:bg-[#047857] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer self-start sm:self-auto flex-shrink-0 transition-colors"
+                      >
+                        <span>
+                          {hoveredBar.drillTab === "exams"
+                            ? isRtl
+                              ? "نمبرات دیکھیں"
+                              : "Open Exam Marks"
+                            : isRtl
+                            ? "حاضری ریکارڈ کھولیں"
+                            : "Open Attendance Record"}
+                        </span>
+                        <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Lightweight CSS Rounded Vertical Bar Chart */}
+                  {studentOverviewChart.bars.length === 0 ? (
+                    <div className="py-12 text-center space-y-2.5 bg-slate-50/70 rounded-2xl border border-dashed border-slate-200">
+                      <BarChart3 className="w-9 h-9 text-slate-300 mx-auto" />
+                      <div className="text-xs font-bold text-slate-700">
+                        {overviewChartMode === "subject_scores"
+                          ? isRtl
+                            ? "ابھی تک کوئی امتحانی ریکارڈ موجود نہیں"
+                            : "No exam scores recorded yet"
+                          : isRtl
+                          ? "ابھی تک حاضری کا کوئی ریکارڈ موجود نہیں"
+                          : "No attendance records logged yet"}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActiveTab(
+                            overviewChartMode === "subject_scores" ? "exams" : "attendance"
+                          )
+                        }
+                        className="px-4 py-2 min-h-[44px] rounded-xl bg-[#064E3B] text-white text-xs font-bold cursor-pointer"
+                      >
+                        {overviewChartMode === "subject_scores"
+                          ? isRtl
+                            ? "امتحانی نتائج دیکھیں"
+                            : "View Exam Marks"
+                          : isRtl
+                          ? "حاضری ریکارڈ دیکھیں"
+                          : "View Attendance Record"}
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="relative pt-4">
+                      <div className="relative flex">
+                        <div className="w-9 sm:w-10 h-48 sm:h-52 flex flex-col justify-between text-[10px] font-semibold text-slate-400 tabular-nums pe-2 select-none">
+                          <span>100%</span>
+                          <span>75%</span>
+                          <span>50%</span>
+                          <span>25%</span>
+                          <span>0%</span>
                         </div>
 
-                        <div className="flex items-center justify-between text-xs text-slate-500 pt-2.5 border-t border-slate-100 gap-2">
+                        <div className="flex-1 relative overflow-x-auto scrollbar-none">
+                          <div className="min-w-[300px]">
+                            <div className="relative h-48 sm:h-52">
+                              {/* Dashed Gridlines */}
+                              <div className="absolute inset-0 flex flex-col justify-between pointer-events-none">
+                                {[0, 1, 2, 3, 4].map((line) => (
+                                  <div
+                                    key={line}
+                                    className={`w-full border-t ${
+                                      line === 4
+                                        ? "border-slate-200"
+                                        : "border-dashed border-slate-200/80"
+                                    }`}
+                                  />
+                                ))}
+                              </div>
+
+                              {/* Rounded Vertical Bars */}
+                              <div className="relative z-10 h-full flex items-end justify-between gap-2 sm:gap-3.5 px-1 sm:px-3">
+                                {studentOverviewChart.bars.map((bar, idx) => {
+                                  const isSelected =
+                                    overviewHoveredBarIdx === idx ||
+                                    (overviewHoveredBarIdx === null &&
+                                      idx === studentOverviewChart.bars.length - 1);
+                                  const barHeightPct = Math.max(8, bar.pct);
+                                  const barColorClass = bar.isLow
+                                    ? "bg-gradient-to-t from-amber-600 to-amber-400"
+                                    : "bg-gradient-to-t from-[#064E3B] via-[#047857] to-[#10B981]";
+
+                                  return (
+                                    <button
+                                      key={bar.id}
+                                      type="button"
+                                      onMouseEnter={() => setOverviewHoveredBarIdx(idx)}
+                                      onFocus={() => setOverviewHoveredBarIdx(idx)}
+                                      onClick={() => setOverviewHoveredBarIdx(idx)}
+                                      onDoubleClick={() => handleDrillFromStudentBar(bar)}
+                                      className="group flex-1 min-w-[40px] h-full flex flex-col justify-end items-center cursor-pointer focus:outline-none"
+                                      aria-label={`${bar.primaryDetail}. ${bar.secondaryDetail}`}
+                                    >
+                                      <span
+                                        className={`text-[11px] font-extrabold tabular-nums mb-1 transition-all ${
+                                          isSelected
+                                            ? "text-[#064E3B] scale-105"
+                                            : "text-slate-600 group-hover:text-[#064E3B]"
+                                        }`}
+                                      >
+                                        {bar.pct}%
+                                      </span>
+
+                                      <div
+                                        className={`w-full max-w-[48px] rounded-t-xl transition-all duration-300 ${barColorClass} ${
+                                          isSelected
+                                            ? "ring-2 ring-offset-2 ring-[#10B981] shadow-md"
+                                            : "opacity-90 group-hover:opacity-100"
+                                        }`}
+                                        style={{ height: `${barHeightPct}%` }}
+                                      />
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
+                            {/* X-Axis Labels */}
+                            <div className="flex items-start justify-between gap-2 sm:gap-3.5 px-1 sm:px-3 pt-2">
+                              {studentOverviewChart.bars.map((bar, idx) => {
+                                const isSelected =
+                                  overviewHoveredBarIdx === idx ||
+                                  (overviewHoveredBarIdx === null &&
+                                    idx === studentOverviewChart.bars.length - 1);
+                                return (
+                                  <button
+                                    key={`lbl-${bar.id}`}
+                                    type="button"
+                                    onClick={() => setOverviewHoveredBarIdx(idx)}
+                                    className="flex-1 min-w-[40px] flex flex-col items-center text-center cursor-pointer focus:outline-none"
+                                  >
+                                    <span
+                                      className={`text-[11px] font-bold truncate max-w-full ${
+                                        isSelected ? "text-[#064E3B]" : "text-slate-700"
+                                      }`}
+                                    >
+                                      {bar.label}
+                                    </span>
+                                    <span className="text-[10px] text-slate-400 font-medium truncate max-w-full tabular-nums">
+                                      {bar.sublabel}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* RIGHT / SECONDARY COLUMN: Interactive Day Timetable + Homework & Unread Updates */}
+                <div className="lg:col-span-5 xl:col-span-4 space-y-5">
+                  {/* Interactive Day Strip & Class Schedule */}
+                  <div className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_8px_30px_rgb(0,0,0,0.03)] p-4 sm:p-5 space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h3 className="font-extrabold text-slate-900 text-sm sm:text-base flex items-center gap-2">
+                          <Clock className="w-4 h-4 text-[#047857]" />
+                          <span>{isRtl ? "آج کا کلاس ٹائم ٹیبل" : "Class Schedule"}</span>
+                        </h3>
+                        <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                          {timetableByDay[overviewScheduleDay]?.slotsCount || 0}{" "}
+                          {isRtl ? "پیریڈز" : "configured periods"}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("timetable")}
+                        className="text-[11px] font-bold text-[#064E3B] hover:underline cursor-pointer flex-shrink-0"
+                      >
+                        {isRtl ? "مکمل ٹائم ٹیبل ←" : "Timetable →"}
+                      </button>
+                    </div>
+
+                    {/* Interactive Mon-Sat Day Strip */}
+                    <div className="grid grid-cols-6 gap-1.5">
+                      {dayPillLabels.map((d) => {
+                        const isSelected = overviewScheduleDay === d.id;
+                        const isToday = currentWeekday === d.id;
+                        return (
                           <button
+                            key={d.id}
                             type="button"
-                            onClick={() => openTeacherProfile(rep.teacher_id, rep.teacher_name)}
-                            className="font-semibold text-emerald-800 hover:text-emerald-900 hover:underline underline-offset-2 cursor-pointer transition-colors text-start"
-                            title={isRtl ? "استاد کا پروفائل دیکھیں" : "View Teacher Profile"}
+                            onClick={() => setOverviewScheduleDay(d.id)}
+                            className={`py-2 min-h-[44px] rounded-xl text-[11px] font-bold flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer border ${
+                              isSelected
+                                ? "bg-[#064E3B] text-white border-[#064E3B] shadow-2xs"
+                                : isToday
+                                ? "bg-emerald-50 text-[#064E3B] border-emerald-200 hover:bg-emerald-100"
+                                : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                            }`}
                           >
-                            {rep.teacher_name}
+                            <span>{isRtl ? d.ur : d.en}</span>
+                            {isToday && (
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${
+                                  isSelected ? "bg-[#10B981]" : "bg-[#047857]"
+                                }`}
+                              />
+                            )}
                           </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Day Schedule Timeline */}
+                    {selectedDaySchedule.length === 0 ? (
+                      <div className="py-7 px-4 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-center space-y-1">
+                        <Clock className="w-6 h-6 text-slate-300 mx-auto" />
+                        <p className="text-xs font-semibold text-slate-600">
+                          {isRtl
+                            ? "اس دن کوئی کلاس شیڈول نہیں ہے۔"
+                            : "No classes scheduled for this day."}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="space-y-2 max-h-[300px] overflow-y-auto pe-0.5">
+                        {selectedDaySchedule.map((entry) => {
+                          if (entry.kind === "BREAK") {
+                            return (
+                              <div
+                                key={`ov-brk-${entry.period.id}`}
+                                className="px-3 py-2 rounded-xl bg-amber-50/75 border border-amber-200/80 flex items-center justify-between gap-2 text-[11px]"
+                              >
+                                <span className="font-bold text-amber-900">
+                                  {isRtl && entry.period.label_ur
+                                    ? entry.period.label_ur
+                                    : entry.period.label}
+                                </span>
+                                <span className="font-mono font-semibold text-amber-700 tabular-nums">
+                                  {formatTime12h(entry.period.start_time)} – {formatTime12h(entry.period.end_time)}
+                                </span>
+                              </div>
+                            );
+                          }
+
+                          const { slot } = entry;
+                          const matchedPeriod = resolvePeriodForSlot(schoolPeriods, slot);
+                          const periodLabel = slot.period_label || matchedPeriod?.label;
+
+                          return (
+                            <div
+                              key={slot.id}
+                              className="p-3 rounded-xl bg-slate-50/80 border border-slate-200/80 hover:border-emerald-200 transition-colors flex items-center justify-between gap-2.5"
+                            >
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  {periodLabel && (
+                                    <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-[10px] font-bold">
+                                      {periodLabel}
+                                    </span>
+                                  )}
+                                  <span className="font-extrabold text-slate-900 text-xs sm:text-sm truncate">
+                                    {slot.subject}
+                                  </span>
+                                </div>
+                                {slot.teacher_name && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openTeacherProfile(slot.teacher_id, slot.teacher_name)}
+                                    className="text-[11px] font-semibold text-[#064E3B] hover:underline cursor-pointer block truncate"
+                                  >
+                                    {slot.teacher_name}
+                                  </button>
+                                )}
+                              </div>
+
+                              <span className="text-[11px] font-mono font-bold text-[#064E3B] bg-white px-2.5 py-1 rounded-lg border border-emerald-200 whitespace-nowrap flex-shrink-0 tabular-nums">
+                                {formatTime12h(slot.start_time)}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Homework Preview & Unread Notices/Remarks (10 Max Combined) */}
+                  <div className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_8px_30px_rgb(0,0,0,0.03)] p-4 sm:p-5 space-y-4">
+                    {/* Homework Preview Section */}
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-extrabold text-slate-900 text-sm flex items-center gap-2">
+                          <BookOpen className="w-4 h-4 text-[#047857]" />
+                          <span>{isRtl ? "حالیہ ہوم ورک" : "Recent Homework"}</span>
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab("homework")}
+                          className="text-[11px] font-bold text-[#064E3B] hover:underline cursor-pointer"
+                        >
+                          {isRtl ? "ہوم ورک ڈائری ←" : "Homework Diary →"}
+                        </button>
+                      </div>
+
+                      {studentOverviewUpdates.homeworkPreview.length === 0 ? (
+                        <div className="p-4 rounded-xl bg-slate-50 text-center text-xs text-slate-400">
+                          {isRtl ? "کوئی ہوم ورک موجود نہیں" : "No homework assigned yet."}
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          {studentOverviewUpdates.homeworkPreview.map((hw) => {
+                            const isDone = completedHwIds.includes(hw.id);
+                            return (
+                              <button
+                                key={hw.id}
+                                type="button"
+                                onClick={() => setActiveTab("homework")}
+                                className="w-full p-2.5 rounded-xl bg-slate-50/80 hover:bg-emerald-50/50 border border-slate-200/80 hover:border-emerald-200 text-start transition-colors flex items-center justify-between gap-2.5 cursor-pointer"
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="text-[10px] font-bold uppercase text-[#064E3B] bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                                      {hw.subject}
+                                    </span>
+                                    <span className="text-xs font-bold text-slate-900 truncate">
+                                      {hw.title}
+                                    </span>
+                                  </div>
+                                  <div className="text-[10px] text-slate-400 mt-0.5 tabular-nums">
+                                    {formatHomeworkDate(hw.due_date || hw.assigned_date)}
+                                  </div>
+                                </div>
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border flex-shrink-0 ${
+                                    isDone
+                                      ? "bg-emerald-50 text-[#064E3B] border-emerald-200"
+                                      : "bg-amber-50 text-amber-800 border-amber-200"
+                                  }`}
+                                >
+                                  {isDone ? (isRtl ? "مکمل" : "Done") : isRtl ? "باقی" : "Pending"}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Unread Notices & Teacher Remarks Section */}
+                    <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-extrabold text-slate-900 text-sm flex items-center gap-2">
+                          <Sparkles className="w-4 h-4 text-[#047857]" />
+                          <span>{isRtl ? "اعلانات اور اساتذہ کی آراء" : "Notices & Remarks"}</span>
+                          {unreadAnnouncementsCount + unreadRemarksCount > 0 && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#064E3B] text-white tabular-nums">
+                              {unreadAnnouncementsCount + unreadRemarksCount} {isRtl ? "نیا" : "Unread"}
+                            </span>
+                          )}
+                        </h3>
+
+                        <div className="flex items-center gap-2 text-[11px] font-bold flex-shrink-0">
                           <button
                             type="button"
-                            onClick={() => handleAskTeacherAboutRemark(rep)}
-                            className="inline-flex items-center gap-1.5 font-bold text-indigo-700 hover:text-indigo-900 transition-colors cursor-pointer"
-                            title={isRtl ? "استاد سے پوچھیں" : "Ask Teacher"}
+                            onClick={() => setActiveTab("announcements")}
+                            className="text-[#064E3B] hover:underline cursor-pointer"
                           >
-                            <MessageSquare className="w-3.5 h-3.5 text-indigo-600" />
-                            <span>{isRtl ? "استاد سے پوچھیں" : "Ask Teacher"}</span>
+                            {isRtl ? "اعلانات" : "Notices"}
+                          </button>
+                          <span className="text-slate-300">•</span>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab("reports")}
+                            className="text-slate-600 hover:text-[#064E3B] hover:underline cursor-pointer"
+                          >
+                            {isRtl ? "رپورٹس" : "Remarks"}
                           </button>
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
 
-            {/* Latest School Announcement */}
-            {announcements.length === 0 ? (
-              <div className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center flex-shrink-0">
-                    <Megaphone className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
-                      {isRtl ? "اسکول اعلانات" : "Official Announcements"}
-                    </span>
-                    <p className="text-xs text-slate-600">
-                      {isRtl ? "فی الوقت کوئی نیا اعلان موجود نہیں ہے۔" : "No active school circulars at this time."}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("announcements")}
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-emerald-800 bg-slate-50 hover:bg-slate-100 px-3.5 py-2 min-h-[44px] rounded-xl border border-slate-200 transition-all flex-shrink-0 self-start sm:self-auto cursor-pointer"
-                >
-                  <span>{isRtl ? "تمام اعلانات دیکھیں" : "View All Announcements"}</span>
-                  <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
-                </button>
-              </div>
-            ) : (
-              <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-emerald-50/80 via-teal-50/40 to-white border border-emerald-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
-                <div className="flex items-start sm:items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center flex-shrink-0 shadow-2xs">
-                    <Megaphone className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
-                        {isRtl ? "تازہ ترین اسکول اعلان" : "Latest Announcement"}
-                      </span>
-                      <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                          announcements[0].priority === "URGENT"
-                            ? "bg-rose-100 text-rose-800 border-rose-300"
-                            : announcements[0].priority === "IMPORTANT"
-                            ? "bg-amber-100 text-amber-800 border-amber-300"
-                            : "bg-emerald-100 text-emerald-800 border-emerald-300"
-                        }`}
-                      >
-                        {announcements[0].priority === "URGENT"
-                          ? (t.priorityUrgent || "URGENT")
-                          : announcements[0].priority === "IMPORTANT"
-                          ? (t.priorityImportant || "IMPORTANT")
-                          : (t.priorityNormal || "NORMAL")}
-                      </span>
-                      <span className="text-[11px] text-slate-400">
-                        {new Date(announcements[0].created_at).toLocaleDateString(isRtl ? "ur-PK" : "en-PK", {
-                          day: "numeric",
-                          month: "short",
-                        })}
-                      </span>
+                      {studentOverviewUpdates.noticeItems.length === 0 ? (
+                        <div className="p-4 rounded-xl bg-slate-50 text-center text-xs text-slate-400">
+                          {isRtl ? "کوئی نیا اعلان یا رائے نہیں ہے۔" : "No announcements or remarks yet."}
+                        </div>
+                      ) : (
+                        <div className="divide-y divide-slate-100">
+                          {studentOverviewUpdates.noticeItems.map((item) => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => {
+                                if (item.kind === "ANNOUNCEMENT") {
+                                  if (item.unread) handleMarkAnnouncementRead(item.rawId);
+                                  setActiveTab("announcements");
+                                } else {
+                                  if (item.unread) handleMarkRemarkRead(item.rawId);
+                                  setActiveTab("reports");
+                                }
+                              }}
+                              className="w-full py-2.5 px-1 text-start hover:bg-slate-50/80 rounded-xl transition-colors flex items-start gap-2.5 cursor-pointer group"
+                            >
+                              <div
+                                className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5 ${
+                                  item.kind === "ANNOUNCEMENT"
+                                    ? "bg-emerald-50 text-[#064E3B]"
+                                    : "bg-sky-50 text-sky-700"
+                                }`}
+                              >
+                                {item.kind === "ANNOUNCEMENT" ? (
+                                  <Megaphone className="w-3.5 h-3.5" />
+                                ) : (
+                                  <FileText className="w-3.5 h-3.5" />
+                                )}
+                              </div>
+
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    {item.unread && (
+                                      <span className="w-2 h-2 rounded-full bg-[#10B981] flex-shrink-0" />
+                                    )}
+                                    <span className="font-bold text-slate-900 group-hover:text-[#064E3B] text-xs truncate">
+                                      {item.title}
+                                    </span>
+                                  </div>
+                                  <span className="text-[10px] font-semibold text-slate-400 whitespace-nowrap flex-shrink-0 tabular-nums">
+                                    {new Date(item.createdAt).toLocaleDateString(
+                                      isRtl ? "ur-PK" : "en-PK",
+                                      { day: "numeric", month: "short" }
+                                    )}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-slate-500 line-clamp-2 mt-0.5">
+                                  {item.preview}
+                                </p>
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                    <p className="text-xs sm:text-[13px] font-bold text-slate-900 truncate max-w-2xl">
-                      {announcements[0].title}{" "}
-                      <span className="font-normal text-slate-600">— {announcements[0].content}</span>
-                    </p>
                   </div>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("announcements")}
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 hover:text-emerald-800 bg-white hover:bg-emerald-50 px-3.5 py-2 min-h-[44px] rounded-xl border border-emerald-200 shadow-2xs transition-all flex-shrink-0 self-start sm:self-auto cursor-pointer"
-                >
-                  <span>{isRtl ? "تمام اعلانات دیکھیں" : "View All Announcements"}</span>
-                  <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
-                </button>
               </div>
-            )}
-          </div>
-        )}
+            </div>
+          );
+        })()}
 
         {/* ========================================================================= */}
         {/* TAB 1A: OFFICIAL SCHOOL ANNOUNCEMENTS & CIRCULARS (EDITORIAL MINIMAL) */}
@@ -3254,70 +3998,100 @@ export default function StudentDashboard() {
         )}
 
         {/* ========================================================================= */}
-        {/* TAB 3: CLASS TIMETABLE & SCHEDULE */}
+        {/* TAB 3: CLASS TIMETABLE & SCHEDULE (CALM MINIMALIST TIMETABLE) */}
         {/* ========================================================================= */}
         {activeTab === "timetable" && (
-          <div className="space-y-3">
-            {/* Header & Day Filter Card */}
-            <div className="p-3.5 sm:p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-2.5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                <div className="min-w-0">
-                  <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                    <Clock className="w-4 h-4 sm:w-5 sm:h-5 text-[#064E3B] flex-shrink-0" />
-                    <span>{t.weeklyTimetable || "Weekly Class Timetable"}</span>
-                  </h2>
-                  <p className="text-xs text-slate-500 mt-0.5 truncate">
-                    {currentStudent?.class_name} •{" "}
-                    {isRtl ? `سیکشن ${currentStudent?.section || ""}` : `Section ${currentStudent?.section || ""}`} •{" "}
-                    {isRtl ? "پیر تا ہفتہ" : "Monday – Saturday"}
-                  </p>
-                </div>
+          <div className="space-y-4">
+            {/* 1. Clean Editorial Header */}
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5">
+              <div className="min-w-0">
+                <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
+                  <Clock className="w-5 h-5 text-[#064E3B] flex-shrink-0" />
+                  <span>{t.weeklyTimetable || "Weekly Timetable"}</span>
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-500 mt-0.5 truncate">
+                  {currentStudent?.class_name || "Class"} •{" "}
+                  {isRtl
+                    ? `سیکشن ${currentStudent?.section || "A"}`
+                    : `Section ${currentStudent?.section || "A"}`}{" "}
+                  •{" "}
+                  <span className="font-medium text-slate-600 tabular-nums">
+                    {isRtl
+                      ? `ہفتہ وار ${classTimetable.length} پیریڈز`
+                      : `${classTimetable.length} weekly periods`}
+                  </span>
+                </p>
+              </div>
 
-                {/* Day Filter Pills (min-h-[44px] touch targets + subtle Today highlight) */}
-                <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none py-0.5">
-                  {(["ALL", "MON", "TUE", "WED", "THU", "FRI", "SAT"] as const).map((d) => {
-                    const active = selectedDayFilter === d;
-                    const isTodayPill = d !== "ALL" && currentWeekday === d;
-                    const labels: Record<string, string> = {
-                      ALL: t.all || "All",
-                      MON: isRtl ? "پیر" : "Mon",
-                      TUE: isRtl ? "منگل" : "Tue",
-                      WED: isRtl ? "بدھ" : "Wed",
-                      THU: isRtl ? "جمعرات" : "Thu",
-                      FRI: isRtl ? "جمعہ" : "Fri",
-                      SAT: isRtl ? "ہفتہ" : "Sat",
-                    };
-                    return (
-                      <button
-                        key={d}
-                        type="button"
-                        onClick={() => setSelectedDayFilter(d)}
-                        aria-current={isTodayPill ? "date" : undefined}
-                        className={`px-3.5 py-2 min-h-[44px] rounded-xl text-xs whitespace-nowrap transition-colors flex-shrink-0 inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                          active
-                            ? "bg-[#064E3B] text-white shadow-2xs font-bold border border-[#064E3B]"
-                            : isTodayPill
-                            ? "bg-emerald-50 text-[#064E3B] border border-emerald-300/80 hover:bg-emerald-100/80 font-bold"
-                            : "bg-slate-100 text-slate-700 border border-transparent hover:bg-slate-200/80 font-semibold"
-                        }`}
-                      >
-                        {isTodayPill && (
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
-                              active ? "bg-emerald-300" : "bg-[#064E3B]"
-                            }`}
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span>{labels[d]}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+              {currentWeekday && selectedDayFilter !== currentWeekday && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDayFilter(currentWeekday)}
+                  className="self-start sm:self-auto px-3.5 py-2 min-h-[44px] sm:min-h-[36px] rounded-xl bg-emerald-50 text-[#064E3B] hover:bg-emerald-100 border border-emerald-200/80 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  {isRtl ? "آج کا شیڈول دیکھیں" : "Jump to Today"}
+                </button>
+              )}
+            </div>
+
+            {/* 2. Focused Day Switcher Bar (Mon–Sat + Optional All Toggle) */}
+            <div className="bg-white p-2 rounded-2xl border border-slate-200/80 shadow-2xs">
+              <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none">
+                {(["MON", "TUE", "WED", "THU", "FRI", "SAT"] as const).map((d) => {
+                  const active = selectedDayFilter === d;
+                  const isTodayPill = currentWeekday === d;
+                  const labels: Record<DayOfWeek, string> = {
+                    MON: isRtl ? "پیر" : "Mon",
+                    TUE: isRtl ? "منگل" : "Tue",
+                    WED: isRtl ? "بدھ" : "Wed",
+                    THU: isRtl ? "جمعرات" : "Thu",
+                    FRI: isRtl ? "جمعہ" : "Fri",
+                    SAT: isRtl ? "ہفتہ" : "Sat",
+                  };
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => setSelectedDayFilter(d)}
+                      aria-current={isTodayPill ? "date" : undefined}
+                      className={`px-3.5 sm:px-4 py-2 min-h-[44px] rounded-xl text-xs whitespace-nowrap transition-colors flex-shrink-0 inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                        active
+                          ? "bg-[#064E3B] text-white font-bold shadow-2xs"
+                          : isTodayPill
+                          ? "bg-emerald-50 text-[#064E3B] border border-emerald-200/80 hover:bg-emerald-100/80 font-bold"
+                          : "bg-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-semibold"
+                      }`}
+                    >
+                      {isTodayPill && (
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
+                            active ? "bg-[#10B981]" : "bg-[#064E3B]"
+                          }`}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span>{labels[d]}</span>
+                    </button>
+                  );
+                })}
+
+                <span className="w-px h-6 bg-slate-200/80 mx-0.5 flex-shrink-0" aria-hidden="true" />
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedDayFilter("ALL")}
+                  className={`px-3.5 sm:px-4 py-2 min-h-[44px] rounded-xl text-xs whitespace-nowrap transition-colors flex-shrink-0 inline-flex items-center justify-center cursor-pointer ${
+                    selectedDayFilter === "ALL"
+                      ? "bg-[#064E3B] text-white font-bold shadow-2xs"
+                      : "bg-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-semibold"
+                  }`}
+                >
+                  {isRtl ? "پورا ہفتہ" : t.all || "All"}
+                </button>
               </div>
             </div>
 
-            {/* Timetable List grouped by day */}
+            {/* 3. Minimalist Schedule Timeline */}
             {(() => {
               const dayLabels: Record<DayOfWeek, { en: string; ur: string }> = {
                 MON: { en: "Monday", ur: "پیر" },
@@ -3335,19 +4109,30 @@ export default function StudentDashboard() {
 
               if (!hasAnySlots) {
                 return (
-                  <div className="p-8 rounded-2xl bg-white border border-slate-200/80 text-center text-slate-400 space-y-2 shadow-2xs">
-                    <Clock className="w-7 h-7 mx-auto opacity-35 text-[#064E3B]" />
-                    <p className="text-xs font-medium text-slate-500">
+                  <div className="p-10 rounded-2xl bg-white border border-slate-200/80 text-center space-y-2.5 shadow-2xs">
+                    <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-100 text-[#064E3B] mx-auto flex items-center justify-center">
+                      <Clock className="w-5 h-5" />
+                    </div>
+                    <p className="text-sm font-bold text-slate-800">
                       {selectedDayFilter === "ALL"
                         ? t.noClassesForClass || "No periods scheduled for this class yet."
                         : t.noClassesToday || "No classes scheduled for this day."}
                     </p>
+                    {selectedDayFilter !== "ALL" && classTimetable.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedDayFilter("ALL")}
+                        className="inline-flex items-center justify-center px-4 py-2 min-h-[44px] rounded-xl bg-[#064E3B] hover:bg-[#053E2F] text-white text-xs font-semibold cursor-pointer"
+                      >
+                        {isRtl ? "پورا ہفتہ دیکھیں" : "View Full Week"}
+                      </button>
+                    )}
                   </div>
                 );
               }
 
               return (
-                <div className="space-y-2.5">
+                <div className="space-y-4">
                   {daysToDisplay.map((day) => {
                     const daySchedule = timetableByDay[day];
                     if (selectedDayFilter === "ALL" && daySchedule.slotsCount === 0) return null;
@@ -3357,28 +4142,21 @@ export default function StudentDashboard() {
                     return (
                       <div
                         key={day}
-                        className={`bg-white rounded-2xl border shadow-2xs overflow-hidden ${
-                          isTodayCard ? "border-emerald-300/80" : "border-slate-200/80"
-                        }`}
+                        className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden"
                       >
-                        <div
-                          className={`px-3.5 sm:px-4 py-2 border-b flex items-center justify-between gap-2 ${
-                            isTodayCard
-                              ? "bg-emerald-50/70 border-emerald-200/70"
-                              : "bg-slate-50/80 border-slate-100"
-                          }`}
-                        >
+                        {/* Calm Day Header */}
+                        <div className="px-4 sm:px-5 py-3 bg-[#F8FAFC] border-b border-slate-200/70 flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className="font-extrabold text-xs sm:text-[13px] text-slate-900">
+                            <span className="font-bold text-sm text-slate-900">
                               {isRtl ? dayLabels[day].ur : dayLabels[day].en}
                             </span>
                             {isTodayCard && (
-                              <span className="px-1.5 py-0.5 rounded bg-[#064E3B] text-white text-[10px] font-bold leading-none">
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-[#064E3B] border border-emerald-200/80 text-[10px] font-bold">
                                 {isRtl ? "آج" : "Today"}
                               </span>
                             )}
                           </div>
-                          <span className="text-[11px] font-semibold text-slate-500 tabular-nums whitespace-nowrap">
+                          <span className="text-xs font-medium text-slate-500 tabular-nums whitespace-nowrap">
                             {daySchedule.slotsCount}{" "}
                             {daySchedule.slotsCount === 1
                               ? isRtl
@@ -3390,13 +4168,14 @@ export default function StudentDashboard() {
                           </span>
                         </div>
 
+                        {/* Minimalist Period & Break Rows */}
                         <div className="divide-y divide-slate-100">
                           {daySchedule.slotsCount === 0 ? (
-                            <div className="px-3.5 py-3 text-xs text-slate-400">
+                            <div className="px-4 sm:px-5 py-4 text-xs text-slate-400">
                               {t.noClassesToday || "No classes scheduled."}
                             </div>
                           ) : (
-                            daySchedule.timeline.map((entry) => {
+                            daySchedule.timeline.map((entry, idx) => {
                               if (entry.kind === "BREAK") {
                                 const isAssembly = entry.period.type === "ASSEMBLY";
                                 const stripLabel = isRtl
@@ -3406,28 +4185,22 @@ export default function StudentDashboard() {
                                 return (
                                   <div
                                     key={`${day}-${entry.period.id}`}
-                                    className={`px-3.5 sm:px-4 py-1.5 flex items-center justify-between gap-2 text-xs ${
-                                      isAssembly
-                                        ? "bg-emerald-50/35 text-slate-700"
-                                        : "bg-amber-50/55 text-amber-900"
-                                    }`}
+                                    className="px-4 sm:px-5 py-2 bg-[#F8FAFC]/80 flex items-center justify-between gap-3 text-xs"
                                   >
                                     <div className="flex items-center gap-2 min-w-0">
                                       <span
                                         className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
-                                          isAssembly ? "bg-[#064E3B]/70" : "bg-amber-500"
+                                          isAssembly ? "bg-[#10B981]" : "bg-amber-400"
                                         }`}
                                         aria-hidden="true"
                                       />
-                                      <span className="font-semibold text-[11px] sm:text-xs truncate">
+                                      <span className="font-semibold text-slate-600 truncate">
                                         {stripLabel}
                                       </span>
                                     </div>
                                     <span
                                       dir="ltr"
-                                      className={`font-mono text-[11px] font-medium whitespace-nowrap flex-shrink-0 tabular-nums ${
-                                        isAssembly ? "text-slate-600" : "text-amber-800"
-                                      }`}
+                                      className="text-xs font-medium text-slate-400 whitespace-nowrap flex-shrink-0 tabular-nums"
                                     >
                                       {formatTime12h(entry.period.start_time)} – {formatTime12h(entry.period.end_time)}
                                     </span>
@@ -3437,49 +4210,53 @@ export default function StudentDashboard() {
 
                               const { slot } = entry;
                               const matchedPeriod = resolvePeriodForSlot(schoolPeriods, slot);
-                              const periodLabel = isRtl
+                              const lectureNum =
+                                daySchedule.timeline
+                                  .slice(0, idx + 1)
+                                  .filter((item) => item.kind === "LECTURE").length;
+                              const rawPeriodLabel = isRtl
                                 ? matchedPeriod?.label_ur || slot.period_label || matchedPeriod?.label
                                 : slot.period_label || matchedPeriod?.label;
+                              const periodTag =
+                                rawPeriodLabel || (isRtl ? `پیریڈ ${lectureNum}` : `Period ${lectureNum}`);
                               const teacherDisplayName =
-                                slot.teacher_name || (isRtl ? "مقررہ استاد" : "Assigned Teacher");
+                                (slot.teacher_name || "").replace(/\s*\(.*?\)\s*/g, "").trim() ||
+                                (isRtl ? "مقررہ استاد" : "Assigned Teacher");
 
                               return (
                                 <div
                                   key={slot.id}
-                                  className="px-3.5 sm:px-4 py-2 flex items-center justify-between gap-2.5 sm:gap-3 hover:bg-slate-50/70 transition-colors"
+                                  className="px-4 sm:px-5 py-3.5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-5 hover:bg-[#F8FAFC]/70 transition-colors"
                                 >
-                                  <div className="flex items-center flex-wrap sm:flex-nowrap gap-x-2 gap-y-0.5 min-w-0 flex-1">
-                                    {periodLabel && (
-                                      <span className="px-2 py-0.5 rounded-md bg-[#064E3B] text-white text-[10px] font-bold tracking-tight whitespace-nowrap flex-shrink-0">
-                                        {periodLabel}
-                                      </span>
-                                    )}
-                                    <span className="font-bold text-slate-900 text-xs sm:text-[13px] leading-snug">
-                                      {slot.subject}
+                                  {/* Period & Time (Clean typographic pair, zero heavy pill box) */}
+                                  <div className="flex items-center gap-2.5 sm:w-56 flex-shrink-0">
+                                    <span className="text-[11px] font-bold text-[#064E3B] bg-emerald-50/80 px-2 py-0.5 rounded-md whitespace-nowrap tabular-nums">
+                                      {periodTag}
                                     </span>
                                     <span
-                                      className="text-slate-300 text-xs select-none flex-shrink-0"
-                                      aria-hidden="true"
+                                      dir="ltr"
+                                      className="text-xs font-medium text-slate-500 whitespace-nowrap tabular-nums"
                                     >
-                                      •
+                                      {formatTime12h(slot.start_time)} – {formatTime12h(slot.end_time)}
                                     </span>
+                                  </div>
+
+                                  {/* Subject & Subtle Teacher Link */}
+                                  <div className="flex items-center justify-between gap-3 flex-1 min-w-0">
+                                    <span className="font-bold text-slate-900 text-sm sm:text-[15px] tracking-tight truncate">
+                                      {slot.subject}
+                                    </span>
+
                                     <button
                                       type="button"
                                       onClick={() => openTeacherProfile(slot.teacher_id, slot.teacher_name)}
-                                      className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#064E3B] hover:text-[#053E2F] underline decoration-[#064E3B]/35 hover:decoration-[#064E3B] underline-offset-2 rounded px-1 -mx-1 py-0.5 hover:bg-emerald-50/90 transition-colors cursor-pointer whitespace-nowrap flex-shrink-0"
+                                      className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-[#064E3B] hover:underline underline-offset-2 transition-colors cursor-pointer whitespace-nowrap flex-shrink-0 min-h-[36px] sm:min-h-0"
                                       title={isRtl ? "استاد کا پروفائل دیکھیں" : "View Teacher Profile"}
                                     >
                                       <span>{teacherDisplayName}</span>
-                                      <ChevronRight className="w-3 h-3 opacity-65 rtl:rotate-180 flex-shrink-0" />
+                                      <ChevronRight className="w-3.5 h-3.5 text-slate-400 rtl:rotate-180 flex-shrink-0" />
                                     </button>
                                   </div>
-
-                                  <span
-                                    dir="ltr"
-                                    className="px-2 sm:px-2.5 py-0.5 rounded-md bg-emerald-50/80 text-[#064E3B] border border-emerald-200/80 font-mono text-[11px] font-semibold whitespace-nowrap flex-shrink-0 tabular-nums"
-                                  >
-                                    {formatTime12h(slot.start_time)} – {formatTime12h(slot.end_time)}
-                                  </span>
                                 </div>
                               );
                             })
