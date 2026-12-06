@@ -131,6 +131,7 @@ export default function StudentDashboard() {
 
   // Attendance State & Filters
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
+  const [attendanceMonthFilter, setAttendanceMonthFilter] = useState<string>(() => getTodayDateStr().slice(0, 7));
   const [attendanceStatusFilter, setAttendanceStatusFilter] = useState<"ALL" | "PRESENT" | "ABSENT" | "LATE" | "LEAVE">("ALL");
   const [attendanceDateMode, setAttendanceDateMode] = useState<"ALL" | "TODAY" | "YESTERDAY" | "CUSTOM">("ALL");
   const [attendanceCalendarDate, setAttendanceCalendarDate] = useState<string>("");
@@ -202,6 +203,32 @@ export default function StudentDashboard() {
 
   const todayDateStr = getTodayDateStr();
   const yesterdayDateStr = getPastDateStr(1);
+  const currentMonthKey = todayDateStr.slice(0, 7);
+
+  const availableAttendanceMonths = useMemo(() => {
+    const yearPrefix = todayDateStr.slice(0, 4);
+    const monthSet = new Set<string>();
+    for (let m = 12; m >= 1; m--) {
+      monthSet.add(`${yearPrefix}-${String(m).padStart(2, "0")}`);
+    }
+    attendanceRecords.forEach((r) => {
+      if (r.date && r.date.length >= 7) {
+        monthSet.add(r.date.slice(0, 7));
+      }
+    });
+    return Array.from(monthSet).sort((a, b) => b.localeCompare(a));
+  }, [attendanceRecords, todayDateStr]);
+
+  const formatAttendanceMonthLabel = (yearMonth: string) => {
+    if (yearMonth === "ALL") return isRtl ? "تمام مہینے" : "All Months";
+    try {
+      const [y, m] = yearMonth.split("-").map(Number);
+      const d = new Date(y, m - 1, 1);
+      return d.toLocaleDateString(isRtl ? "ur-PK" : "en-PK", { month: "long", year: "numeric" });
+    } catch {
+      return yearMonth;
+    }
+  };
 
   const selectedAttendanceDateStr = useMemo(() => {
     if (attendanceDateMode === "TODAY") return todayDateStr;
@@ -210,19 +237,24 @@ export default function StudentDashboard() {
     return "";
   }, [attendanceDateMode, attendanceCalendarDate, todayDateStr, yesterdayDateStr]);
 
-  const recordsScopedByDate = useMemo(() => {
-    if (!selectedAttendanceDateStr) return attendanceRecords;
-    return attendanceRecords.filter((r) => r.date === selectedAttendanceDateStr);
-  }, [attendanceRecords, selectedAttendanceDateStr]);
+  const recordsScopedByPeriod = useMemo(() => {
+    if (selectedAttendanceDateStr) {
+      return attendanceRecords.filter((r) => r.date === selectedAttendanceDateStr);
+    }
+    if (attendanceMonthFilter !== "ALL") {
+      return attendanceRecords.filter((r) => r.date.startsWith(attendanceMonthFilter));
+    }
+    return attendanceRecords;
+  }, [attendanceRecords, selectedAttendanceDateStr, attendanceMonthFilter]);
 
   const filteredAttendance = useMemo(() => {
-    return recordsScopedByDate.filter((r) => {
+    return recordsScopedByPeriod.filter((r) => {
       if (attendanceStatusFilter !== "ALL" && r.status !== attendanceStatusFilter) {
         return false;
       }
       return true;
     });
-  }, [recordsScopedByDate, attendanceStatusFilter]);
+  }, [recordsScopedByPeriod, attendanceStatusFilter]);
 
   const paginatedAttendance = useMemo(() => {
     const totalPages = Math.max(1, Math.ceil(filteredAttendance.length / ATTENDANCE_PAGE_SIZE));
@@ -233,22 +265,31 @@ export default function StudentDashboard() {
 
   useEffect(() => {
     setAttendancePage(1);
-  }, [attendanceDateMode, attendanceCalendarDate, attendanceStatusFilter]);
+  }, [attendanceMonthFilter, attendanceDateMode, attendanceCalendarDate, attendanceStatusFilter]);
 
-  const countPresentScoped = recordsScopedByDate.filter((r) => r.status === "PRESENT").length;
-  const countAbsentScoped = recordsScopedByDate.filter((r) => r.status === "ABSENT").length;
-  const countLateScoped = recordsScopedByDate.filter((r) => r.status === "LATE").length;
-  const countLeaveScoped = recordsScopedByDate.filter((r) => r.status === "LEAVE").length;
+  const countPresentScoped = recordsScopedByPeriod.filter((r) => r.status === "PRESENT").length;
+  const countAbsentScoped = recordsScopedByPeriod.filter((r) => r.status === "ABSENT").length;
+  const countLateScoped = recordsScopedByPeriod.filter((r) => r.status === "LATE").length;
+  const countLeaveScoped = recordsScopedByPeriod.filter((r) => r.status === "LEAVE").length;
+
+  const activeAttendanceSummary = useMemo(() => {
+    const source = attendanceStatusFilter !== "ALL" ? filteredAttendance : recordsScopedByPeriod;
+    const total = source.length;
+    const present = source.filter((r) => r.status === "PRESENT").length;
+    const absent = source.filter((r) => r.status === "ABSENT").length;
+    const late = source.filter((r) => r.status === "LATE").length;
+    const leave = source.filter((r) => r.status === "LEAVE").length;
+    const rate = total > 0 ? Math.round(((present + late) / total) * 100) : 0;
+    return { total, present, absent, late, leave, rate };
+  }, [attendanceStatusFilter, filteredAttendance, recordsScopedByPeriod]);
 
   const totalRecordedDays = attendanceRecords.length;
   const totalPresentDays = attendanceRecords.filter((r) => r.status === "PRESENT").length;
-  const totalAbsentDays = attendanceRecords.filter((r) => r.status === "ABSENT").length;
   const totalLateDays = attendanceRecords.filter((r) => r.status === "LATE").length;
-  const totalLeaveDays = attendanceRecords.filter((r) => r.status === "LEAVE").length;
   const overallAttendancePercent =
     totalRecordedDays > 0
       ? Math.round(((totalPresentDays + totalLateDays) / totalRecordedDays) * 100)
-      : 96;
+      : 0;
 
   const cleanRemarkText = (raw?: string | null): string | null => {
     if (!raw) return null;
@@ -1589,6 +1630,7 @@ export default function StudentDashboard() {
                   onClick={() => {
                     setAttendanceDateMode("TODAY");
                     setAttendanceCalendarDate(todayDateStr);
+                    setAttendanceMonthFilter(currentMonthKey);
                     setAttendanceStatusFilter("ALL");
                   }}
                   className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
@@ -1631,14 +1673,14 @@ export default function StudentDashboard() {
                   </span>
                 </button>
 
-                {/* Attendance Summary Pill */}
+                {/* Attendance Summary Pill (Synced to Active Month / Filter) */}
                 <div className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700 shadow-2xs">
-                  <span className="font-bold text-[#064E3B]">{overallAttendancePercent}%</span>
+                  <span className="font-bold text-[#064E3B]">{activeAttendanceSummary.rate}%</span>
                   <span className="text-slate-300">•</span>
                   <span className="tabular-nums">
                     {isRtl
-                      ? `${totalPresentDays}ح / ${totalAbsentDays}غ / ${totalLateDays + totalLeaveDays}ر`
-                      : `${totalPresentDays}P / ${totalAbsentDays}A / ${totalLateDays + totalLeaveDays}L`}
+                      ? `${activeAttendanceSummary.present}ح / ${activeAttendanceSummary.absent}غ / ${activeAttendanceSummary.late + activeAttendanceSummary.leave}ر`
+                      : `${activeAttendanceSummary.present}P / ${activeAttendanceSummary.absent}A / ${activeAttendanceSummary.late + activeAttendanceSummary.leave}L`}
                   </span>
                 </div>
 
@@ -1672,11 +1714,32 @@ export default function StudentDashboard() {
               </div>
             )}
 
-            {/* 2. Single Clean Filter Bar (Matching Daily Homework Diary) */}
+            {/* 2. Single Clean Filter Bar (Month Selector, Quick Chips, Status & Calendar) */}
             <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                {/* Left: Quick Chips + Compact Status Dropdown */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                {/* Left: Month Dropdown + Quick Chips + Status Dropdown */}
                 <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative">
+                    <select
+                      value={attendanceMonthFilter}
+                      onChange={(e) => {
+                        setAttendanceMonthFilter(e.target.value);
+                        setAttendanceDateMode("ALL");
+                        setAttendanceCalendarDate("");
+                      }}
+                      aria-label={isRtl ? "مہینہ منتخب کریں" : "Select month"}
+                      className="appearance-none ps-3.5 pe-9 py-2 min-h-[44px] text-xs font-bold bg-emerald-50/70 hover:bg-emerald-50 text-[#064E3B] rounded-xl border border-emerald-200 focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20 transition-all cursor-pointer"
+                    >
+                      <option value="ALL">{formatAttendanceMonthLabel("ALL")}</option>
+                      {availableAttendanceMonths.map((ym) => (
+                        <option key={ym} value={ym}>
+                          {formatAttendanceMonthLabel(ym)}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-[#064E3B] absolute right-3 rtl:right-auto rtl:left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+
                   {[
                     { id: "ALL", label: isRtl ? "تمام تاریخیں" : "All Dates" },
                     { id: "TODAY", label: isRtl ? "آج" : "Today" },
@@ -1694,9 +1757,11 @@ export default function StudentDashboard() {
                           } else if (chip.id === "TODAY") {
                             setAttendanceDateMode("TODAY");
                             setAttendanceCalendarDate(todayDateStr);
+                            setAttendanceMonthFilter(todayDateStr.slice(0, 7));
                           } else {
                             setAttendanceDateMode("YESTERDAY");
                             setAttendanceCalendarDate(yesterdayDateStr);
+                            setAttendanceMonthFilter(yesterdayDateStr.slice(0, 7));
                           }
                         }}
                         className={`px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-semibold transition-all cursor-pointer ${
@@ -1718,7 +1783,7 @@ export default function StudentDashboard() {
                       className="appearance-none ps-3.5 pe-9 py-2 min-h-[44px] text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20 transition-all cursor-pointer"
                     >
                       <option value="ALL">
-                        {isRtl ? `تمام حالات (${recordsScopedByDate.length})` : `All Statuses (${recordsScopedByDate.length})`}
+                        {isRtl ? `تمام حالات (${recordsScopedByPeriod.length})` : `All Statuses (${recordsScopedByPeriod.length})`}
                       </option>
                       <option value="PRESENT">
                         {isRtl ? `حاضر (${countPresentScoped})` : `Present (${countPresentScoped})`}
@@ -1738,7 +1803,7 @@ export default function StudentDashboard() {
                 </div>
 
                 {/* Right: Calendar Picker + Subtle Record Count */}
-                <div className="flex items-center flex-wrap sm:flex-nowrap justify-between md:justify-end gap-2.5">
+                <div className="flex items-center flex-wrap sm:flex-nowrap justify-between lg:justify-end gap-2.5">
                   <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 min-h-[44px]">
                     <Calendar className="w-3.5 h-3.5 text-[#064E3B] flex-shrink-0" />
                     <input
@@ -1752,6 +1817,7 @@ export default function StudentDashboard() {
                           setAttendanceDateMode(
                             val === todayDateStr ? "TODAY" : val === yesterdayDateStr ? "YESTERDAY" : "CUSTOM"
                           );
+                          setAttendanceMonthFilter(val.slice(0, 7));
                         } else {
                           setAttendanceDateMode("ALL");
                         }
@@ -1772,17 +1838,18 @@ export default function StudentDashboard() {
                         ? "record"
                         : "records"}
                     </span>
-                    {(attendanceStatusFilter !== "ALL" || attendanceDateMode !== "ALL") && (
+                    {(attendanceStatusFilter !== "ALL" || attendanceDateMode !== "ALL" || attendanceMonthFilter !== currentMonthKey) && (
                       <button
                         type="button"
                         onClick={() => {
                           setAttendanceStatusFilter("ALL");
                           setAttendanceDateMode("ALL");
                           setAttendanceCalendarDate("");
+                          setAttendanceMonthFilter(currentMonthKey);
                         }}
                         className="text-xs font-semibold text-[#064E3B] hover:underline cursor-pointer px-1.5 py-1"
                       >
-                        {isRtl ? "صاف کریں" : "Reset"}
+                        {isRtl ? "ری سیٹ" : "Reset"}
                       </button>
                     )}
                   </div>
@@ -1811,22 +1878,43 @@ export default function StudentDashboard() {
                       ? isRtl
                         ? `${formatAttendanceDate(selectedAttendanceDateStr)} کے لیے حاضری کا کوئی اندراج موجود نہیں (ہفتہ وار تعطیل یا رول کال زیر التواء ہو سکتا ہے)۔`
                         : `No attendance was recorded on ${formatAttendanceDate(selectedAttendanceDateStr)} (weekend, holiday, or pending roll-call).`
+                      : attendanceMonthFilter !== "ALL"
+                      ? isRtl
+                        ? `${formatAttendanceMonthLabel(attendanceMonthFilter)} کے لیے منتخب فلٹر میں کوئی ریکارڈ موجود نہیں ہے۔`
+                        : `No attendance entries recorded for ${formatAttendanceMonthLabel(attendanceMonthFilter)} with the current filter.`
                       : isRtl
                       ? "منتخب کردہ فلٹر کے مطابق کوئی حاضری ریکارڈ موجود نہیں ہے۔"
                       : "No attendance entries match the selected status filter."}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAttendanceStatusFilter("ALL");
-                    setAttendanceDateMode("ALL");
-                    setAttendanceCalendarDate("");
-                  }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-xl bg-[#064E3B] hover:bg-[#053E2F] text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-                >
-                  <span>{isRtl ? "تمام ریکارڈز دکھائیں" : "Show All Dates"}</span>
-                </button>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAttendanceStatusFilter("ALL");
+                      setAttendanceDateMode("ALL");
+                      setAttendanceCalendarDate("");
+                      setAttendanceMonthFilter("ALL");
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-xl bg-[#064E3B] hover:bg-[#053E2F] text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                  >
+                    <span>{isRtl ? "تمام مہینے دیکھیں" : "View All Months"}</span>
+                  </button>
+                  {attendanceMonthFilter !== currentMonthKey && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAttendanceStatusFilter("ALL");
+                        setAttendanceDateMode("ALL");
+                        setAttendanceCalendarDate("");
+                        setAttendanceMonthFilter(currentMonthKey);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[44px] rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                      <span>{formatAttendanceMonthLabel(currentMonthKey)}</span>
+                    </button>
+                  )}
+                </div>
               </div>
             ) : (
               <div className="space-y-3">
