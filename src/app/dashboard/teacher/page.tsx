@@ -38,6 +38,7 @@ import {
   School,
   Copy,
   Phone,
+  CheckCheck,
 } from "lucide-react";
 import {
   getCurrentUser,
@@ -70,6 +71,10 @@ import {
   teacherCheckIn,
   teacherCheckOut,
   getAnnouncementsForAudience,
+  getReadItemIds,
+  syncReadItemIdsFromSupabase,
+  markItemAsRead,
+  markAllItemsAsRead,
   getTodayDateStr,
   getPastDateStr,
   DAYS_ORDER,
@@ -86,6 +91,7 @@ import { SparklineGreenWave, SparklineBluePulse, MiniBarChart, SparklineAmberWav
 import { getAbsentAlertWhatsAppUrl, dispatchWhatsAppWebhook, normalizePakistaniPhone } from "@/lib/whatsapp";
 
 const ATTENDANCE_PAGE_SIZE = 10;
+const ANNOUNCEMENTS_PAGE_SIZE = 10;
 
 export default function TeacherDashboard() {
   const router = useRouter();
@@ -107,6 +113,8 @@ export default function TeacherDashboard() {
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [announcementSearch, setAnnouncementSearch] = useState("");
   const [announcementFilter, setAnnouncementFilter] = useState<"ALL" | "URGENT" | "IMPORTANT" | "NORMAL">("ALL");
+  const [readAnnouncementIds, setReadAnnouncementIds] = useState<string[]>([]);
+  const [announcementPage, setAnnouncementPage] = useState<number>(1);
 
   // Timetable State
   const [teacherSchedule, setTeacherSchedule] = useState<TimetableSlot[]>([]);
@@ -177,6 +185,10 @@ export default function TeacherDashboard() {
 
     // Load school circulars for staff & teachers
     setAnnouncements(getAnnouncementsForAudience(user.school_id, "TEACHER"));
+    setReadAnnouncementIds(getReadItemIds(user.school_id, user.id, "ANNOUNCEMENT"));
+    syncReadItemIdsFromSupabase(user.school_id, user.id, "ANNOUNCEMENT").then((merged) => {
+      setReadAnnouncementIds(merged);
+    });
 
     // Load teacher's timetable schedule, school periods & subjects
     setTeacherSchedule(getTeacherTimetable(user.school_id, user.id));
@@ -208,6 +220,9 @@ export default function TeacherDashboard() {
       const handleAnnUpdate = () => {
         setAnnouncements(getAnnouncementsForAudience(user.school_id, "TEACHER"));
       };
+      const handleReadReceiptsUpdate = () => {
+        setReadAnnouncementIds(getReadItemIds(user.school_id, user.id, "ANNOUNCEMENT"));
+      };
       const handlePeriodsUpdate = () => {
         setSchoolPeriods(getSchoolPeriods(user.school_id));
         setTeacherSchedule(getTeacherTimetable(user.school_id, user.id));
@@ -218,9 +233,11 @@ export default function TeacherDashboard() {
       };
       const handleStorageSync = () => {
         handleAnnUpdate();
+        handleReadReceiptsUpdate();
         handleSubjectsUpdate();
       };
       window.addEventListener("attendlix:announcements-updated", handleAnnUpdate);
+      window.addEventListener("attendlix:read-receipts-updated", handleReadReceiptsUpdate);
       window.addEventListener("attendlix:periods-updated", handlePeriodsUpdate);
       window.addEventListener("attendlix:subjects-updated", handleSubjectsUpdate);
       window.addEventListener("storage", handleStorageSync);
@@ -232,6 +249,7 @@ export default function TeacherDashboard() {
         window.removeEventListener("online", handleOnline);
         window.removeEventListener("offline", handleOffline);
         window.removeEventListener("attendlix:announcements-updated", handleAnnUpdate);
+        window.removeEventListener("attendlix:read-receipts-updated", handleReadReceiptsUpdate);
         window.removeEventListener("attendlix:periods-updated", handlePeriodsUpdate);
         window.removeEventListener("attendlix:subjects-updated", handleSubjectsUpdate);
         window.removeEventListener("storage", handleStorageSync);
@@ -887,6 +905,27 @@ export default function TeacherDashboard() {
   const lateCount = Object.values(attendanceMap).filter((s) => s === "LATE").length;
   const leaveCount = Object.values(attendanceMap).filter((s) => s === "LEAVE").length;
 
+  const readAnnouncementSet = useMemo(() => new Set(readAnnouncementIds), [readAnnouncementIds]);
+  const unreadAnnouncementIds = useMemo(
+    () => announcements.filter((a) => !readAnnouncementSet.has(a.id)).map((a) => a.id),
+    [announcements, readAnnouncementSet]
+  );
+  const unreadAnnouncementsCount = unreadAnnouncementIds.length;
+
+  const handleMarkAnnouncementRead = (annId: string) => {
+    if (!currentUser) return;
+    setReadAnnouncementIds(
+      markItemAsRead(currentUser.school_id, currentUser.id, "ANNOUNCEMENT", annId)
+    );
+  };
+
+  const handleMarkAllAnnouncementsRead = () => {
+    if (!currentUser || unreadAnnouncementIds.length === 0) return;
+    setReadAnnouncementIds(
+      markAllItemsAsRead(currentUser.school_id, currentUser.id, "ANNOUNCEMENT", unreadAnnouncementIds)
+    );
+  };
+
   // Filtered school announcements for dedicated tab
   const filteredAnnouncements = useMemo(() => {
     return announcements.filter((ann) => {
@@ -897,6 +936,20 @@ export default function TeacherDashboard() {
     });
   }, [announcements, announcementFilter, announcementSearch]);
 
+  const announcementTotalPages = Math.max(
+    1,
+    Math.ceil(filteredAnnouncements.length / ANNOUNCEMENTS_PAGE_SIZE)
+  );
+  const effectiveAnnouncementPage = Math.min(announcementPage, announcementTotalPages);
+  const paginatedAnnouncements = useMemo(() => {
+    const start = (effectiveAnnouncementPage - 1) * ANNOUNCEMENTS_PAGE_SIZE;
+    return filteredAnnouncements.slice(start, start + ANNOUNCEMENTS_PAGE_SIZE);
+  }, [filteredAnnouncements, effectiveAnnouncementPage]);
+
+  useEffect(() => {
+    setAnnouncementPage(1);
+  }, [announcementFilter, announcementSearch]);
+
   const teacherNavItems = [
     { id: "overview", label: t.tabOverview || (isRtl ? "اوور ویو اور سمری" : "Overview"), icon: School },
     { id: "attendance", label: isRtl ? "حاضری" : "Attendance", icon: CalendarCheck },
@@ -904,7 +957,7 @@ export default function TeacherDashboard() {
     { id: "timetable", label: t.mySchedule || "My Schedule", icon: Clock },
     { id: "exams", label: t.tabExams || "Exam Marks", icon: Award },
     { id: "messages", label: t.tabChat || "Parent Messages", icon: MessageSquare },
-    { id: "announcements", label: isRtl ? "اسکول اعلانات" : "Announcements", icon: Megaphone, badge: announcements.length > 0 ? announcements.length : undefined },
+    { id: "announcements", label: isRtl ? "اسکول اعلانات" : "Announcements", icon: Megaphone, badge: unreadAnnouncementsCount > 0 ? unreadAnnouncementsCount : undefined },
     { id: "settings", label: t.tabSettings || "Settings", icon: Settings },
   ];
 
@@ -2228,82 +2281,125 @@ export default function TeacherDashboard() {
         })()}
 
         {/* ========================================================================= */}
-        {/* TAB: SCHOOL CIRCULARS & ANNOUNCEMENTS */}
+        {/* TAB: SCHOOL CIRCULARS & ANNOUNCEMENTS (EDITORIAL MINIMAL CARDS) */}
         {/* ========================================================================= */}
         {activeTab === "announcements" && (
-          <div className="space-y-6">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-4 sm:space-y-5">
+            {/* Editorial Header */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div>
                 <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
-                  <Megaphone className="w-5 h-5 text-emerald-600" />
-                  <span>{isRtl ? "اسکول اعلانات اور سرکاری نوٹسز" : "School Announcements & Circulars"}</span>
+                  <Megaphone className="w-5 h-5 text-[#064E3B]" />
+                  <span>{isRtl ? "اسکول اعلانات اور نوٹسز" : "School Announcements"}</span>
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-500 mt-1">
                   {isRtl
-                    ? "انتظامیہ کی طرف سے اساتذہ اور اسٹاف کے لیے جاری کردہ سرکاری نوٹسز اور واٹس ایپ پیغامات۔"
-                    : "Official circulars, staff policy notices, and school-wide alerts broadcasted by school leadership."}
+                    ? "انتظامیہ کی طرف سے اساتذہ اور اسٹاف کے لیے جاری کردہ سرکاری نوٹسز اور الرٹس۔"
+                    : "Official circulars, staff policy notices, and school-wide alerts from leadership."}
                 </p>
               </div>
 
-              <div className="flex items-center gap-2 self-start sm:self-auto">
-                <span className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-1.5 shadow-2xs">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>{announcements.length} {isRtl ? "کل اعلانات" : "Total Notices"}</span>
+              <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
+                <span
+                  className={`inline-flex items-center gap-2 px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold border ${
+                    unreadAnnouncementsCount > 0
+                      ? "bg-emerald-50 border-emerald-200 text-[#064E3B]"
+                      : "bg-white border-slate-200 text-slate-600"
+                  }`}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      unreadAnnouncementsCount > 0 ? "bg-emerald-500" : "bg-slate-300"
+                    }`}
+                  />
+                  <span className="tabular-nums">
+                    {unreadAnnouncementsCount > 0
+                      ? `${unreadAnnouncementsCount} ${isRtl ? "نئے اعلانات" : "Unread"}`
+                      : isRtl
+                      ? "تمام پڑھے جا چکے"
+                      : "All Caught Up"}
+                  </span>
                 </span>
+
+                {unreadAnnouncementsCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleMarkAllAnnouncementsRead}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 min-h-[44px] rounded-xl text-xs font-bold bg-[#064E3B] hover:bg-[#053e2f] text-white transition-colors cursor-pointer"
+                  >
+                    <CheckCheck className="w-4 h-4 flex-shrink-0" />
+                    <span>{isRtl ? "سب کو پڑھا ہوا نشان زد کریں" : "Mark All as Read"}</span>
+                  </button>
+                )}
               </div>
             </div>
 
-            {/* Filter and Search Bar */}
-            <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/90 shadow-2xs space-y-3">
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            {/* Single Clean Filter Row */}
+            <div className="bg-white p-3 sm:p-3.5 rounded-2xl border border-slate-200/90 shadow-2xs">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
                 {/* Search Input */}
-                <div className="relative flex-1">
+                <div className="relative flex-1 min-w-0">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3.5 rtl:left-auto rtl:right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     value={announcementSearch}
                     onChange={(e) => setAnnouncementSearch(e.target.value)}
-                    placeholder={isRtl ? "عنوان یا مواد سے تلاش کریں..." : "Search circulars by title or keyword..."}
-                    className="w-full pl-10 pr-4 rtl:pl-4 rtl:pr-10 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all"
+                    placeholder={isRtl ? "عنوان یا مواد سے تلاش کریں..." : "Search announcements by title or keyword..."}
+                    className="w-full min-h-[44px] pl-10 pr-9 rtl:pl-9 rtl:pr-10 py-2 bg-[#F8FAFC] border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-[#064E3B] transition-colors"
                   />
                   {announcementSearch && (
                     <button
                       type="button"
                       onClick={() => setAnnouncementSearch("")}
-                      className="absolute right-3 rtl:right-auto rtl:left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-bold"
+                      aria-label={isRtl ? "تلاش صاف کریں" : "Clear search"}
+                      className="absolute right-2.5 rtl:right-auto rtl:left-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 text-xs font-bold cursor-pointer"
                     >
                       ✕
                     </button>
                   )}
                 </div>
 
-                {/* Priority Filter Pills */}
-                <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-1 sm:pb-0 scrollbar-none">
+                {/* Category Filter Pills */}
+                <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none">
                   {(["ALL", "URGENT", "IMPORTANT", "NORMAL"] as const).map((p) => {
                     const active = announcementFilter === p;
-                    const count = p === "ALL" ? announcements.length : announcements.filter((a) => a.priority === p).length;
+                    const count =
+                      p === "ALL"
+                        ? announcements.length
+                        : announcements.filter((a) => a.priority === p).length;
+                    const label =
+                      p === "ALL"
+                        ? isRtl
+                          ? "تمام"
+                          : "All"
+                        : p === "URGENT"
+                        ? isRtl
+                          ? "ہنگامی الرٹ"
+                          : "Urgent Alert"
+                        : p === "IMPORTANT"
+                        ? isRtl
+                          ? "اہم اپڈیٹ"
+                          : "Important Update"
+                        : isRtl
+                        ? "عمومی نوٹس"
+                        : "General Notice";
                     return (
                       <button
                         key={p}
                         type="button"
                         onClick={() => setAnnouncementFilter(p)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 flex-shrink-0 cursor-pointer ${
+                        className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5 flex-shrink-0 cursor-pointer ${
                           active
-                            ? "bg-[#0B3B2E] text-white shadow-xs"
-                            : "bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200"
+                            ? "bg-[#064E3B] text-white"
+                            : "bg-[#F8FAFC] hover:bg-slate-100 text-slate-700 border border-slate-200"
                         }`}
                       >
-                        <span>
-                          {p === "ALL"
-                            ? isRtl ? "تمام" : "All"
-                            : p === "URGENT"
-                            ? `🚨 ${t.priorityUrgent || "Urgent"}`
-                            : p === "IMPORTANT"
-                            ? `⚡ ${t.priorityImportant || "Important"}`
-                            : `📢 ${t.priorityNormal || "Normal"}`}
-                        </span>
-                        <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${active ? "bg-white/20 text-white" : "bg-slate-200/80 text-slate-700"}`}>
+                        <span>{label}</span>
+                        <span
+                          className={`text-[10px] px-1.5 py-0.5 rounded-full tabular-nums font-bold ${
+                            active ? "bg-white/20 text-white" : "bg-slate-200/80 text-slate-700"
+                          }`}
+                        >
                           {count}
                         </span>
                       </button>
@@ -2313,11 +2409,11 @@ export default function TeacherDashboard() {
               </div>
             </div>
 
-            {/* Announcements List Feed */}
+            {/* Minimalist Scannable Cards (10 per Page) */}
             {filteredAnnouncements.length === 0 ? (
-              <div className="p-10 rounded-2xl bg-white border border-slate-200 text-center space-y-2">
-                <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-400 mx-auto flex items-center justify-center">
-                  <Megaphone className="w-6 h-6" />
+              <div className="p-10 rounded-2xl bg-white border border-slate-200 text-center space-y-2.5">
+                <div className="w-11 h-11 rounded-full bg-[#F8FAFC] border border-slate-200 text-slate-400 mx-auto flex items-center justify-center">
+                  <Megaphone className="w-5 h-5" />
                 </div>
                 <h4 className="text-sm font-bold text-slate-800">
                   {isRtl ? "کوئی اعلان نہیں ملا" : "No Announcements Found"}
@@ -2325,7 +2421,7 @@ export default function TeacherDashboard() {
                 <p className="text-xs text-slate-500 max-w-sm mx-auto">
                   {isRtl
                     ? "آپ کے منتخب کردہ فلٹر یا تلاش کے مطابق کوئی اعلان موجود نہیں۔"
-                    : "No notices match your active priority filter or search keyword."}
+                    : "No notices match your active category filter or search keyword."}
                 </p>
                 {(announcementSearch || announcementFilter !== "ALL") && (
                   <button
@@ -2334,81 +2430,135 @@ export default function TeacherDashboard() {
                       setAnnouncementSearch("");
                       setAnnouncementFilter("ALL");
                     }}
-                    className="text-xs font-bold text-emerald-700 hover:text-emerald-800 underline mt-2"
+                    className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl text-xs font-bold text-[#064E3B] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 mt-1 cursor-pointer"
                   >
-                    {isRtl ? "فلٹرز صاف کریں" : "Clear filters"}
+                    {isRtl ? "فلٹرز صاف کریں" : "Clear Filters"}
                   </button>
                 )}
               </div>
             ) : (
-              <div className="space-y-3.5">
-                {filteredAnnouncements.map((ann) => (
-                  <div
-                    key={ann.id}
-                    className={`p-4 sm:p-5 rounded-2xl bg-white border shadow-2xs space-y-3 transition-all hover:shadow-xs ${
-                      ann.priority === "URGENT"
-                        ? "border-rose-300 ring-1 ring-rose-200 bg-rose-50/15"
-                        : ann.priority === "IMPORTANT"
-                        ? "border-amber-300 ring-1 ring-amber-100 bg-amber-50/15"
-                        : "border-slate-200/90"
-                    }`}
-                  >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-extrabold text-slate-900 text-sm sm:text-base">
-                          {ann.title}
-                        </span>
+              <div className="space-y-3">
+                {paginatedAnnouncements.map((ann) => {
+                  const isRead = readAnnouncementSet.has(ann.id);
+                  const categoryLabel =
+                    ann.priority === "URGENT"
+                      ? isRtl
+                        ? "ہنگامی الرٹ"
+                        : "Urgent Alert"
+                      : ann.priority === "IMPORTANT"
+                      ? isRtl
+                        ? "اہم اپڈیٹ"
+                        : "Important Update"
+                      : isRtl
+                      ? "عمومی نوٹس"
+                      : "General Notice";
+                  const categoryStyles =
+                    ann.priority === "URGENT"
+                      ? "bg-rose-50 text-rose-700 border-rose-200"
+                      : ann.priority === "IMPORTANT"
+                      ? "bg-amber-50 text-amber-800 border-amber-200"
+                      : "bg-slate-100 text-slate-700 border-slate-200";
+                  const stripeClass = isRead
+                    ? "border-l-slate-200 rtl:border-r-slate-200"
+                    : ann.priority === "URGENT"
+                    ? "border-l-rose-500 rtl:border-r-rose-500"
+                    : ann.priority === "IMPORTANT"
+                    ? "border-l-amber-500 rtl:border-r-amber-500"
+                    : "border-l-[#064E3B] rtl:border-r-[#064E3B]";
 
-                        <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${
-                            ann.priority === "URGENT"
-                              ? "bg-rose-100 text-rose-800 border-rose-300 animate-pulse"
-                              : ann.priority === "IMPORTANT"
-                              ? "bg-amber-100 text-amber-800 border-amber-300"
-                              : "bg-slate-100 text-slate-700 border-slate-200"
-                          }`}
-                        >
-                          {ann.priority === "URGENT" && (
-                            <AlertCircle className="w-3 h-3 text-rose-600 flex-shrink-0" />
-                          )}
-                          {ann.priority === "URGENT"
-                            ? `🚨 ${t.priorityUrgent || "URGENT"}`
-                            : ann.priority === "IMPORTANT"
-                            ? `⚡ ${t.priorityImportant || "IMPORTANT"}`
-                            : `📢 ${t.priorityNormal || "NORMAL"}`}
-                        </span>
+                  const isStaffOnly =
+                    ann.audience === "STAFF" || (ann.audience as any) === "TEACHERS";
 
-                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
-                          {ann.audience === "STAFF" || (ann.audience as any) === "TEACHERS"
-                            ? "Staff & Teachers Only"
-                            : "All School"}
-                        </span>
+                  return (
+                    <article
+                      key={ann.id}
+                      className={`p-4 sm:p-5 rounded-2xl border border-l-4 rtl:border-l rtl:border-r-4 transition-colors ${stripeClass} ${
+                        isRead
+                          ? "bg-white/80 border-slate-200/80"
+                          : "bg-white border-emerald-200/90 shadow-2xs"
+                      }`}
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
+                        <div className="space-y-1.5 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {!isRead ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-[#064E3B] border border-emerald-200">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                {isRtl ? "نیا" : "Unread"}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-500 border border-slate-200/80">
+                                <Check className="w-3 h-3" />
+                                {isRtl ? "پڑھا ہوا" : "Read"}
+                              </span>
+                            )}
+
+                            <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${categoryStyles}`}>
+                              {ann.priority === "URGENT" && <AlertCircle className="w-3 h-3 flex-shrink-0" />}
+                              {categoryLabel}
+                            </span>
+
+                            <span className="text-[11px] font-medium text-slate-500">
+                              {isStaffOnly
+                                ? isRtl
+                                  ? "صرف اساتذہ و اسٹاف"
+                                  : "Staff & Teachers"
+                                : isRtl
+                                ? "تمام اسکول"
+                                : "All School"}
+                            </span>
+                          </div>
+
+                          <h3 className={`text-sm sm:text-base font-bold leading-snug ${isRead ? "text-slate-700" : "text-slate-900"}`}>
+                            {ann.title}
+                          </h3>
+                        </div>
+
+                        <time className="text-xs font-medium text-slate-400 tabular-nums whitespace-nowrap flex-shrink-0">
+                          {new Date(ann.created_at).toLocaleDateString(isRtl ? "ur-PK" : "en-PK", {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          })}
+                        </time>
                       </div>
 
-                      <span className="text-[11px] text-slate-400 font-medium">
-                        {new Date(ann.created_at).toLocaleDateString("en-PK", {
-                          day: "numeric",
-                          month: "short",
-                          year: "numeric",
-                        })}
-                      </span>
-                    </div>
+                      <p className={`mt-2.5 text-xs sm:text-sm leading-relaxed whitespace-pre-line ${isRead ? "text-slate-600" : "text-slate-700"}`}>
+                        {ann.content}
+                      </p>
 
-                    <p className="text-xs sm:text-sm text-slate-700 leading-relaxed font-sans whitespace-pre-line">
-                      {ann.content}
-                    </p>
+                      <div className="mt-3.5 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] text-slate-400 font-medium">
+                          {isRtl ? "اسکول انتظامیہ • اٹینڈلکس" : "School Administration • Attendlix"}
+                        </span>
 
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-100 text-[11px] text-slate-500">
-                      <div className="inline-flex items-center gap-1.5 text-emerald-700 font-semibold">
-                        <Check className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
-                        <span>Broadcasted via WhatsApp & Attendlix Portal</span>
+                        {!isRead ? (
+                          <button
+                            type="button"
+                            onClick={() => handleMarkAnnouncementRead(ann.id)}
+                            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-bold text-[#064E3B] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition-colors cursor-pointer"
+                          >
+                            <Check className="w-3.5 h-3.5 flex-shrink-0" />
+                            <span>{isRtl ? "پڑھا ہوا نشان زد کریں" : "Mark as Read"}</span>
+                          </button>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 py-1">
+                            <CheckCheck className="w-3.5 h-3.5 text-emerald-600/70" />
+                            <span>{isRtl ? "پڑھا جا چکا" : "Marked as Read"}</span>
+                          </span>
+                        )}
                       </div>
-                      <span className="text-[10px] text-slate-400 uppercase tracking-wider font-mono">
-                        Ref #{ann.id.slice(0, 8)}
-                      </span>
-                    </div>
-                  </div>
-                ))}
+                    </article>
+                  );
+                })}
+
+                <PaginationControls
+                  currentPage={effectiveAnnouncementPage}
+                  totalItems={filteredAnnouncements.length}
+                  pageSize={ANNOUNCEMENTS_PAGE_SIZE}
+                  onPageChange={setAnnouncementPage}
+                  isRtl={isRtl}
+                />
               </div>
             )}
           </div>

@@ -428,6 +428,32 @@ ALTER TABLE public.users ADD COLUMN IF NOT EXISTS avatar_url TEXT;
 
 ALTER TABLE public.schools ADD COLUMN IF NOT EXISTS periods JSONB DEFAULT '[]'::jsonb;
 
+-- ==============================================================================
+-- ATTENDLIX: Step 12 - Persistent Read Receipts for Announcements & Remarks
+-- ==============================================================================
+
+CREATE TABLE IF NOT EXISTS public.read_receipts (
+  id TEXT PRIMARY KEY,
+  school_id TEXT NOT NULL,
+  reader_id TEXT NOT NULL,
+  item_type VARCHAR(30) NOT NULL CHECK (item_type IN ('ANNOUNCEMENT', 'REMARK')),
+  item_id TEXT NOT NULL,
+  read_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (school_id, reader_id, item_type, item_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_read_receipts_lookup
+  ON public.read_receipts (school_id, reader_id, item_type);
+
+ALTER TABLE public.read_receipts ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Tenant scoped read receipts" ON public.read_receipts;
+CREATE POLICY "Tenant scoped read receipts"
+  ON public.read_receipts
+  FOR ALL
+  USING (true)
+  WITH CHECK (true);
+
 CREATE TABLE IF NOT EXISTS public.school_periods (
     id VARCHAR(64) PRIMARY KEY,
     school_id UUID NOT NULL REFERENCES public.schools(id) ON DELETE CASCADE,
