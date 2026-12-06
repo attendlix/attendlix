@@ -98,6 +98,7 @@ import StaffProfileModal from "@/components/StaffProfileModal";
 import PaginationControls from "@/components/PaginationControls";
 
 const ATTENDANCE_PAGE_SIZE = 10;
+const EXAMS_PAGE_SIZE = 10;
 
 export default function StudentDashboard() {
   const router = useRouter();
@@ -140,10 +141,11 @@ export default function StudentDashboard() {
   const [schoolPeriods, setSchoolPeriods] = useState<SchoolPeriod[]>([]);
   const [selectedDayFilter, setSelectedDayFilter] = useState<DayOfWeek | "ALL">("ALL");
 
-  // Exam Results Filter State
+  // Exam Results Filter & Pagination State
   const [selectedExamFilter, setSelectedExamFilter] = useState<string>("ALL");
   const [schoolSubjects, setSchoolSubjects] = useState<SchoolSubject[]>([]);
   const [selectedSubjectFilter, setSelectedSubjectFilter] = useState<string>("ALL");
+  const [examPage, setExamPage] = useState<number>(1);
 
   // Payment Verification Modal State
   const [paymentModal, setPaymentModal] = useState<{
@@ -464,6 +466,66 @@ export default function StudentDashboard() {
   const totalFeeDue = useMemo(() => {
     return unpaidFeeRecords.reduce((acc, f) => acc + (f.amount || 0), 0);
   }, [unpaidFeeRecords]);
+
+  // ---------------------------------------------------------------------------
+  // EXAM MARKS FILTERING, SUMMARY & PAGINATION (10 ENTRIES PER PAGE)
+  // ---------------------------------------------------------------------------
+  const getExamCategory = (exam: ExamMark) => {
+    if (exam.exam_type === "MID_TERM" || exam.exam_name.toLowerCase().includes("mid")) return "MID_TERM";
+    if (exam.exam_type === "FINAL_TERM" || exam.exam_name.toLowerCase().includes("final")) return "FINAL_TERM";
+    if (exam.exam_type === "MONTHLY_TEST" || exam.exam_name.toLowerCase().includes("monthly")) return "MONTHLY_TEST";
+    return "OTHER";
+  };
+
+  const availableExamSubjects = useMemo(() => {
+    const scoped = schoolSubjects.filter(
+      (s) =>
+        !s.grade_scope ||
+        (currentStudent &&
+          (s.grade_scope === currentStudent.class_id ||
+            s.grade_scope.toLowerCase() === (currentStudent.class_name || "").toLowerCase()))
+    );
+    const seen = new Set(scoped.map((s) => s.name.trim().toLowerCase()));
+    const extra: SchoolSubject[] = [];
+    examMarksList.forEach((m) => {
+      const name = (m.subject || "").trim();
+      const key = name.toLowerCase();
+      if (name && !seen.has(key)) {
+        seen.add(key);
+        extra.push({ id: `exam-subj-${key}`, school_id: m.school_id, name });
+      }
+    });
+    return [...scoped, ...extra];
+  }, [schoolSubjects, currentStudent, examMarksList]);
+
+  const filteredExams = useMemo(() => {
+    return examMarksList.filter((ex) => {
+      const matchesExam =
+        selectedExamFilter === "ALL" || getExamCategory(ex) === selectedExamFilter;
+      const matchesSubject =
+        selectedSubjectFilter === "ALL" ||
+        (ex.subject || "").trim().toLowerCase() === selectedSubjectFilter.trim().toLowerCase();
+      return matchesExam && matchesSubject;
+    });
+  }, [examMarksList, selectedExamFilter, selectedSubjectFilter]);
+
+  const paginatedExams = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredExams.length / EXAMS_PAGE_SIZE));
+    const safePage = Math.min(Math.max(1, examPage), totalPages);
+    const start = (safePage - 1) * EXAMS_PAGE_SIZE;
+    return filteredExams.slice(start, start + EXAMS_PAGE_SIZE);
+  }, [filteredExams, examPage]);
+
+  useEffect(() => {
+    setExamPage(1);
+  }, [selectedExamFilter, selectedSubjectFilter, examMarksList.length]);
+
+  const examTotals = useMemo(() => {
+    const totalPossible = filteredExams.reduce((sum, item) => sum + (Number(item.total_marks) || 0), 0);
+    const totalObtained = filteredExams.reduce((sum, item) => sum + (Number(item.obtained_marks) || 0), 0);
+    const percentage = totalPossible > 0 ? Math.round((totalObtained / totalPossible) * 1000) / 10 : 0;
+    return { totalPossible, totalObtained, percentage };
+  }, [filteredExams]);
 
   const totalViewedHomework = filteredHomeworkList.length;
   const doneViewedHomework = filteredHomeworkList.filter((hw) => completedHwIds.includes(hw.id)).length;
@@ -2230,146 +2292,156 @@ export default function StudentDashboard() {
         )}
 
         {/* ========================================================================= */}
-        {/* TAB 3: EXAM MARKS & TEST RESULTS */}
+        {/* TAB 3: EXAM MARKS & TEST RESULTS (CALM MINIMALIST CARD LAYOUT) */}
         {/* ========================================================================= */}
         {activeTab === "exams" && (() => {
-          const getExamCategory = (exam: ExamMark) => {
-            if (exam.exam_type === "MID_TERM" || exam.exam_name.toLowerCase().includes("mid")) return "MID_TERM";
-            if (exam.exam_type === "FINAL_TERM" || exam.exam_name.toLowerCase().includes("final")) return "FINAL_TERM";
-            if (exam.exam_type === "MONTHLY_TEST" || exam.exam_name.toLowerCase().includes("monthly")) return "MONTHLY_TEST";
-            return "OTHER";
-          };
-
-          const availableExamSubjects = schoolSubjects.filter(
-            (s) =>
-              !s.grade_scope ||
-              (currentStudent &&
-                (s.grade_scope === currentStudent.class_id ||
-                  s.grade_scope.toLowerCase() === (currentStudent.class_name || "").toLowerCase()))
-          );
-
-          const filteredExams = examMarksList.filter((ex) => {
-            const matchesExam =
-              selectedExamFilter === "ALL" || getExamCategory(ex) === selectedExamFilter;
-            const matchesSubject =
-              selectedSubjectFilter === "ALL" ||
-              (ex.subject || "").trim().toLowerCase() === selectedSubjectFilter.trim().toLowerCase();
-            return matchesExam && matchesSubject;
-          });
-
-          const totalPossibleMarks = filteredExams.reduce((sum, item) => sum + (Number(item.total_marks) || 0), 0);
-          const totalObtainedMarks = filteredExams.reduce((sum, item) => sum + (Number(item.obtained_marks) || 0), 0);
-          const overallPercentage = totalPossibleMarks > 0 ? Math.round((totalObtainedMarks / totalPossibleMarks) * 1000) / 10 : 0;
-
           const getGradeDetails = (pct: number) => {
             if (pct >= 80) {
               return {
                 grade: "A+",
-                label: "Outstanding",
-                badgeBg: "bg-emerald-50 text-emerald-700 border-emerald-200",
-                barColor: "bg-emerald-500",
-                statusText: "Passed with Distinction",
+                statusLabel: isRtl ? "امتیازی کامیابی" : "Distinction",
+                textColor: "text-[#064E3B]",
+                badgeBg: "bg-emerald-50 text-[#064E3B] border-emerald-200",
+                barColor: "bg-[#10B981]",
+                dotColor: "bg-[#10B981]",
               };
             }
             if (pct >= 70) {
               return {
                 grade: "A",
-                label: "Excellent",
-                badgeBg: "bg-blue-50 text-blue-700 border-blue-200",
-                barColor: "bg-blue-500",
-                statusText: "Passed with High Merit",
+                statusLabel: isRtl ? "نمایاں کامیابی" : "High Merit",
+                textColor: "text-[#064E3B]",
+                badgeBg: "bg-emerald-50 text-[#064E3B] border-emerald-200",
+                barColor: "bg-[#10B981]",
+                dotColor: "bg-[#10B981]",
               };
             }
             if (pct >= 60) {
               return {
                 grade: "B",
-                label: "Very Good",
-                badgeBg: "bg-amber-50 text-amber-700 border-amber-200",
-                barColor: "bg-amber-500",
-                statusText: "Passed Satisfactorily",
+                statusLabel: isRtl ? "بہت اچھا" : "Very Good",
+                textColor: "text-[#D97706]",
+                badgeBg: "bg-amber-50 text-[#D97706] border-amber-200",
+                barColor: "bg-[#D97706]",
+                dotColor: "bg-[#D97706]",
               };
             }
             if (pct >= 50) {
               return {
                 grade: "C",
-                label: "Satisfactory",
-                badgeBg: "bg-orange-50 text-orange-700 border-orange-200",
-                barColor: "bg-orange-500",
-                statusText: "Passed",
+                statusLabel: isRtl ? "تسلی بخش" : "Satisfactory",
+                textColor: "text-[#D97706]",
+                badgeBg: "bg-amber-50 text-[#D97706] border-amber-200",
+                barColor: "bg-[#D97706]",
+                dotColor: "bg-[#D97706]",
               };
             }
             if (pct >= 40) {
               return {
                 grade: "D",
-                label: "Passing",
-                badgeBg: "bg-purple-50 text-purple-700 border-purple-200",
-                barColor: "bg-purple-500",
-                statusText: "Passed at Border",
+                statusLabel: isRtl ? "کامیاب" : "Passing",
+                textColor: "text-[#DC2626]",
+                badgeBg: "bg-red-50 text-[#DC2626] border-red-200",
+                barColor: "bg-[#DC2626]",
+                dotColor: "bg-[#DC2626]",
               };
             }
             return {
               grade: "F",
-              label: "Needs Improvement",
-              badgeBg: "bg-rose-50 text-rose-700 border-rose-200",
-              barColor: "bg-rose-500",
-              statusText: "Academic Support Required",
+              statusLabel: isRtl ? "توجہ کی ضرورت" : "Needs Support",
+              textColor: "text-[#DC2626]",
+              badgeBg: "bg-red-50 text-[#DC2626] border-red-200",
+              barColor: "bg-[#DC2626]",
+              dotColor: "bg-[#DC2626]",
             };
           };
 
           const getExamCategoryLabel = (cat: string) => {
-            if (cat === "MID_TERM") return t.midTerm || (isRtl ? "ششماہی امتحان" : "Mid-Term Exam");
-            if (cat === "FINAL_TERM") return t.finalTerm || (isRtl ? "سالانہ امتحان" : "Final Term");
-            if (cat === "MONTHLY_TEST") return t.monthlyTests || (isRtl ? "ماہانہ ٹیسٹ" : "Monthly Test");
+            if (cat === "MID_TERM") return isRtl ? "ششماہی امتحان" : "Mid-Term";
+            if (cat === "FINAL_TERM") return isRtl ? "سالانہ امتحان" : "Final Term";
+            if (cat === "MONTHLY_TEST") return isRtl ? "ماہانہ ٹیسٹ" : "Monthly Test";
             return isRtl ? "ٹیسٹ" : "Assessment";
           };
 
-          const groupedExams = filteredExams.reduce<
-            { examName: string; category: string; items: ExamMark[]; obtained: number; total: number }[]
-          >((acc, item) => {
-            const existing = acc.find((g) => g.examName === item.exam_name);
-            const obt = Number(item.obtained_marks) || 0;
-            const tot = Number(item.total_marks) || 0;
-            if (existing) {
-              existing.items.push(item);
-              existing.obtained += obt;
-              existing.total += tot;
-            } else {
-              acc.push({
-                examName: item.exam_name,
-                category: getExamCategory(item),
-                items: [item],
-                obtained: obt,
-                total: tot,
-              });
-            }
-            return acc;
-          }, []);
-
-          const overallGrade = getGradeDetails(overallPercentage);
+          const overallGrade = getGradeDetails(examTotals.percentage);
 
           return (
-            <div className="space-y-4 sm:space-y-6">
-              {/* Header + Filter Bar */}
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="space-y-4">
+              {/* 1. Clean Editorial Page Header */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                  <h3 className="font-bold text-slate-900 text-base sm:text-lg flex items-center gap-2">
-                    <Award className="w-5 h-5 text-emerald-600" />
-                    <span>{t.examResults || "Test & Examination Results"}</span>
-                  </h3>
-                  <p className="text-xs text-slate-500">
+                  <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
+                    <Award className="w-5 h-5 text-[#064E3B] flex-shrink-0" />
+                    <span>{t.examResults || "Exam & Test Results"}</span>
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {currentStudent?.name || "Student"} • {currentStudent?.class_name || "Grade 8"} •{" "}
                     {isRtl
-                      ? "اساتذہ کے تصدیق شدہ امتحانی نمبر، گریڈ اور تعلیمی مشاہدات۔"
-                      : "Official verified marks and academic remarks recorded by class teachers."}
+                      ? `سیکشن ${currentStudent?.section || "A"}`
+                      : `Section ${currentStudent?.section || "A"}`}{" "}
+                    • {isRtl ? `رول #${currentStudent?.roll_no || "01"}` : `Roll #${currentStudent?.roll_no || "01"}`}
                   </p>
                 </div>
+              </div>
 
-                {/* Exam Type & Subject Filter Controls */}
-                <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full lg:w-auto">
-                  {/* Exam Type Selector (Horizontal scroll pills) */}
-                  <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap scrollbar-none py-1 flex-1 sm:flex-initial">
+              {/* 2. Crisp, Airy Summary Strip */}
+              <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 sm:p-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-5 sm:gap-7 flex-wrap">
+                    <div>
+                      <div className="text-[11px] font-semibold text-slate-500">
+                        {t.totalMarks || "Total Marks"}
+                      </div>
+                      <div dir="ltr" className="text-xl sm:text-2xl font-extrabold text-slate-900 tabular-nums mt-0.5">
+                        {examTotals.totalObtained}{" "}
+                        <span className="text-sm font-semibold text-slate-400">/ {examTotals.totalPossible}</span>
+                      </div>
+                    </div>
+
+                    <div className="hidden sm:block w-px h-9 bg-slate-200/80" aria-hidden="true" />
+
+                    <div>
+                      <div className="text-[11px] font-semibold text-slate-500">
+                        {isRtl ? "فیصد" : "Percentage"}
+                      </div>
+                      <div
+                        dir="ltr"
+                        className={`text-xl sm:text-2xl font-extrabold tabular-nums mt-0.5 ${overallGrade.textColor}`}
+                      >
+                        {examTotals.percentage}%
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 self-start sm:self-center">
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border ${overallGrade.badgeBg}`}
+                    >
+                      <span className={`w-2 h-2 rounded-full flex-shrink-0 ${overallGrade.dotColor}`} />
+                      <span>
+                        {isRtl ? `گریڈ ${overallGrade.grade}` : `Grade ${overallGrade.grade}`} •{" "}
+                        {overallGrade.statusLabel}
+                      </span>
+                    </span>
+                  </div>
+                </div>
+
+                <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden mt-3.5">
+                  <div
+                    className={`h-full rounded-full ${overallGrade.barColor}`}
+                    style={{ width: `${Math.min(100, examTotals.percentage)}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* 3. Single Clean Filter Bar (Exam Type Pills + Subject Dropdown) */}
+              <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  {/* Left: Compact Exam Type Pills */}
+                  <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none py-0.5">
                     {[
                       { id: "ALL", label: t.allExams || "All Exams" },
-                      { id: "MID_TERM", label: t.midTerm || "Mid-Term Exam" },
+                      { id: "MID_TERM", label: isRtl ? "ششماہی" : "Mid-Term" },
                       { id: "MONTHLY_TEST", label: t.monthlyTests || "Monthly Tests" },
                       { id: "FINAL_TERM", label: t.finalTerm || "Final Term" },
                     ].map((tab) => {
@@ -2382,21 +2454,22 @@ export default function StudentDashboard() {
                         return matchesTab && matchesSub;
                       }).length;
                       const isActive = selectedExamFilter === tab.id;
+
                       return (
                         <button
                           key={tab.id}
                           type="button"
                           onClick={() => setSelectedExamFilter(tab.id)}
-                          className={`px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5 flex-shrink-0 cursor-pointer ${
+                          className={`px-3.5 py-2 min-h-[44px] rounded-xl text-xs whitespace-nowrap inline-flex items-center gap-1.5 flex-shrink-0 transition-colors cursor-pointer ${
                             isActive
-                              ? "bg-slate-900 text-white shadow-2xs"
-                              : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
+                              ? "bg-[#064E3B] text-white font-bold shadow-2xs"
+                              : "bg-slate-100 text-slate-700 hover:bg-slate-200/80 font-semibold"
                           }`}
                         >
                           <span>{tab.label}</span>
                           <span
-                            className={`px-1.5 py-0.5 rounded-full text-[10px] ${
-                              isActive ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
+                            className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums ${
+                              isActive ? "bg-white/20 text-white" : "bg-white text-slate-500"
                             }`}
                           >
                             {count}
@@ -2406,224 +2479,159 @@ export default function StudentDashboard() {
                     })}
                   </div>
 
-                  {/* Subject Dropdown */}
-                  <div className="relative flex-shrink-0">
-                    <select
-                      value={selectedSubjectFilter}
-                      onChange={(e) => setSelectedSubjectFilter(e.target.value)}
-                      aria-label={isRtl ? "مضمون کے لحاظ سے فلٹر کریں" : "Filter by subject"}
-                      className="w-full sm:w-48 appearance-none ps-3.5 pe-8 py-2 min-h-[44px] text-xs font-bold bg-white hover:bg-slate-50 text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20 transition-all cursor-pointer shadow-2xs"
-                    >
-                      <option value="ALL">{isRtl ? "تمام مضامین" : "All Subjects"}</option>
-                      {availableExamSubjects.map((subj) => (
-                        <option key={subj.id} value={subj.name}>
-                          {subj.name}{subj.code ? ` (${subj.code})` : ""}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 rtl:right-auto rtl:left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  </div>
-                </div>
-              </div>
-
-              {/* Aggregate Performance Summary Card */}
-              <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white shadow-md space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-700/60 pb-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-                      <TrendingUp className="w-5 h-5" />
+                  {/* Right: Subject Dropdown + Subtle Result Count */}
+                  <div className="flex items-center justify-between sm:justify-end gap-2.5 flex-shrink-0">
+                    <div className="relative flex-1 sm:flex-initial">
+                      <select
+                        value={selectedSubjectFilter}
+                        onChange={(e) => setSelectedSubjectFilter(e.target.value)}
+                        aria-label={isRtl ? "مضمون کے لحاظ سے فلٹر کریں" : "Filter by subject"}
+                        className="w-full sm:w-48 appearance-none ps-3.5 pe-9 py-2 min-h-[44px] text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20 transition-colors cursor-pointer"
+                      >
+                        <option value="ALL">{isRtl ? "تمام مضامین" : "All Subjects"}</option>
+                        {availableExamSubjects.map((subj) => (
+                          <option key={subj.id} value={subj.name}>
+                            {subj.name}
+                            {subj.code ? ` (${subj.code})` : ""}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-3 rtl:right-auto rtl:left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     </div>
-                    <div>
-                      <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                        {t.performanceSummary || "Performance Overview"}
-                      </div>
-                      <div className="text-sm sm:text-base font-bold text-white flex flex-wrap items-center gap-2">
-                        <span>{currentStudent?.name || "Student"}</span>
-                        <span className="text-xs text-slate-400 font-normal">
-                          • Roll #{currentStudent?.roll_no || "01"} • {currentStudent?.class_name || "Grade 8"} ({currentStudent?.section || "A"})
-                        </span>
-                      </div>
-                    </div>
-                  </div>
 
-                  <div className="flex items-center gap-2 self-start sm:self-auto">
-                    <span className="px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-bold flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>{overallGrade.statusText}</span>
-                    </span>
-                  </div>
-                </div>
-
-                {/* 3 Metric Pillars: Total Score, Overall %, Grade */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-                  {/* Metric 1: Total Marks */}
-                  <div className="p-3.5 rounded-xl bg-white/5 border border-white/10 space-y-1">
-                    <span className="text-[11px] font-semibold text-slate-400 uppercase">
-                      {t.totalMarks || "Total Marks"}
-                    </span>
-                    <div className="text-2xl sm:text-3xl font-extrabold text-white">
-                      {totalObtainedMarks}{" "}
-                      <span className="text-xs sm:text-sm font-normal text-slate-400">
-                        / {totalPossibleMarks}
+                    <div className="flex items-center gap-2 text-xs text-slate-500 font-medium whitespace-nowrap">
+                      <span className="tabular-nums">
+                        {filteredExams.length}{" "}
+                        {isRtl
+                          ? filteredExams.length === 1
+                            ? "نتیجہ"
+                            : "نتائج"
+                          : filteredExams.length === 1
+                          ? "result"
+                          : "results"}
                       </span>
-                    </div>
-                    <div className="text-[11px] text-slate-400">
-                      {isRtl
-                        ? `${filteredExams.length} مضامین کا مجموعہ`
-                        : `Aggregated across ${filteredExams.length} subjects`}
-                    </div>
-                  </div>
-
-                  {/* Metric 2: Overall Percentage */}
-                  <div className="p-3.5 rounded-xl bg-white/5 border border-white/10 space-y-1">
-                    <span className="text-[11px] font-semibold text-slate-400 uppercase">
-                      {t.overallPercentage || "Overall Percentage"}
-                    </span>
-                    <div className="text-2xl sm:text-3xl font-extrabold text-emerald-400">
-                      {overallPercentage}%
-                    </div>
-                    <div className="w-full bg-white/10 rounded-full h-1.5 overflow-hidden mt-1.5">
-                      <div
-                        className={`h-full ${overallGrade.barColor} transition-all duration-500`}
-                        style={{ width: `${Math.min(100, overallPercentage)}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Metric 3: Overall Grade */}
-                  <div className="p-3.5 rounded-xl bg-white/5 border border-white/10 space-y-1">
-                    <span className="text-[11px] font-semibold text-slate-400 uppercase">
-                      {t.overallGrade || "Overall Grade"}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <span className="text-2xl sm:text-3xl font-black text-white">
-                        Grade {overallGrade.grade}
-                      </span>
-                      <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-white/10 text-slate-200">
-                        {overallGrade.label}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-slate-400">
-                      {isRtl ? "سرکاری گریڈنگ اسکیل (80%+ A+)" : "Official grading scale (80%+ is Grade A+)"}
+                      {(selectedExamFilter !== "ALL" || selectedSubjectFilter !== "ALL") && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedExamFilter("ALL");
+                            setSelectedSubjectFilter("ALL");
+                          }}
+                          className="text-xs font-semibold text-[#064E3B] hover:underline cursor-pointer px-1.5 py-1 min-h-[36px]"
+                        >
+                          {isRtl ? "صاف کریں" : "Reset"}
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Grouped Subject Results */}
+              {/* 4. Minimalist Horizontal Subject Result Cards (10 Entries per Page) */}
               {filteredExams.length === 0 ? (
-                <div className="p-8 sm:p-12 text-center bg-white rounded-2xl border border-slate-200 shadow-2xs space-y-3">
-                  <FileText className="w-8 h-8 text-slate-300 mx-auto" />
-                  <div className="text-sm font-bold text-slate-700">
-                    {isRtl ? "اس فلٹر کے لیے کوئی امتحانی ریکارڈ نہیں ملا" : "No exam marks found for this filter"}
+                <div className="p-10 sm:p-12 text-center bg-white rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
+                  <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-100 text-[#064E3B] mx-auto flex items-center justify-center">
+                    <FileText className="w-5 h-5" />
                   </div>
-                  <p className="text-xs text-slate-500">
-                    {isRtl
-                      ? "دوسرا امتحان یا مضمون منتخب کریں یا تمام نتائج دیکھیں۔"
-                      : "Try selecting another exam category, subject, or reset filters."}
-                  </p>
+                  <div>
+                    <h4 className="text-sm font-bold text-slate-900">
+                      {isRtl ? "اس فلٹر کے لیے کوئی امتحانی ریکارڈ نہیں ملا" : "No Exam Marks Found"}
+                    </h4>
+                    <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto leading-relaxed">
+                      {isRtl
+                        ? "دوسرا امتحان یا مضمون منتخب کریں یا تمام نتائج دیکھیں۔"
+                        : "Try selecting another exam category, subject, or view all results."}
+                    </p>
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
                       setSelectedExamFilter("ALL");
                       setSelectedSubjectFilter("ALL");
                     }}
-                    className="px-4 py-2 min-h-[44px] rounded-xl bg-slate-900 text-white font-semibold text-xs shadow-2xs cursor-pointer"
+                    className="inline-flex items-center justify-center px-4 py-2 min-h-[44px] rounded-xl bg-[#064E3B] hover:bg-[#053E2F] text-white font-semibold text-xs shadow-2xs transition-colors cursor-pointer"
                   >
                     {isRtl ? "تمام نتائج دکھائیں" : t.allExams || "Show All Exams"}
                   </button>
                 </div>
               ) : (
-                <div className="space-y-6">
-                  {groupedExams.map((group) => {
-                    const groupPct = group.total > 0 ? Math.round((group.obtained / group.total) * 1000) / 10 : 0;
-                    const groupGrade = getGradeDetails(groupPct);
+                <div className="space-y-2.5">
+                  {paginatedExams.map((res) => {
+                    const totalM = Number(res.total_marks) || 0;
+                    const obtM = Number(res.obtained_marks) || 0;
+                    const pct = totalM > 0 ? Math.round((obtM / totalM) * 100) : 0;
+                    const gradeDetails = getGradeDetails(pct);
+                    const remarkText = cleanRemarkText(res.remarks);
+                    const catLabel = getExamCategoryLabel(getExamCategory(res));
 
                     return (
-                      <div key={group.examName} className="space-y-3">
-                        {/* Group Section Header */}
-                        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <h4 className="font-extrabold text-slate-900 text-sm">{group.examName}</h4>
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                              {getExamCategoryLabel(group.category)}
-                            </span>
-                            <span className="text-xs text-slate-400 font-medium">
-                              ({group.items.length} {group.items.length === 1 ? "subject" : "subjects"})
-                            </span>
+                      <div
+                        key={res.id}
+                        className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs px-4 py-3.5 sm:px-5 sm:py-4 space-y-2.5"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          {/* Left: Subject Title + Exam Name / Term Badge */}
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-900 text-sm sm:text-[15px] tracking-tight truncate">
+                              {res.subject}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                              <span className="text-xs text-slate-500 font-medium truncate">
+                                {res.exam_name}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-semibold whitespace-nowrap">
+                                {catLabel}
+                              </span>
+                            </div>
                           </div>
-                          <div className="text-xs font-bold text-slate-700 flex items-center gap-2">
-                            <span className="font-mono text-slate-500">
-                              {group.obtained}/{group.total}
+
+                          {/* Right: Score + Percentage & Grade Pill */}
+                          <div className="flex items-center justify-between sm:justify-end gap-2.5 flex-shrink-0">
+                            <span
+                              dir="ltr"
+                              className="font-mono text-sm font-bold text-slate-900 tabular-nums whitespace-nowrap"
+                            >
+                              {obtM} <span className="text-slate-400 font-semibold">/ {totalM}</span>
                             </span>
-                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${groupGrade.badgeBg}`}>
-                              {groupPct}% • {groupGrade.grade}
+                            <span
+                              dir="ltr"
+                              className={`px-2.5 py-0.5 rounded-full text-xs font-bold border whitespace-nowrap tabular-nums ${gradeDetails.badgeBg}`}
+                            >
+                              {pct}% • {gradeDetails.grade}
                             </span>
                           </div>
                         </div>
 
-                        {/* Tight, Scannable Subject Cards */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                          {group.items.map((res) => {
-                            const totalM = Number(res.total_marks) || 0;
-                            const obtM = Number(res.obtained_marks) || 0;
-                            const pct = totalM > 0 ? Math.round((obtM / totalM) * 100) : 0;
-                            const gradeDetails = getGradeDetails(pct);
-                            const remarkText = cleanRemarkText(res.remarks);
-
-                            return (
-                              <div
-                                key={res.id}
-                                className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs hover:border-slate-300 transition-all space-y-2.5"
-                              >
-                                {/* Row 1: Subject + Exam Type & Grade Pill */}
-                                <div className="flex items-start justify-between gap-3">
-                                  <div className="min-w-0">
-                                    <div className="font-extrabold text-slate-900 text-sm sm:text-base truncate">
-                                      {res.subject}
-                                    </div>
-                                    <div className="text-[11px] text-slate-500 mt-0.5 truncate">
-                                      {res.exam_name}
-                                    </div>
-                                  </div>
-
-                                  <div className="flex items-center gap-2 flex-shrink-0">
-                                    <div className="text-end">
-                                      <span className="font-extrabold text-slate-900 text-sm font-mono">
-                                        {obtM}/{totalM}
-                                      </span>
-                                    </div>
-                                    <span
-                                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold border whitespace-nowrap ${gradeDetails.badgeBg}`}
-                                    >
-                                      {pct}% • {gradeDetails.grade}
-                                    </span>
-                                  </div>
-                                </div>
-
-                                {/* Row 2: Clean Progress Bar */}
-                                <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
-                                  <div
-                                    className={`h-full ${gradeDetails.barColor} rounded-full transition-all duration-500`}
-                                    style={{ width: `${Math.min(100, pct)}%` }}
-                                  />
-                                </div>
-
-                                {/* Row 3: Optional Teacher Remark (Hidden if empty) */}
-                                {remarkText && (
-                                  <p className="text-xs text-slate-600 leading-relaxed pt-1 border-t border-slate-100">
-                                    “{remarkText}”
-                                  </p>
-                                )}
-                              </div>
-                            );
-                          })}
+                        {/* Thin Horizontal Score Bar */}
+                        <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${gradeDetails.barColor}`}
+                            style={{ width: `${Math.min(100, pct)}%` }}
+                          />
                         </div>
+
+                        {/* Optional Teacher Remark (Hidden if empty; supports EN & Urdu naturally) */}
+                        {remarkText && (
+                          <p
+                            dir="auto"
+                            className="text-xs text-slate-600 border-t border-slate-100 pt-2 leading-relaxed"
+                          >
+                            {remarkText}
+                          </p>
+                        )}
                       </div>
                     );
                   })}
                 </div>
               )}
+
+              <PaginationControls
+                currentPage={examPage}
+                totalItems={filteredExams.length}
+                pageSize={EXAMS_PAGE_SIZE}
+                onPageChange={setExamPage}
+                isRtl={isRtl}
+              />
             </div>
           );
         })()}
