@@ -77,6 +77,7 @@ export interface Student {
   monthly_fee?: number; // Per-student custom fee (scholarships/discounts)
   avatar_url?: string;
   status: AccountStatus;
+  status_note?: string;
   created_at: string;
 }
 

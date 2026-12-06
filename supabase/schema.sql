@@ -484,6 +484,9 @@ ALTER TABLE public.attendance ADD COLUMN IF NOT EXISTS remarks TEXT;
 -- Step 13: Centralized School Subjects Directory
 ALTER TABLE public.schools ADD COLUMN IF NOT EXISTS subjects JSONB DEFAULT '[]'::jsonb;
 
+-- Step 14: Student Status Note Support
+ALTER TABLE public.students ADD COLUMN IF NOT EXISTS status_note TEXT;
+
 CREATE TABLE IF NOT EXISTS public.school_subjects (
     id VARCHAR(64) PRIMARY KEY,
     school_id UUID NOT NULL REFERENCES public.schools(id) ON DELETE CASCADE,

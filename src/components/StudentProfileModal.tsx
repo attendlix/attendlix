@@ -352,6 +352,14 @@ export default function StudentProfileModal({
                   <span>{schoolName}</span>
                 </div>
               </div>
+
+              {(student.status === "INACTIVE" || student.status === "SUSPENDED") &&
+                student.status_note && (
+                  <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-black/25 border border-white/15 text-[11px] text-amber-200">
+                    <span className="font-bold uppercase text-[10px]">Note:</span>
+                    <span>{student.status_note}</span>
+                  </div>
+                )}
             </div>
           </div>
         </div>

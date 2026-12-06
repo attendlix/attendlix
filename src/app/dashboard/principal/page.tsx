@@ -116,6 +116,7 @@ import {
   updateStaffStatus,
   deleteStaffMember,
   updateStudentStatus,
+  bulkUpdateStudentStatus,
   deleteStudent,
   deleteAnnouncement,
   getDailyAttendance,
@@ -320,9 +321,11 @@ export default function PrincipalDashboard() {
   // Class Profile, Edit Class, Delete Guard & Student Roster Management States
   const [selectedClassProfileId, setSelectedClassProfileId] = useState<string | null>(null);
   const [classRosterSearchQuery, setClassRosterSearchQuery] = useState("");
+  const [classRosterStatusFilter, setClassRosterStatusFilter] = useState<"ALL" | AccountStatus>("ALL");
   const [classRosterPage, setClassRosterPage] = useState(1);
   const [selectedRosterIds, setSelectedRosterIds] = useState<string[]>([]);
   const [rosterBulkTargetClassId, setRosterBulkTargetClassId] = useState("");
+  const [rosterBulkStatusTarget, setRosterBulkStatusTarget] = useState<AccountStatus>("ACTIVE");
   const [editingClassModal, setEditingClassModal] = useState<{
     id: string;
     name: string;
@@ -340,6 +343,8 @@ export default function PrincipalDashboard() {
     roll_no: string;
     parent_whatsapp: string;
     monthly_fee: number;
+    status: AccountStatus;
+    status_note: string;
   } | null>(null);
   const [editStudentError, setEditStudentError] = useState<string | null>(null);
   const [transferStudentModal, setTransferStudentModal] = useState<{
@@ -776,15 +781,19 @@ export default function PrincipalDashboard() {
 
   const filteredClassRoster = useMemo(() => {
     const q = classRosterSearchQuery.trim().toLowerCase();
-    if (!q) return classProfileAllStudents;
-    return classProfileAllStudents.filter(
-      (s) =>
+    return classProfileAllStudents.filter((s) => {
+      const effectiveStatus: AccountStatus = (s.status as AccountStatus) || "ACTIVE";
+      const matchesStatus =
+        classRosterStatusFilter === "ALL" || effectiveStatus === classRosterStatusFilter;
+      const matchesQuery =
+        !q ||
         s.name.toLowerCase().includes(q) ||
         (s.roll_no || "").toLowerCase().includes(q) ||
         (s.student_id || "").toLowerCase().includes(q) ||
-        (s.parent_whatsapp || "").toLowerCase().includes(q)
-    );
-  }, [classProfileAllStudents, classRosterSearchQuery]);
+        (s.parent_whatsapp || "").toLowerCase().includes(q);
+      return matchesStatus && matchesQuery;
+    });
+  }, [classProfileAllStudents, classRosterSearchQuery, classRosterStatusFilter]);
 
   const paginatedClassRoster = useMemo(() => {
     const start = (classRosterPage - 1) * PAGE_SIZE;
@@ -793,7 +802,7 @@ export default function PrincipalDashboard() {
 
   useEffect(() => {
     setClassRosterPage(1);
-  }, [classRosterSearchQuery, selectedClassProfileId]);
+  }, [classRosterSearchQuery, classRosterStatusFilter, selectedClassProfileId]);
 
   useEffect(() => {
     setStaffMgmtPage(1);
@@ -1801,8 +1810,10 @@ export default function PrincipalDashboard() {
   const openClassProfile = (cls: SchoolClass) => {
     setSelectedClassProfileId(cls.id);
     setClassRosterSearchQuery("");
+    setClassRosterStatusFilter("ALL");
     setClassRosterPage(1);
     setSelectedRosterIds([]);
+    setRosterBulkStatusTarget("ACTIVE");
     const otherClasses = classesList.filter((c) => c.id !== cls.id);
     setRosterBulkTargetClassId(otherClasses[0]?.id || "");
   };
@@ -1883,6 +1894,8 @@ export default function PrincipalDashboard() {
       roll_no: st.roll_no,
       parent_whatsapp: st.parent_whatsapp || "",
       monthly_fee: typeof st.monthly_fee === "number" ? st.monthly_fee : 4500,
+      status: (st.status as AccountStatus) || "ACTIVE",
+      status_note: st.status_note || "",
     });
   };
 
@@ -1896,6 +1909,8 @@ export default function PrincipalDashboard() {
       roll_no: editingStudentModal.roll_no,
       parent_whatsapp: editingStudentModal.parent_whatsapp,
       monthly_fee: Number(editingStudentModal.monthly_fee) || 0,
+      status: editingStudentModal.status,
+      status_note: editingStudentModal.status_note,
     });
     if (!res.success || !res.student) {
       setEditStudentError(res.error || "Unable to update student record.");
@@ -1905,11 +1920,20 @@ export default function PrincipalDashboard() {
     if (selectedStudentForProfile?.id === res.student.id) {
       setSelectedStudentForProfile(res.student);
     }
+    notify({
+      title: "Student Profile Updated",
+      title_ur: "طالب علم کا پروفائل اپ ڈیٹ ہو گیا",
+      message: `${res.student.name} (Roll #${res.student.roll_no}) updated — Status: ${res.student.status || "ACTIVE"}.`,
+      message_ur: `${res.student.name} کی معلومات اور اسٹیٹس محفوظ کر دیا گیا۔`,
+      type: "SUCCESS",
+      category: "ADMISSION",
+      target_role: "PRINCIPAL",
+    });
     setClassActionNotice({
       type: "success",
       message: isRtl
-        ? `✓ ${res.student.name} کی معلومات اپ ڈیٹ ہو گئیں۔`
-        : `✓ Updated profile details for ${res.student.name} (Roll #${res.student.roll_no}).`,
+        ? `✓ ${res.student.name} کی معلومات اور اسٹیٹس اپ ڈیٹ ہو گئیں۔`
+        : `✓ Updated ${res.student.name} (Roll #${res.student.roll_no}) — Status: ${res.student.status || "ACTIVE"}.`,
     });
     setTimeout(() => setClassActionNotice(null), 4000);
     setEditingStudentModal(null);
@@ -1999,6 +2023,69 @@ export default function PrincipalDashboard() {
       setSelectedRosterIds([]);
       refreshAll();
     }
+  };
+
+  const handleRosterBulkStatusUpdate = (nextStatus: AccountStatus) => {
+    if (!currentUser || selectedRosterIds.length === 0) return;
+    const res = bulkUpdateStudentStatus(currentUser.school_id, selectedRosterIds, nextStatus);
+    if (res.success) {
+      const statusLabel =
+        nextStatus === "ACTIVE"
+          ? isRtl
+            ? "فعال"
+            : "Active"
+          : nextStatus === "SUSPENDED"
+          ? isRtl
+            ? "معطل"
+            : "Suspended"
+          : isRtl
+          ? "غیر فعال"
+          : "Inactive";
+      notify({
+        title: "Student Statuses Updated",
+        title_ur: "طلباء کا اسٹیٹس اپ ڈیٹ ہو گیا",
+        message: `${res.updatedCount} student(s) set to ${nextStatus}.`,
+        message_ur: `${res.updatedCount} طلباء کا اسٹیٹس ${statusLabel} کر دیا گیا۔`,
+        type: nextStatus === "ACTIVE" ? "SUCCESS" : "WARNING",
+        category: "ADMISSION",
+        target_role: "PRINCIPAL",
+      });
+      setClassActionNotice({
+        type: "success",
+        message: isRtl
+          ? `✓ ${res.updatedCount} طلباء کا اسٹیٹس "${statusLabel}" پر سیٹ کر دیا گیا۔`
+          : `✓ Updated ${res.updatedCount} student(s) to ${statusLabel}.`,
+      });
+      setTimeout(() => setClassActionNotice(null), 5000);
+      setSelectedRosterIds([]);
+      refreshAll();
+    }
+  };
+
+  const renderRosterStudentStatusBadge = (status?: AccountStatus) => {
+    const val: AccountStatus = (status as AccountStatus) || "ACTIVE";
+    if (val === "SUSPENDED") {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap">
+          <span className="w-1.5 h-1.5 rounded-full bg-rose-500 flex-shrink-0" />
+          <span>{isRtl ? "معطل" : "Suspended"}</span>
+        </span>
+      );
+    }
+    if (val === "INACTIVE") {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-500 flex-shrink-0" />
+          <span>{isRtl ? "غیر فعال" : "Inactive"}</span>
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0" />
+        <span>{isRtl ? "فعال" : "Active"}</span>
+      </span>
+    );
   };
 
   const handleAddStaff = (e: React.FormEvent) => {
@@ -7443,33 +7530,56 @@ export default function PrincipalDashboard() {
 
               {/* Scrollable Body */}
               <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
-                {/* Roster Search Bar */}
-                <div className="bg-white p-3 sm:p-3.5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                  <div className="relative flex-1 max-w-md">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3 rtl:left-auto rtl:right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={classRosterSearchQuery}
-                      onChange={(e) => setClassRosterSearchQuery(e.target.value)}
-                      placeholder={
-                        isRtl
-                          ? "نام، رول نمبر، آئی ڈی یا والدین کا نمبر تلاش کریں..."
-                          : "Search roster by name, roll #, ID, or parent phone..."
-                      }
-                      className="w-full ps-9 pe-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20 min-h-[44px]"
-                    />
-                    {classRosterSearchQuery && (
-                      <button
-                        type="button"
-                        onClick={() => setClassRosterSearchQuery("")}
-                        className="absolute right-2 rtl:right-auto rtl:left-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-xs text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
-                      >
-                        ✕
-                      </button>
-                    )}
+                {/* Roster Search & Status Filter Bar */}
+                <div className="bg-white p-3 sm:p-3.5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1">
+                    <div className="relative flex-1 max-w-md">
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3 rtl:left-auto rtl:right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={classRosterSearchQuery}
+                        onChange={(e) => setClassRosterSearchQuery(e.target.value)}
+                        placeholder={
+                          isRtl
+                            ? "نام، رول نمبر، آئی ڈی یا والدین کا نمبر تلاش کریں..."
+                            : "Search roster by name, roll #, ID, or parent phone..."
+                        }
+                        className="w-full ps-9 pe-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20 min-h-[44px]"
+                      />
+                      {classRosterSearchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setClassRosterSearchQuery("")}
+                          className="absolute right-2 rtl:right-auto rtl:left-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-xs text-slate-400 hover:text-slate-700 font-bold cursor-pointer"
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Compact Status Filter */}
+                    <select
+                      value={classRosterStatusFilter}
+                      onChange={(e) => setClassRosterStatusFilter(e.target.value as "ALL" | AccountStatus)}
+                      aria-label={isRtl ? "طالب علم اسٹیٹس فلٹر" : "Filter roster by student status"}
+                      className="px-3.5 py-2 min-h-[44px] rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20 cursor-pointer sm:w-44"
+                    >
+                      <option value="ALL">
+                        {isRtl ? `تمام اسٹیٹس (${classProfileAllStudents.length})` : `All Statuses (${classProfileAllStudents.length})`}
+                      </option>
+                      <option value="ACTIVE">
+                        {isRtl ? "فعال (Active)" : "Active"}
+                      </option>
+                      <option value="INACTIVE">
+                        {isRtl ? "غیر فعال (Inactive)" : "Inactive"}
+                      </option>
+                      <option value="SUSPENDED">
+                        {isRtl ? "معطل (Suspended)" : "Suspended"}
+                      </option>
+                    </select>
                   </div>
 
-                  <div className="flex items-center gap-3 text-xs font-semibold text-slate-500">
+                  <div className="flex items-center justify-between sm:justify-end gap-3 text-xs font-semibold text-slate-500">
                     {paginatedClassRoster.length > 0 && (
                       <button
                         type="button"
@@ -7499,55 +7609,75 @@ export default function PrincipalDashboard() {
                   </div>
                 </div>
 
-                {/* Bulk Transfer Strip (Visible when >= 1 student selected) */}
+                {/* Bulk Action Bar: Transfer Selected + Set Status */}
                 {selectedRosterIds.length > 0 && (
-                  <div className="p-3.5 sm:p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="p-3.5 sm:p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
                     <div className="text-xs font-bold text-[#064E3B] flex items-center gap-2">
                       <CheckCircle2 className="w-4 h-4 text-[#064E3B] flex-shrink-0" />
                       <span>
                         {isRtl
-                          ? `${selectedRosterIds.length} طلبہ منتقلی کے لیے منتخب`
-                          : `${selectedRosterIds.length} student(s) selected for bulk transfer`}
+                          ? `${selectedRosterIds.length} طلبہ منتخب`
+                          : `${selectedRosterIds.length} student(s) selected`}
                       </span>
                     </div>
 
-                    {otherTargetClasses.length === 0 ? (
-                      <span className="text-xs text-amber-800 font-semibold">
-                        {isRtl
-                          ? "منتقلی کے لیے کوئی دوسری کلاس دستیاب نہیں ہے۔"
-                          : "Create another class/section first to transfer students."}
-                      </span>
-                    ) : (
-                      <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {/* Bulk Set Status Control */}
+                      <div className="flex items-center gap-1.5 bg-white/80 p-1 rounded-xl border border-emerald-200">
                         <select
-                          value={rosterBulkTargetClassId}
-                          onChange={(e) => setRosterBulkTargetClassId(e.target.value)}
-                          className="px-3 py-2 min-h-[44px] rounded-xl border border-emerald-300 bg-white text-xs font-bold text-slate-800 cursor-pointer"
+                          value={rosterBulkStatusTarget}
+                          onChange={(e) => setRosterBulkStatusTarget(e.target.value as AccountStatus)}
+                          aria-label={isRtl ? "اجتماعی اسٹیٹس منتخب کریں" : "Select status for selected students"}
+                          className="px-2.5 py-2 min-h-[44px] rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-800 cursor-pointer"
                         >
-                          {otherTargetClasses.map((cls) => (
-                            <option key={cls.id} value={cls.id}>
-                              {cls.name} ({cls.section})
-                            </option>
-                          ))}
+                          <option value="ACTIVE">{isRtl ? "فعال (Active)" : "Active"}</option>
+                          <option value="INACTIVE">{isRtl ? "غیر فعال (Inactive)" : "Inactive"}</option>
+                          <option value="SUSPENDED">{isRtl ? "معطل (Suspended)" : "Suspended"}</option>
                         </select>
                         <button
                           type="button"
-                          onClick={handleRosterBulkTransfer}
-                          disabled={!rosterBulkTargetClassId}
-                          className="px-4 py-2 min-h-[44px] rounded-xl bg-[#064E3B] hover:bg-[#053D2E] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                          onClick={() => handleRosterBulkStatusUpdate(rosterBulkStatusTarget)}
+                          className="px-3.5 py-2 min-h-[44px] rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
                         >
-                          <ArrowRightLeft className="w-3.5 h-3.5" />
-                          <span>{isRtl ? "منتقل کریں" : "Transfer Selected"}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setSelectedRosterIds([])}
-                          className="px-3 py-2 min-h-[44px] rounded-xl bg-white border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
-                        >
-                          {isRtl ? "صاف کریں" : "Clear"}
+                          {isRtl ? "اسٹیٹس سیٹ کریں" : "Set Status"}
                         </button>
                       </div>
-                    )}
+
+                      {/* Bulk Transfer Selected Control */}
+                      {otherTargetClasses.length > 0 && (
+                        <div className="flex items-center gap-1.5 bg-white/80 p-1 rounded-xl border border-emerald-200">
+                          <select
+                            value={rosterBulkTargetClassId}
+                            onChange={(e) => setRosterBulkTargetClassId(e.target.value)}
+                            aria-label={isRtl ? "منتقلی کی کلاس منتخب کریں" : "Destination class for transfer"}
+                            className="px-2.5 py-2 min-h-[44px] rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-800 cursor-pointer"
+                          >
+                            {otherTargetClasses.map((cls) => (
+                              <option key={cls.id} value={cls.id}>
+                                {cls.name} ({cls.section})
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={handleRosterBulkTransfer}
+                            disabled={!rosterBulkTargetClassId}
+                            className="px-3.5 py-2 min-h-[44px] rounded-lg bg-[#064E3B] hover:bg-[#053D2E] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                          >
+                            <ArrowRightLeft className="w-3.5 h-3.5" />
+                            <span>{isRtl ? "منتقل کریں" : "Transfer Selected"}</span>
+                          </button>
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedRosterIds([])}
+                        className="px-3 py-2 min-h-[44px] rounded-xl bg-white border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
+                      >
+                        {isRtl ? "صاف کریں" : "Clear"}
+                      </button>
+                    </div>
                   </div>
                 )}
 
@@ -7565,23 +7695,26 @@ export default function PrincipalDashboard() {
                     </p>
                   </div>
                 ) : filteredClassRoster.length === 0 ? (
-                  <div className="p-8 rounded-2xl bg-white border border-slate-200 text-center space-y-2">
+                  <div className="p-8 rounded-2xl bg-white border border-slate-200 text-center space-y-2.5">
                     <div className="text-xs font-bold text-slate-700">
-                      {isRtl ? "تلاش سے کوئی طالب علم نہیں ملا" : "No students match your search"}
+                      {isRtl ? "تلاش یا اسٹیٹس فلٹر سے کوئی طالب علم نہیں ملا" : "No students match your search or status filter"}
                     </div>
                     <button
                       type="button"
-                      onClick={() => setClassRosterSearchQuery("")}
+                      onClick={() => {
+                        setClassRosterSearchQuery("");
+                        setClassRosterStatusFilter("ALL");
+                      }}
                       className="px-4 py-2 min-h-[44px] rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 cursor-pointer"
                     >
-                      {isRtl ? "تلاش صاف کریں" : "Clear Search"}
+                      {isRtl ? "فلٹرز صاف کریں" : "Reset Filters"}
                     </button>
                   </div>
                 ) : (
                   <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden shadow-2xs">
                     {paginatedClassRoster.map((st) => {
                       const isChecked = selectedRosterIds.includes(st.id);
-                      const isInactive = (st.status || "ACTIVE") !== "ACTIVE";
+                      const studentStatus: AccountStatus = (st.status as AccountStatus) || "ACTIVE";
                       return (
                         <div
                           key={st.id}
@@ -7589,7 +7722,7 @@ export default function PrincipalDashboard() {
                             isChecked ? "bg-emerald-50/50" : "hover:bg-slate-50/60"
                           }`}
                         >
-                          {/* Selection + Roll # + Name + Parent Contact */}
+                          {/* Selection + Roll # + Name + Status Badge + Parent Contact */}
                           <div className="flex items-center gap-3 min-w-0 flex-1">
                             <button
                               type="button"
@@ -7614,8 +7747,8 @@ export default function PrincipalDashboard() {
                               #{st.roll_no}
                             </div>
 
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-1.5">
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-2">
                                 <button
                                   type="button"
                                   onClick={() => setSelectedStudentForProfile(st)}
@@ -7623,11 +7756,7 @@ export default function PrincipalDashboard() {
                                 >
                                   {st.name}
                                 </button>
-                                {isInactive && (
-                                  <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-bold">
-                                    {st.status}
-                                  </span>
-                                )}
+                                {renderRosterStudentStatusBadge(studentStatus)}
                               </div>
                               <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                                 <span className="font-mono">{st.student_id}</span>
@@ -7635,6 +7764,14 @@ export default function PrincipalDashboard() {
                                 <span>
                                   {st.parent_whatsapp ? `Parent: ${st.parent_whatsapp}` : "No parent contact"}
                                 </span>
+                                {studentStatus !== "ACTIVE" && st.status_note && (
+                                  <>
+                                    <span>•</span>
+                                    <span className="text-slate-600 italic truncate max-w-xs">
+                                      {st.status_note}
+                                    </span>
+                                  </>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -7937,6 +8074,52 @@ export default function PrincipalDashboard() {
                   className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20"
                 />
               </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  {isRtl ? "طالب علم کی حیثیت *" : "Student Status *"}
+                </label>
+                <select
+                  value={editingStudentModal.status}
+                  onChange={(e) =>
+                    setEditingStudentModal({
+                      ...editingStudentModal,
+                      status: e.target.value as AccountStatus,
+                    })
+                  }
+                  className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 bg-white font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20 cursor-pointer"
+                >
+                  <option value="ACTIVE">{isRtl ? "فعال (Active)" : "Active"}</option>
+                  <option value="INACTIVE">{isRtl ? "غیر فعال (Inactive)" : "Inactive"}</option>
+                  <option value="SUSPENDED">{isRtl ? "معطل (Suspended)" : "Suspended"}</option>
+                </select>
+              </div>
+
+              {(editingStudentModal.status === "INACTIVE" ||
+                editingStudentModal.status === "SUSPENDED") && (
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    {isRtl ? "وجہ / نوٹ (اختیاری)" : "Status Reason / Note (Optional)"}
+                  </label>
+                  <input
+                    type="text"
+                    value={editingStudentModal.status_note}
+                    onChange={(e) =>
+                      setEditingStudentModal({
+                        ...editingStudentModal,
+                        status_note: e.target.value,
+                      })
+                    }
+                    placeholder={
+                      isRtl
+                        ? "مثلاً فیس التوا، والدین کی درخواست، یا ضابطہ کی کارروائی..."
+                        : "e.g. Fee overdue, parent leave notice, or disciplinary review..."
+                    }
+                    className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20"
+                  />
+                </div>
+              )}
+
               <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"

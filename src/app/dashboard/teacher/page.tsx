@@ -231,15 +231,29 @@ export default function TeacherDashboard() {
         setSchoolSubjects(getSchoolSubjects(user.school_id));
         setTeacherSchedule(getTeacherTimetable(user.school_id, user.id));
       };
+      const handleStudentsUpdate = () => {
+        setClassesList(getClasses(user.school_id));
+        setSelectedClassId((prevClassId) => {
+          if (prevClassId) {
+            const activeOnly = getStudents(user.school_id, true).filter(
+              (s) => s.class_id === prevClassId
+            );
+            setClassStudents(activeOnly);
+          }
+          return prevClassId;
+        });
+      };
       const handleStorageSync = () => {
         handleAnnUpdate();
         handleReadReceiptsUpdate();
         handleSubjectsUpdate();
+        handleStudentsUpdate();
       };
       window.addEventListener("attendlix:announcements-updated", handleAnnUpdate);
       window.addEventListener("attendlix:read-receipts-updated", handleReadReceiptsUpdate);
       window.addEventListener("attendlix:periods-updated", handlePeriodsUpdate);
       window.addEventListener("attendlix:subjects-updated", handleSubjectsUpdate);
+      window.addEventListener("attendlix:students-updated", handleStudentsUpdate);
       window.addEventListener("storage", handleStorageSync);
 
       setQuietHoursInfo(isQuietHoursActive());
@@ -252,6 +266,7 @@ export default function TeacherDashboard() {
         window.removeEventListener("attendlix:read-receipts-updated", handleReadReceiptsUpdate);
         window.removeEventListener("attendlix:periods-updated", handlePeriodsUpdate);
         window.removeEventListener("attendlix:subjects-updated", handleSubjectsUpdate);
+        window.removeEventListener("attendlix:students-updated", handleStudentsUpdate);
         window.removeEventListener("storage", handleStorageSync);
       };
     }

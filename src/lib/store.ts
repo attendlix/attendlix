@@ -2988,6 +2988,8 @@ export function updateStudentDetails(
     parent_whatsapp: string;
     monthly_fee?: number;
     class_id?: string;
+    status?: AccountStatus;
+    status_note?: string;
   }
 ): { success: boolean; student?: Student; error?: string } {
   initializeStore();
@@ -3026,6 +3028,14 @@ export function updateStudentDetails(
       ? Math.max(0, data.monthly_fee)
       : current.monthly_fee;
 
+  const nextStatus: AccountStatus = data.status || current.status || "ACTIVE";
+  const nextStatusNote =
+    nextStatus === "ACTIVE"
+      ? undefined
+      : data.status_note !== undefined
+      ? data.status_note.trim() || undefined
+      : current.status_note;
+
   const updatedStudent: Student = {
     ...current,
     name: cleanName,
@@ -3035,6 +3045,8 @@ export function updateStudentDetails(
     class_id: targetClassId,
     class_name: targetClassName,
     section: targetSection,
+    status: nextStatus,
+    status_note: nextStatusNote,
   };
 
   allStudents[idx] = updatedStudent;
@@ -3043,6 +3055,7 @@ export function updateStudentDetails(
   // Sync linked STUDENT_PARENT user account
   const users = getStorage<User[]>(KEY_USERS, SEED_USERS);
   let usersChanged = false;
+  let matchedUserId: string | null = null;
   const updatedUsers = users.map((u) => {
     if (
       u.school_id === school_id &&
@@ -3050,15 +3063,26 @@ export function updateStudentDetails(
       (u.identifier === updatedStudent.student_id || u.id === updatedStudent.id)
     ) {
       usersChanged = true;
+      matchedUserId = u.id;
       return {
         ...u,
         name: cleanName,
         phone: cleanPhone || u.phone,
+        status: nextStatus,
       };
     }
     return u;
   });
   if (usersChanged) setStorage(KEY_USERS, updatedUsers);
+
+  const curUser = getStorage<User | null>(KEY_CURRENT_USER, null);
+  if (
+    curUser &&
+    nextStatus !== "ACTIVE" &&
+    (curUser.id === matchedUserId || curUser.identifier === updatedStudent.student_id)
+  ) {
+    logout();
+  }
 
   // Sync UNPAID fee records metadata for this student
   const fees = getStorage<FeeRecord[]>(KEY_FEE_RECORDS, SEED_FEE_RECORDS);
@@ -3081,6 +3105,10 @@ export function updateStudentDetails(
   });
   if (feesChanged) setStorage(KEY_FEE_RECORDS, syncedFees);
 
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("attendlix:students-updated"));
+  }
+
   // Non-blocking Supabase updates
   try {
     supabase
@@ -3093,6 +3121,8 @@ export function updateStudentDetails(
         class_id: targetClassId,
         class_name: targetClassName,
         section: targetSection,
+        status: nextStatus,
+        status_note: nextStatusNote || null,
       })
       .eq("id", updatedStudent.id)
       .eq("school_id", school_id)
@@ -3100,7 +3130,7 @@ export function updateStudentDetails(
 
     supabase
       .from("users")
-      .update({ name: cleanName, phone: cleanPhone })
+      .update({ name: cleanName, phone: cleanPhone, status: nextStatus })
       .eq("identifier", updatedStudent.student_id)
       .eq("school_id", school_id)
       .then(() => {});
@@ -3202,7 +3232,8 @@ export function updateStudent(
 export function updateStudentStatus(
   school_id: string,
   studentId: string,
-  status: AccountStatus
+  status: AccountStatus,
+  status_note?: string
 ): { success: boolean; student: Student | null } {
   initializeStore();
   const students = getStorage<Student[]>(KEY_STUDENTS, SEED_STUDENTS);
@@ -3212,7 +3243,8 @@ export function updateStudentStatus(
   if (index === -1) return { success: false, student: null };
 
   const target = students[index];
-  students[index] = { ...target, status };
+  const nextNote = status === "ACTIVE" ? undefined : status_note !== undefined ? status_note.trim() || undefined : target.status_note;
+  students[index] = { ...target, status, status_note: nextNote };
   setStorage(KEY_STUDENTS, students);
 
   // Sync linked STUDENT_PARENT user account status
@@ -3236,11 +3268,15 @@ export function updateStudentStatus(
     logout();
   }
 
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("attendlix:students-updated"));
+  }
+
   // Non-blocking Supabase updates
   try {
     supabase
       .from("students")
-      .update({ status })
+      .update({ status, status_note: nextNote || null })
       .eq("id", target.id)
       .eq("school_id", school_id)
       .then(() => {});
@@ -3255,6 +3291,92 @@ export function updateStudentStatus(
   }
 
   return { success: true, student: students[index] };
+}
+
+export function bulkUpdateStudentStatus(
+  school_id: string,
+  studentIds: string[],
+  status: AccountStatus,
+  statusNote?: string
+): { success: boolean; updatedCount: number; status: AccountStatus } {
+  initializeStore();
+  if (!studentIds || studentIds.length === 0) {
+    return { success: false, updatedCount: 0, status };
+  }
+
+  const idSet = new Set(studentIds);
+  const students = getStorage<Student[]>(KEY_STUDENTS, SEED_STUDENTS);
+  const affectedIdentifiers = new Set<string>();
+  const affectedTargetIds: string[] = [];
+  const nextNote = status === "ACTIVE" ? undefined : statusNote?.trim() || undefined;
+
+  let updatedCount = 0;
+  const updatedStudents = students.map((st) => {
+    if (st.school_id === school_id && (idSet.has(st.id) || idSet.has(st.student_id))) {
+      updatedCount++;
+      affectedIdentifiers.add(st.student_id);
+      affectedTargetIds.push(st.id);
+      return {
+        ...st,
+        status,
+        status_note: nextNote,
+      };
+    }
+    return st;
+  });
+
+  if (updatedCount === 0) {
+    return { success: false, updatedCount: 0, status };
+  }
+
+  setStorage(KEY_STUDENTS, updatedStudents);
+
+  // Sync linked STUDENT_PARENT user accounts
+  const users = getStorage<User[]>(KEY_USERS, SEED_USERS);
+  const updatedUsers = users.map((u) => {
+    if (
+      u.school_id === school_id &&
+      u.role === "STUDENT_PARENT" &&
+      (affectedIdentifiers.has(u.identifier) || idSet.has(u.id))
+    ) {
+      return { ...u, status };
+    }
+    return u;
+  });
+  setStorage(KEY_USERS, updatedUsers);
+
+  const curUser = getStorage<User | null>(KEY_CURRENT_USER, null);
+  if (curUser && status !== "ACTIVE" && affectedIdentifiers.has(curUser.identifier)) {
+    logout();
+  }
+
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("attendlix:students-updated"));
+  }
+
+  // Non-blocking Supabase updates
+  try {
+    if (affectedTargetIds.length > 0) {
+      supabase
+        .from("students")
+        .update({ status, status_note: nextNote || null })
+        .in("id", affectedTargetIds)
+        .eq("school_id", school_id)
+        .then(() => {});
+    }
+    if (affectedIdentifiers.size > 0) {
+      supabase
+        .from("users")
+        .update({ status })
+        .in("identifier", Array.from(affectedIdentifiers))
+        .eq("school_id", school_id)
+        .then(() => {});
+    }
+  } catch {
+    // non-blocking fallback
+  }
+
+  return { success: true, updatedCount, status };
 }
 
 export function deleteStudent(
