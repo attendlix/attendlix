@@ -271,8 +271,9 @@ export default function StudentProfileModal({
         {/* ========================================================================= */}
         <div className="relative bg-gradient-to-r from-[#0B3B2E] via-[#0D4838] to-[#082C22] p-5 sm:p-6 text-white flex-shrink-0">
           <button
+            type="button"
             onClick={onClose}
-            className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/80 hover:text-white transition-colors"
+            className="absolute top-3 end-3 min-h-[44px] min-w-[44px] rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/80 hover:text-white transition-colors cursor-pointer"
             aria-label="Close"
           >
             <X className="w-4 h-4" />
@@ -280,7 +281,7 @@ export default function StudentProfileModal({
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-4">
             {/* Avatar & Presence Dot */}
-            <div className="relative flex-shrink-0">
+            <div className="relative flex-shrink-0 w-fit">
               {student.avatar_url ? (
                 <img
                   src={student.avatar_url}
@@ -293,7 +294,7 @@ export default function StudentProfileModal({
                 </div>
               )}
               <span
-                className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-full border-2 border-[#0B3B2E] ${
+                className={`absolute -bottom-1 -end-1 w-4 h-4 rounded-full border-2 border-[#0B3B2E] ${
                   (student.status || "ACTIVE") === "ACTIVE"
                     ? "bg-emerald-400"
                     : student.status === "SUSPENDED"
@@ -306,7 +307,7 @@ export default function StudentProfileModal({
 
             {/* Student Identity Details */}
             <div className="flex-1 min-w-0">
-              <div className="flex flex-wrap items-center gap-2 mb-1">
+              <div className="flex flex-wrap items-center gap-2 mb-1 pe-10">
                 <h3 className="text-lg sm:text-xl font-extrabold text-white truncate">
                   {student.name}
                 </h3>
@@ -336,7 +337,7 @@ export default function StudentProfileModal({
                   <button
                     type="button"
                     onClick={() => copyToClipboard(student.student_id, `id-${student.id}`)}
-                    className="ml-1 text-emerald-300 hover:text-white transition-colors"
+                    className="ms-1 p-1 -my-1 text-emerald-300 hover:text-white transition-colors cursor-pointer"
                     title="Copy Student ID"
                   >
                     {copiedKey === `id-${student.id}` ? (
@@ -367,11 +368,11 @@ export default function StudentProfileModal({
         {/* ========================================================================= */}
         {/* 2. TAB SELECTOR BAR */}
         {/* ========================================================================= */}
-        <div className="flex items-center border-b border-slate-200 bg-slate-50/80 px-4 sm:px-6 flex-shrink-0">
+        <div className="flex items-center overflow-x-auto scrollbar-none border-b border-slate-200 bg-slate-50/80 px-3 sm:px-6 flex-shrink-0">
           <button
             type="button"
             onClick={() => setActiveTab("overview")}
-            className={`py-3 px-3 sm:px-4 text-xs font-bold border-b-2 flex items-center gap-1.5 transition-all ${
+            className={`py-3 px-3 sm:px-4 min-h-[44px] whitespace-nowrap text-xs font-bold border-b-2 flex items-center gap-1.5 transition-all cursor-pointer ${
               activeTab === "overview"
                 ? "border-emerald-600 text-emerald-800 bg-white shadow-2xs"
                 : "border-transparent text-slate-500 hover:text-slate-800"
@@ -384,7 +385,7 @@ export default function StudentProfileModal({
           <button
             type="button"
             onClick={() => setActiveTab("reports")}
-            className={`py-3 px-3 sm:px-4 text-xs font-bold border-b-2 flex items-center gap-1.5 transition-all ${
+            className={`py-3 px-3 sm:px-4 min-h-[44px] whitespace-nowrap text-xs font-bold border-b-2 flex items-center gap-1.5 transition-all cursor-pointer ${
               activeTab === "reports"
                 ? "border-emerald-600 text-emerald-800 bg-white shadow-2xs"
                 : "border-transparent text-slate-500 hover:text-slate-800"
@@ -768,7 +769,7 @@ export default function StudentProfileModal({
                   <button
                     type="button"
                     onClick={() => setShowAddReportForm((prev) => !prev)}
-                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs transition-all flex-shrink-0"
+                    className="px-3.5 py-2 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs transition-all flex-shrink-0 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>{showAddReportForm ? (isRtl ? "فارم بند کریں" : "Close Form") : (isRtl ? "نئی رپورٹ شامل کریں" : "+ Add Report")}</span>
@@ -790,7 +791,8 @@ export default function StudentProfileModal({
                     <button
                       type="button"
                       onClick={() => setShowAddReportForm(false)}
-                      className="text-slate-400 hover:text-slate-600 text-xs"
+                      aria-label="Close form"
+                      className="min-h-[44px] min-w-[44px] -my-2 -me-2 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-emerald-100/50 text-xs cursor-pointer"
                     >
                       ✕
                     </button>
@@ -997,8 +999,9 @@ export default function StudentProfileModal({
         {/* 4. MODAL FOOTER */}
         {/* ========================================================================= */}
         <div className="p-3 sm:p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between flex-shrink-0 sticky bottom-0 z-10">
-          <div className="text-[11px] text-slate-500 truncate mr-2">
-            Student: <strong className="text-slate-700">{student.name}</strong> • Class:{" "}
+          <div className="text-[11px] text-slate-500 truncate me-2">
+            {isRtl ? "طالب علم:" : "Student:"} <strong className="text-slate-700">{student.name}</strong> •{" "}
+            {isRtl ? "جماعت:" : "Class:"}{" "}
             <strong className="text-slate-700">
               {student.class_name || "Grade"} - {student.section || "A"}
             </strong>
@@ -1008,7 +1011,7 @@ export default function StudentProfileModal({
             onClick={onClose}
             className="px-4 py-2.5 min-h-[44px] rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-semibold text-xs shadow-2xs transition-colors flex-shrink-0 cursor-pointer"
           >
-            Close Profile
+            {isRtl ? "پروفائل بند کریں" : "Close Profile"}
           </button>
         </div>
       </div>

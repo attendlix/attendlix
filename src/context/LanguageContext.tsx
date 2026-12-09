@@ -82,7 +82,7 @@ export function LanguageToggle({ className = "" }: { className?: string }) {
     <button
       type="button"
       onClick={toggleLang}
-      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-full border border-slate-300 hover:border-slate-400 bg-white shadow-2xs transition-all text-slate-700 hover:text-slate-950 ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[44px] text-xs font-semibold rounded-full border border-slate-300 hover:border-slate-400 bg-white shadow-2xs transition-all text-slate-700 hover:text-slate-950 whitespace-nowrap cursor-pointer ${className}`}
       title={lang === "en" ? "اردو میں دیکھیں" : "Switch to English"}
     >
       <Globe className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />

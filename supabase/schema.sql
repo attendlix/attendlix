@@ -504,5 +504,12 @@ CREATE POLICY "School subjects strictly scoped by school_id"
     ON public.school_subjects FOR ALL
     USING (school_id = NULLIF(current_setting('app.current_school_id', true), '')::UUID OR auth.role() = 'service_role');
 
+-- Step 15: Pre-Launch Sync Alignment (Schools Billing Note & Exam Marks Metadata)
+ALTER TABLE public.schools ADD COLUMN IF NOT EXISTS billing_note TEXT;
+ALTER TABLE public.exam_marks ADD COLUMN IF NOT EXISTS student_name VARCHAR(255);
+ALTER TABLE public.exam_marks ADD COLUMN IF NOT EXISTS roll_no VARCHAR(50);
+ALTER TABLE public.exam_marks ADD COLUMN IF NOT EXISTS remarks TEXT;
+ALTER TABLE public.exam_marks ADD COLUMN IF NOT EXISTS exam_type VARCHAR(50);
+
 
 

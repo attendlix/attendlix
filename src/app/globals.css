@@ -5,6 +5,17 @@
 :root {
   --background: #FAFAFA;
   --foreground: #111827;
+  --em-dark: #052E2B;
+  --em-primary: #059669;
+  --em-bright: #10B981;
+  --em-mint: #ECFDF5;
+  --em-bg: #F6FAF8;
+  --em-card: #FFFFFF;
+  --em-muted: #5B6B66;
+  --em-border: #D1FAE5;
+  --em-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --font-heading: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-body: 'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
 html,
@@ -74,10 +85,360 @@ body {
   background: rgba(255, 255, 255, 0.35);
 }
 
+/* Cross-browser hidden scrollbar helper */
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+/* GPU-smooth animations (transform + opacity only for 2GB RAM Android) */
+@keyframes attendlixScaleUp {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes attendlixFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes attendlixSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-scaleUp {
+  animation: attendlixScaleUp 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-fadeIn {
+  animation: attendlixFadeIn 0.2s ease-out both;
+}
+
+.animate-slideUp {
+  animation: attendlixSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Compatibility shadows & backdrop helpers */
+.shadow-2xs {
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.03);
+}
+.shadow-xs {
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+}
+.backdrop-blur-xs {
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+.py-0\.2 {
+  padding-top: 0.125rem;
+  padding-bottom: 0.125rem;
+}
+
 /* Clean Urdu Typography */
 .font-urdu {
   font-family: 'Noto Nastaliq Urdu', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   line-height: 1.8;
+}
+
+/* ============================================================================
+   Attendlix Landing Page — Single-Hue Emerald Design System
+   ============================================================================ */
+.landing-root {
+  --bg: var(--em-bg);
+  --ink: var(--em-dark);
+  --muted: var(--em-muted);
+  font-family: var(--font-body);
+  background-color: var(--em-bg);
+  color: var(--em-dark);
+}
+
+.landing-heading {
+  font-family: var(--font-heading);
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+.landing-h1 {
+  font-family: var(--font-heading);
+  font-size: clamp(2.75rem, 6vw, 4.25rem);
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+.landing-h2 {
+  font-family: var(--font-heading);
+  font-size: clamp(2rem, 4vw, 3rem);
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+}
+
+.font-urdu .landing-heading,
+.font-urdu .landing-h1,
+.font-urdu .landing-h2 {
+  font-family: 'Noto Nastaliq Urdu', var(--font-heading);
+  letter-spacing: 0;
+  line-height: 1.75;
+}
+
+/* Marquee infinite scroll using GPU transform only, pause on hover */
+@keyframes landingMarqueeScroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.landing-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: landingMarqueeScroll 32s linear infinite;
+  will-change: transform;
+}
+
+.landing-marquee-wrap:hover .landing-marquee-track {
+  animation-play-state: paused;
+}
+
+.landing-marquee-mask {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000 10%,
+    #000 90%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000 10%,
+    #000 90%,
+    transparent 100%
+  );
+}
+
+/* Restrained Bento CSS Mini-Visuals (Emerald Family, Transform + Opacity Only) */
+@keyframes bentoTypingDot {
+  0%, 60%, 100% {
+    opacity: 0.3;
+    transform: translate3d(0, 0, 0) scale(0.9);
+  }
+  30% {
+    opacity: 1;
+    transform: translate3d(0, -3px, 0) scale(1.08);
+  }
+}
+
+@keyframes bentoBubbleSlide {
+  0%, 22% {
+    opacity: 0.35;
+    transform: translate3d(0, 4px, 0) scale(0.98);
+  }
+  38%, 88% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0.35;
+    transform: translate3d(0, 4px, 0) scale(0.98);
+  }
+}
+
+@keyframes bentoStampPop {
+  0%, 18% {
+    opacity: 0.4;
+    transform: scale(1.16) rotate(-3deg);
+  }
+  35%, 85% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+  100% {
+    opacity: 0.4;
+    transform: scale(1.16) rotate(-3deg);
+  }
+}
+
+@keyframes bentoCheckSeq {
+  0%, 15% {
+    opacity: 0.4;
+    transform: scale(0.86);
+  }
+  30%, 82% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0.4;
+    transform: scale(0.86);
+  }
+}
+
+@keyframes bentoClashOut {
+  0%, 38% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  48%, 92% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes bentoClashIn {
+  0%, 38% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  48%, 92% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes bentoFlipEn {
+  0%, 42% {
+    opacity: 1;
+    transform: perspective(600px) rotateX(0deg);
+  }
+  50%, 92% {
+    opacity: 0;
+    transform: perspective(600px) rotateX(90deg);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(600px) rotateX(0deg);
+  }
+}
+
+@keyframes bentoFlipUr {
+  0%, 42% {
+    opacity: 0;
+    transform: perspective(600px) rotateX(-90deg);
+  }
+  50%, 92% {
+    opacity: 1;
+    transform: perspective(600px) rotateX(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: perspective(600px) rotateX(-90deg);
+  }
+}
+
+.bento-dot-1 { animation: bentoTypingDot 2.8s infinite 0ms; }
+.bento-dot-2 { animation: bentoTypingDot 2.8s infinite 160ms; }
+.bento-dot-3 { animation: bentoTypingDot 2.8s infinite 320ms; }
+.bento-msg-pop { animation: bentoBubbleSlide 4.5s var(--em-ease) infinite; }
+.bento-stamp-pop { animation: bentoStampPop 4.2s var(--em-ease) infinite; }
+.bento-check-1 { animation: bentoCheckSeq 3.6s var(--em-ease) infinite 0ms; }
+.bento-check-2 { animation: bentoCheckSeq 3.6s var(--em-ease) infinite 280ms; }
+.bento-check-3 { animation: bentoCheckSeq 3.6s var(--em-ease) infinite 560ms; }
+.bento-clash-out { animation: bentoClashOut 4.6s var(--em-ease) infinite; }
+.bento-clash-in { animation: bentoClashIn 4.6s var(--em-ease) infinite; }
+.bento-flip-en { animation: bentoFlipEn 5s var(--em-ease) infinite; }
+.bento-flip-ur { animation: bentoFlipUr 5s var(--em-ease) infinite; }
+
+/* Desktop-only cursor spotlight border on bento cards */
+.bento-spotlight-card {
+  position: relative;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .bento-spotlight-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1.5px;
+    background: radial-gradient(
+      340px circle at var(--x, 50%) var(--y, 50%),
+      rgba(16, 185, 129, 0.55),
+      rgba(5, 150, 105, 0.14) 45%,
+      transparent 75%
+    );
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    opacity: 0;
+    transition: opacity 0.4s var(--em-ease);
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .bento-spotlight-card:hover::before {
+    opacity: 1;
+  }
+}
+
+/* Smooth FAQ Accordion via grid-template-rows */
+.faq-accordion-content {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.45s var(--em-ease),
+    opacity 0.4s var(--em-ease);
+}
+
+.faq-accordion-content[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.faq-accordion-inner {
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-marquee-track,
+  .bento-dot-1,
+  .bento-dot-2,
+  .bento-dot-3,
+  .bento-msg-pop,
+  .bento-stamp-pop,
+  .bento-check-1,
+  .bento-check-2,
+  .bento-check-3,
+  .bento-clash-out,
+  .bento-clash-in,
+  .bento-flip-en,
+  .bento-flip-ur {
+    animation: none !important;
+  }
+
+  .faq-accordion-content {
+    transition: none !important;
+  }
 }
 
 /* Print Optimization for Fee Receipts and Challans */

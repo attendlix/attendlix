@@ -87,9 +87,8 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
 
     const handleNewNotif = (e: any) => {
       refreshNotifications();
-      const notif: AppNotification = e.detail;
-      if (notif) {
-        // Automatically display matching toast
+      const notif: (AppNotification & { _suppressToast?: boolean }) | undefined = e.detail;
+      if (notif && notif._suppressToast !== true) {
         showToast({
           title: isRtl && notif.title_ur ? notif.title_ur : notif.title,
           message: isRtl && notif.message_ur ? notif.message_ur : notif.message,
@@ -163,18 +162,14 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
 
       refreshNotifications();
 
-      if (data.showToast !== false) {
-        showToast({
-          title: isRtl && data.title_ur ? data.title_ur : data.title,
-          message: isRtl && data.message_ur ? data.message_ur : data.message,
-          type: data.type || "INFO",
-          duration: 3500,
-        });
+      // Toast is already triggered automatically via handleNewNotif ("attendlix:notification") unless explicitly suppressed.
+      if (data.showToast === false) {
+        dismissToast(notif.id);
       }
 
       return notif;
     },
-    [activeUser, refreshNotifications, showToast, isRtl]
+    [activeUser, refreshNotifications, dismissToast]
   );
 
   const markRead = useCallback(
@@ -233,7 +228,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
 
       {/* Global Instant Toast Container */}
       <div
-        className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 rtl:right-auto rtl:left-4 rtl:sm:left-6 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-2 sm:px-0"
+        className="fixed bottom-3 inset-x-3 sm:inset-x-auto sm:bottom-6 sm:right-6 rtl:sm:right-auto rtl:sm:left-6 z-50 flex flex-col gap-2.5 sm:w-full sm:max-w-sm pointer-events-none"
         aria-live="polite"
       >
         {toasts.slice(0, 3).map((toast) => {
@@ -274,7 +269,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
               <div className="p-1 rounded-xl bg-white/80 shadow-2xs flex-shrink-0 mt-0.5">
                 <IconComponent className={`w-4 h-4 sm:w-5 sm:h-5 ${typeStyles.iconColor}`} />
               </div>
-              <div className="flex-1 min-w-0 pr-1">
+              <div className="flex-1 min-w-0 pe-1">
                 <div className="font-bold text-xs sm:text-sm text-slate-900 leading-tight">
                   {toast.title}
                 </div>
@@ -287,10 +282,10 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
               <button
                 type="button"
                 onClick={() => dismissToast(toast.id)}
-                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-black/5 transition-colors flex-shrink-0"
+                className="text-slate-400 hover:text-slate-600 min-h-[44px] min-w-[44px] -m-2 rounded-xl hover:bg-black/5 transition-colors flex items-center justify-center flex-shrink-0 cursor-pointer"
                 aria-label="Close Toast"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
           );

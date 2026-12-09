@@ -173,7 +173,7 @@ export default function StaffProfileModal({
           <button
             type="button"
             onClick={onClose}
-            className="absolute top-4 right-4 rtl:right-auto rtl:left-4 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/80 hover:text-white transition-colors cursor-pointer"
+            className="absolute top-3 end-3 min-h-[44px] min-w-[44px] rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/80 hover:text-white transition-colors cursor-pointer"
             aria-label="Close"
           >
             <X className="w-4 h-4" />
@@ -181,7 +181,7 @@ export default function StaffProfileModal({
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-4">
             {/* Avatar */}
-            <div className="relative flex-shrink-0">
+            <div className="relative flex-shrink-0 w-fit">
               {staff.avatar_url ? (
                 <img
                   src={staff.avatar_url}
@@ -194,14 +194,14 @@ export default function StaffProfileModal({
                 </div>
               )}
               <span
-                className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-full border-2 border-[#0B3B2E] ${statusDotClass}`}
+                className={`absolute -bottom-1 -end-1 w-4 h-4 rounded-full border-2 border-[#0B3B2E] ${statusDotClass}`}
                 title={statusVal}
               />
             </div>
 
             {/* Identity */}
             <div className="flex-1 min-w-0">
-              <div className="flex flex-wrap items-center gap-2 mb-1">
+              <div className="flex flex-wrap items-center gap-2 mb-1 pe-10">
                 <h3 className="text-lg sm:text-xl font-extrabold text-white truncate">{staff.name}</h3>
                 <span
                   className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase ${
@@ -224,7 +224,7 @@ export default function StaffProfileModal({
                   <button
                     type="button"
                     onClick={() => copyToClipboard(staff.identifier, `id-${staff.id}`)}
-                    className="ml-1 text-emerald-300 hover:text-white transition-colors cursor-pointer"
+                    className="ms-1 p-1.5 -my-1 text-emerald-300 hover:text-white transition-colors cursor-pointer"
                     title="Copy Staff ID"
                   >
                     {copiedKey === `id-${staff.id}` ? (
@@ -273,7 +273,7 @@ export default function StaffProfileModal({
                   )}
                   target="_blank"
                   rel="noreferrer"
-                  className="px-3.5 py-2 min-h-[40px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-2xs transition-all"
+                  className="px-3.5 py-2 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-2xs transition-all"
                 >
                   <MessageSquare className="w-3.5 h-3.5" />
                   <span>WhatsApp</span>
@@ -287,7 +287,7 @@ export default function StaffProfileModal({
                     `card-${staff.id}`
                   )
                 }
-                className="px-3 py-2 min-h-[40px] rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-medium text-xs flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+                className="px-3 py-2 min-h-[44px] rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-medium text-xs flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
               >
                 {copiedKey === `card-${staff.id}` ? (
                   <>
@@ -327,7 +327,7 @@ export default function StaffProfileModal({
                       key={stOpt}
                       type="button"
                       onClick={() => onChangeStatus(staff, stOpt)}
-                      className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-all min-h-[36px] cursor-pointer ${
+                      className={`px-3 py-2 rounded-lg text-[11px] font-bold border transition-all min-h-[44px] cursor-pointer ${
                         isCurrent
                           ? stOpt === "ACTIVE"
                             ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs"
@@ -490,12 +490,12 @@ export default function StaffProfileModal({
               </div>
 
               {/* Month / Year Selector */}
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <Calendar className="w-3.5 h-3.5 text-slate-400" />
                 <select
                   value={selectedMonth}
                   onChange={(e) => setSelectedMonth(Number(e.target.value))}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="px-2.5 py-2 min-h-[44px] rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 >
                   {MONTH_NAMES.map((m, idx) => (
                     <option key={m} value={idx}>
@@ -506,7 +506,7 @@ export default function StaffProfileModal({
                 <select
                   value={selectedYear}
                   onChange={(e) => setSelectedYear(Number(e.target.value))}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="px-2.5 py-2 min-h-[44px] rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 >
                   {[2025, 2026, 2027].map((yr) => (
                     <option key={yr} value={yr}>
@@ -518,7 +518,7 @@ export default function StaffProfileModal({
             </div>
 
             {/* Monthly Counts Grid */}
-            <div className="grid grid-cols-4 gap-2 text-center">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
               <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80">
                 <div className="text-[10px] font-bold uppercase text-emerald-700">Present</div>
                 <div className="text-lg font-extrabold text-emerald-800">{monthlySummary.present}</div>

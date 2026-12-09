@@ -16,11 +16,12 @@ import {
   Smartphone,
   Shield,
 } from "lucide-react";
-import { loginUser, setCurrentUser, logout, SEED_SUPER_ADMIN_USER } from "@/lib/store";
-import { LanguageToggle } from "@/context/LanguageContext";
+import { loginUser, logout } from "@/lib/store";
+import { LanguageToggle, useLanguage } from "@/context/LanguageContext";
 
 export default function LoginPage() {
   const router = useRouter();
+  const { isRtl } = useLanguage();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -28,14 +29,13 @@ export default function LoginPage() {
 
   const performRoleRedirect = (user: { role?: string; identifier?: string; email?: string }) => {
     const role = (user.role || "").toUpperCase();
-    const cleanId = (user.identifier || user.email || "").toLowerCase();
+    const cleanId = (user.identifier || user.email || "").trim().toLowerCase();
 
-    // 1. SUPER_ADMIN (superadmin@attendlix.com) → /dashboard/super-admin
+    // 1. SUPER_ADMIN → /dashboard/super-admin
     if (
       role === "SUPER_ADMIN" ||
       role === "SUPERADMIN" ||
-      cleanId === "superadmin@attendlix.com" ||
-      cleanId.includes("superadmin")
+      cleanId === "superadmin@attendlix.com"
     ) {
       router.push("/dashboard/super-admin");
       return;
@@ -72,7 +72,6 @@ export default function LoginPage() {
     setError(null);
     setLoading(true);
 
-    // Clean session & school context reset before authenticating
     logout();
 
     try {
@@ -90,13 +89,12 @@ export default function LoginPage() {
   };
 
   // Quick fill & 1-click login helper
-  const handleQuickDemoLogin = async (roleId: string, rolePass: string, forcedRole?: string) => {
+  const handleQuickDemoLogin = async (roleId: string, rolePass: string) => {
     setIdentifier(roleId);
     setPassword(rolePass);
     setError(null);
     setLoading(true);
 
-    // Clean session & school context reset before authenticating
     logout();
 
     try {
@@ -114,10 +112,10 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] flex flex-col justify-center py-6 sm:py-12 px-3 sm:px-6 lg:px-8 font-sans selection:bg-emerald-100 selection:text-emerald-900 relative">
+    <div className="min-h-screen bg-[#FAFAFA] overflow-x-hidden flex flex-col justify-center py-6 sm:py-12 px-3 sm:px-6 lg:px-8 font-sans selection:bg-emerald-100 selection:text-emerald-900 relative">
       {/* Top Header with Brand & Language Toggle */}
-      <div className="w-full max-w-md mx-auto flex items-center justify-between pb-3">
-        <Link href="/" className="inline-flex items-center gap-2 group">
+      <div className="w-full max-w-md mx-auto flex items-center justify-between gap-2 pb-3">
+        <Link href="/" className="inline-flex items-center gap-2 group min-h-[44px]">
           <div className="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center text-white shadow-2xs">
             <GraduationCap className="w-5 h-5" />
           </div>
@@ -130,10 +128,12 @@ export default function LoginPage() {
 
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center space-y-2 pt-1">
         <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-          Unified School Login
+          {isRtl ? "یونیفائیڈ اسکول لاگ ان" : "Unified School Login"}
         </h2>
         <p className="text-xs sm:text-sm text-slate-500">
-          One portal for Principals, Teachers, Accountants, and Parents.
+          {isRtl
+            ? "پرنسپل، اساتذہ، اکاؤنٹنٹ اور والدین کے لیے ایک محفوظ پورٹل۔"
+            : "One portal for Principals, Teachers, Accountants, and Parents."}
         </p>
       </div>
 
@@ -149,7 +149,7 @@ export default function LoginPage() {
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Identifier (Email, Phone, or ID)
+                {isRtl ? "شناختی ID (ای میل، فون، یا ID)" : "Identifier (Email, Phone, or ID)"}
               </label>
               <input
                 type="text"
@@ -162,14 +162,18 @@ export default function LoginPage() {
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-semibold text-slate-700">Password</label>
-                <span className="text-[11px] text-slate-400">Default: admin</span>
+              <div className="flex items-center justify-between mb-1 gap-2">
+                <label className="block text-xs font-semibold text-slate-700">
+                  {isRtl ? "پاس ورڈ" : "Password"}
+                </label>
+                <span className="text-[11px] text-slate-400">
+                  {isRtl ? "ڈیمو: admin" : "Default: admin"}
+                </span>
               </div>
               <input
                 type="password"
                 required
-                placeholder="Enter your password"
+                placeholder={isRtl ? "اپنا پاس ورڈ درج کریں" : "Enter your password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full px-3.5 py-3 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 min-h-[44px]"
@@ -179,14 +183,14 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full mt-2 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50 min-h-[44px]"
+              className="w-full mt-2 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50 min-h-[44px] cursor-pointer"
             >
               {loading ? (
-                <span>Authenticating...</span>
+                <span>{isRtl ? "تصدیق ہو رہی ہے..." : "Authenticating..."}</span>
               ) : (
                 <>
-                  <span>Sign In to School Portal</span>
-                  <ArrowRight className="w-4 h-4 text-emerald-400" />
+                  <span>{isRtl ? "اسکول پورٹل میں لاگ ان کریں" : "Sign In to School Portal"}</span>
+                  <ArrowRight className="w-4 h-4 text-emerald-400 rtl:rotate-180" />
                 </>
               )}
             </button>
@@ -195,75 +199,80 @@ export default function LoginPage() {
           {/* Quick 1-Click Demo Accounts Selector */}
           <div className="pt-4 border-t border-slate-200/80 space-y-2">
             <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 text-center">
-              Quick 1-Click Demo Logins
+              {isRtl ? "فوری 1-کلک ڈیمو لاگ ان" : "Quick 1-Click Demo Logins"}
             </span>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
               <button
                 type="button"
-                onClick={() => handleQuickDemoLogin("superadmin@attendlix.com", "admin", "SUPER_ADMIN")}
-                className="col-span-1 sm:col-span-2 p-2.5 rounded-xl border border-slate-900 bg-slate-900 text-white hover:bg-slate-800 text-left transition-all flex items-center justify-between min-h-[44px]"
+                onClick={() => handleQuickDemoLogin("superadmin@attendlix.com", "admin")}
+                className="col-span-1 sm:col-span-2 p-2.5 rounded-xl border border-slate-900 bg-slate-900 text-white hover:bg-slate-800 text-start transition-all flex flex-wrap items-center justify-between gap-1.5 min-h-[44px] cursor-pointer"
               >
-                <div className="flex items-center gap-1.5 font-bold">
-                  <Shield className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Super Admin (Me)</span>
+                <div className="flex items-center gap-1.5 font-bold min-w-0">
+                  <Shield className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
+                  <span>{isRtl ? "سپر ایڈمن" : "Super Admin (Me)"}</span>
                 </div>
-                <span className="text-[10px] text-emerald-400 font-mono">superadmin@attendlix.com</span>
+                <span className="text-[10px] text-emerald-400 font-mono truncate max-w-full" dir="ltr">
+                  superadmin@attendlix.com
+                </span>
               </button>
 
               <button
                 type="button"
-                onClick={() => handleQuickDemoLogin("principal@beacon.edu.pk", "admin", "PRINCIPAL")}
-                className="p-2.5 rounded-xl border border-slate-200 hover:border-emerald-400 bg-slate-50 hover:bg-emerald-50/50 text-left transition-all min-h-[44px]"
+                onClick={() => handleQuickDemoLogin("principal@beacon.edu.pk", "admin")}
+                className="p-2.5 rounded-xl border border-slate-200 hover:border-emerald-400 bg-slate-50 hover:bg-emerald-50/50 text-start transition-all min-h-[44px] cursor-pointer"
               >
                 <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-                  <Building2 className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Principal</span>
+                  <Building2 className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                  <span>{isRtl ? "پرنسپل" : "Principal"}</span>
                 </div>
-                <div className="text-[10px] text-slate-500 truncate">principal@beacon...</div>
+                <div className="text-[10px] text-slate-500 truncate" dir="ltr">principal@beacon...</div>
               </button>
 
               <button
                 type="button"
-                onClick={() => handleQuickDemoLogin("TCH-101", "pass-teacher", "TEACHER")}
-                className="p-2.5 rounded-xl border border-slate-200 hover:border-emerald-400 bg-slate-50 hover:bg-emerald-50/50 text-left transition-all min-h-[44px]"
+                onClick={() => handleQuickDemoLogin("TCH-101", "pass-teacher")}
+                className="p-2.5 rounded-xl border border-slate-200 hover:border-emerald-400 bg-slate-50 hover:bg-emerald-50/50 text-start transition-all min-h-[44px] cursor-pointer"
               >
                 <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-                  <Users className="w-3.5 h-3.5 text-blue-600" />
-                  <span>Teacher</span>
+                  <Users className="w-3.5 h-3.5 text-blue-600 flex-shrink-0" />
+                  <span>{isRtl ? "استاد" : "Teacher"}</span>
                 </div>
-                <div className="text-[10px] text-slate-500">ID: TCH-101</div>
+                <div className="text-[10px] text-slate-500" dir="ltr">ID: TCH-101</div>
               </button>
 
               <button
                 type="button"
-                onClick={() => handleQuickDemoLogin("ACC-201", "pass-accounts", "ACCOUNTANT")}
-                className="p-2.5 rounded-xl border border-slate-200 hover:border-emerald-400 bg-slate-50 hover:bg-emerald-50/50 text-left transition-all min-h-[44px]"
+                onClick={() => handleQuickDemoLogin("ACC-201", "pass-accounts")}
+                className="p-2.5 rounded-xl border border-slate-200 hover:border-emerald-400 bg-slate-50 hover:bg-emerald-50/50 text-start transition-all min-h-[44px] cursor-pointer"
               >
                 <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-                  <Receipt className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Accountant</span>
+                  <Receipt className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
+                  <span>{isRtl ? "اکاؤنٹنٹ" : "Accountant"}</span>
                 </div>
-                <div className="text-[10px] text-slate-500">ID: ACC-201</div>
+                <div className="text-[10px] text-slate-500" dir="ltr">ID: ACC-201</div>
               </button>
 
               <button
                 type="button"
-                onClick={() => handleQuickDemoLogin("STD-2026-001", "pass-parent", "STUDENT_PARENT")}
-                className="p-2.5 rounded-xl border border-slate-200 hover:border-emerald-400 bg-slate-50 hover:bg-emerald-50/50 text-left transition-all min-h-[44px]"
+                onClick={() => handleQuickDemoLogin("STD-2026-001", "pass-parent")}
+                className="p-2.5 rounded-xl border border-slate-200 hover:border-emerald-400 bg-slate-50 hover:bg-emerald-50/50 text-start transition-all min-h-[44px] cursor-pointer"
               >
                 <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-                  <Smartphone className="w-3.5 h-3.5 text-purple-600" />
-                  <span>Parent</span>
+                  <Smartphone className="w-3.5 h-3.5 text-purple-600 flex-shrink-0" />
+                  <span>{isRtl ? "والدین / طالب علم" : "Parent"}</span>
                 </div>
-                <div className="text-[10px] text-slate-500">ID: STD-2026-001</div>
+                <div className="text-[10px] text-slate-500" dir="ltr">ID: STD-2026-001</div>
               </button>
             </div>
           </div>
 
           <div className="pt-2 text-center text-xs text-slate-600">
-            School owner?{" "}
-            <Link href="/register" className="font-semibold text-emerald-600 hover:text-emerald-700 underline">
-              Register New School Tenant
+            {isRtl ? "اسکول کے مالک ہیں؟" : "School owner?"}{" "}
+            <Link
+              href="/register"
+              className="inline-flex items-center min-h-[44px] px-1 font-semibold text-emerald-600 hover:text-emerald-700 underline"
+            >
+              {isRtl ? "نیا اسکول رجسٹر کریں" : "Register New School Tenant"}
             </Link>
           </div>
         </div>

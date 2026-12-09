@@ -76,6 +76,9 @@ export default function UserSettingsTab({ currentUser, onUserUpdate }: UserSetti
     const reader = new FileReader();
     reader.onload = (event) => {
       const img = new Image();
+      img.onerror = () => {
+        setAvatarNotice({ type: "error", text: "Could not read selected image file. Please try another JPG/PNG image." });
+      };
       img.onload = () => {
         // Resize to a maximum of 256x256 for lightweight storage
         const canvas = document.createElement("canvas");
@@ -101,6 +104,7 @@ export default function UserSettingsTab({ currentUser, onUserUpdate }: UserSetti
         if (ctx) {
           ctx.drawImage(img, 0, 0, width, height);
           const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+          setAvatarLoadError(false);
           setAvatarPreview(dataUrl);
           saveAvatar(dataUrl);
         }
@@ -111,6 +115,7 @@ export default function UserSettingsTab({ currentUser, onUserUpdate }: UserSetti
   };
 
   const handleSelectPreset = (url: string) => {
+    setAvatarLoadError(false);
     setAvatarPreview(url);
     saveAvatar(url);
   };
@@ -275,14 +280,14 @@ export default function UserSettingsTab({ currentUser, onUserUpdate }: UserSetti
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="absolute bottom-0 right-0 p-1.5 rounded-full bg-emerald-600 text-white shadow-md hover:bg-emerald-700 transition-transform active:scale-95 border-2 border-white"
+                  className="absolute -bottom-1 -end-1 min-h-[36px] min-w-[36px] p-1.5 rounded-full bg-emerald-600 text-white shadow-md hover:bg-emerald-700 transition-transform active:scale-95 border-2 border-white flex items-center justify-center cursor-pointer"
                   title="Upload New Photo"
                 >
                   <Camera className="w-3.5 h-3.5" />
                 </button>
               </div>
 
-              <div className="space-y-2 text-center sm:text-left min-w-0 flex-1">
+              <div className="space-y-2 text-center sm:text-start min-w-0 flex-1">
                 <div className="font-bold text-slate-800 text-sm truncate">{currentUser?.name}</div>
                 <div className="text-[11px] text-slate-500 leading-tight">
                   Upload a photo from your computer or phone (JPG, PNG, WebP). It automatically updates in your sidebar
@@ -301,7 +306,7 @@ export default function UserSettingsTab({ currentUser, onUserUpdate }: UserSetti
                     type="button"
                     disabled={isSavingAvatar}
                     onClick={() => fileInputRef.current?.click()}
-                    className="px-3.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:border-emerald-500 text-slate-700 hover:text-emerald-700 text-xs font-semibold shadow-2xs flex items-center justify-center gap-1.5 transition-all w-full sm:w-auto min-h-[36px]"
+                    className="px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:border-emerald-500 text-slate-700 hover:text-emerald-700 text-xs font-semibold shadow-2xs flex items-center justify-center gap-1.5 transition-all w-full sm:w-auto min-h-[44px] cursor-pointer"
                   >
                     <Upload className="w-3.5 h-3.5 text-slate-500" />
                     <span>{t.uploadNewPhoto || "Upload New Photo"}</span>
@@ -395,12 +400,13 @@ export default function UserSettingsTab({ currentUser, onUserUpdate }: UserSetti
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="Enter at least 6 characters"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 pr-10 font-mono"
+                  className="w-full min-h-[44px] ps-3.5 pe-12 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
                 />
                 <button
                   type="button"
                   onClick={() => setShowNewPassword(!showNewPassword)}
-                  className="absolute right-3 top-3 text-slate-400 hover:text-slate-600"
+                  aria-label="Toggle password visibility"
+                  className="absolute end-1 top-1/2 -translate-y-1/2 min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-400 hover:text-slate-600 cursor-pointer"
                 >
                   {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -420,7 +426,7 @@ export default function UserSettingsTab({ currentUser, onUserUpdate }: UserSetti
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Re-type new password"
-                  className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 pr-10 font-mono ${
+                  className={`w-full min-h-[44px] ps-3.5 pe-12 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 font-mono ${
                     confirmPassword && confirmPassword !== newPassword
                       ? "border-rose-400 focus:ring-rose-500 bg-rose-50/20"
                       : "border-slate-300 focus:ring-emerald-500"
@@ -429,7 +435,8 @@ export default function UserSettingsTab({ currentUser, onUserUpdate }: UserSetti
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  className="absolute right-3 top-3 text-slate-400 hover:text-slate-600"
+                  aria-label="Toggle confirm password visibility"
+                  className="absolute end-1 top-1/2 -translate-y-1/2 min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-400 hover:text-slate-600 cursor-pointer"
                 >
                   {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -445,7 +452,7 @@ export default function UserSettingsTab({ currentUser, onUserUpdate }: UserSetti
               <button
                 type="submit"
                 disabled={isUpdatingPassword}
-                className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs shadow-md transition-all flex items-center justify-center gap-2 min-h-[42px] disabled:opacity-50"
+                className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs shadow-md transition-all flex items-center justify-center gap-2 min-h-[44px] disabled:opacity-50 cursor-pointer"
               >
                 {isUpdatingPassword ? (
                   <>

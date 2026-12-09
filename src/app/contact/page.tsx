@@ -300,11 +300,21 @@ export default function ContactPage() {
                       ? "Your details have been forwarded to our onboarding team. A representative will connect with you in a few minutes."
                       : "آپ کی تفصیلات ہماری ٹیم کو موصول ہو چکی ہیں۔ ہمارا نمائندہ جلد آپ سے رابطہ کرے گا۔"}
                   </p>
-                  <div className="pt-2">
+                  <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
+                    <a
+                      href={`https://wa.me/923001234567?text=${encodeURIComponent(
+                        `Assalam-o-Alaikum Attendlix Team!\nName: ${formData.fullName}\nSchool: ${formData.schoolName}\nPhone: ${formData.phone}`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center px-4 py-2 min-h-[44px] rounded-xl bg-emerald-600 text-white text-xs font-bold"
+                    >
+                      {lang === "en" ? "Open WhatsApp Chat" : "واٹس ایپ کھولیں"}
+                    </a>
                     <button
                       type="button"
                       onClick={() => setIsSubmitted(false)}
-                      className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 underline"
+                      className="inline-flex items-center justify-center px-3 py-2 min-h-[44px] text-xs font-semibold text-emerald-700 hover:text-emerald-800 underline cursor-pointer"
                     >
                       {lang === "en" ? "Submit another inquiry" : "دوسرا پیغام بھیجیں"}
                     </button>
@@ -469,7 +479,7 @@ export default function ContactPage() {
       {/* ========================================================================= */}
       <footer className="relative z-10 border-t border-slate-200 bg-white py-12 text-slate-500 text-xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-6">
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center justify-center gap-2.5 text-center sm:text-start">
             <div className="w-8 h-8 rounded-lg bg-emerald-600 flex items-center justify-center text-white font-bold shadow-2xs">
               <GraduationCap className="w-4 h-4" />
             </div>
@@ -482,22 +492,22 @@ export default function ContactPage() {
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-5 text-slate-600">
-            <Link href="/" className="hover:text-slate-900 transition-colors">
+          <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-5 text-slate-600">
+            <Link href="/" className="inline-flex items-center min-h-[44px] px-1 hover:text-slate-900 transition-colors">
               {lang === "en" ? "Home" : "ہوم"}
             </Link>
-            <Link href="/about" className="hover:text-slate-900 transition-colors">
+            <Link href="/about" className="inline-flex items-center min-h-[44px] px-1 hover:text-slate-900 transition-colors">
               {lang === "en" ? "About Us" : "ہمارے بارے میں"}
             </Link>
-            <Link href="/contact" className="text-emerald-600 font-bold transition-colors">
+            <Link href="/contact" className="inline-flex items-center min-h-[44px] px-1 text-emerald-600 font-bold transition-colors">
               {lang === "en" ? "Contact Us" : "رابطہ"}
             </Link>
-            <Link href="/login" className="hover:text-slate-900 transition-colors">
+            <Link href="/login" className="inline-flex items-center min-h-[44px] px-1 hover:text-slate-900 transition-colors">
               {lang === "en" ? "Portal" : "لاگ ان"}
             </Link>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center justify-center gap-3">
             <LanguageToggle />
             <span className="text-[11px] text-slate-400">
               © {new Date().getFullYear()} Attendlix. All rights reserved.

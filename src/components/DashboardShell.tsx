@@ -72,8 +72,8 @@ function NotificationBellContainer({
         onMouseDown={(e) => e.stopPropagation()}
         className={
           variant === "mobile"
-            ? "p-2 rounded-xl text-white hover:bg-white/10 border border-white/15 min-h-[40px] min-w-[40px] flex items-center justify-center relative transition-colors focus:outline-none"
-            : "p-2 rounded-full text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-slate-200/80 bg-white shadow-2xs relative transition-colors focus:outline-none"
+            ? "p-2 rounded-xl text-white hover:bg-white/10 border border-white/15 min-h-[44px] min-w-[44px] flex items-center justify-center relative transition-colors focus:outline-none cursor-pointer"
+            : "p-2 rounded-full text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-slate-200/80 bg-white shadow-2xs min-h-[44px] min-w-[44px] flex items-center justify-center relative transition-colors focus:outline-none cursor-pointer"
         }
         title="Notifications"
         aria-label="View notifications"
@@ -84,8 +84,8 @@ function NotificationBellContainer({
           <span
             className={
               variant === "mobile"
-                ? "absolute top-1 right-1 min-w-[16px] h-[16px] px-0.5 rounded-full bg-emerald-500 text-white font-extrabold text-[9px] flex items-center justify-center ring-2 ring-[#0B3B2E]"
-                : "absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-600 text-white font-extrabold text-[10px] flex items-center justify-center ring-2 ring-white animate-pulse"
+                ? "absolute top-1 right-1 rtl:right-auto rtl:left-1 min-w-[16px] h-[16px] px-0.5 rounded-full bg-emerald-500 text-white font-extrabold text-[9px] flex items-center justify-center ring-2 ring-[#0B3B2E]"
+                : "absolute -top-1 -right-1 rtl:right-auto rtl:-left-1 min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-600 text-white font-extrabold text-[10px] flex items-center justify-center ring-2 ring-white animate-pulse"
             }
           >
             {unreadCount > 9 ? "9+" : unreadCount}
@@ -285,33 +285,34 @@ export default function DashboardShell({
       {/* 2. MOBILE TOP HEADER (< 768px) */}
       {/* ========================================================================= */}
       <div className="md:hidden sticky top-0 z-40 bg-[#0B3B2E] text-white border-b border-[#082C22]">
-        <div className="px-3 py-2.5 flex items-center justify-between gap-2 min-h-[56px]">
-          {/* Left: Hamburger Button */}
-          <button
-            type="button"
-            onClick={() => setMobileDrawerOpen(true)}
-            className="p-2 rounded-xl text-white hover:bg-white/10 border border-white/15 min-h-[40px] min-w-[40px] flex items-center justify-center flex-shrink-0 transition-colors"
-            aria-label="Open Navigation Menu"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
+        <div className="px-2.5 sm:px-3 py-2 flex items-center justify-between gap-1.5 min-h-[56px] max-w-full overflow-x-clip">
+          {/* Left: Hamburger + Compact Brand */}
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileDrawerOpen(true)}
+              className="p-2 rounded-xl text-white hover:bg-white/10 border border-white/15 min-h-[44px] min-w-[44px] flex items-center justify-center flex-shrink-0 transition-colors cursor-pointer"
+              aria-label="Open Navigation Menu"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
 
-          {/* Center: Brand Logo */}
-          <Link href="/" className="flex items-center gap-2 flex-shrink-0">
-            <div className="w-8 h-8 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center text-emerald-300 shadow-2xs">
-              <GraduationCap className="w-4 h-4" />
-            </div>
-            <span className="font-extrabold tracking-tight text-white text-base">Attendlix</span>
-          </Link>
+            <Link href="/" className="flex items-center gap-1.5 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center text-emerald-300 shadow-2xs flex-shrink-0">
+                <GraduationCap className="w-4 h-4" />
+              </div>
+              <span className="font-extrabold tracking-tight text-white text-sm sm:text-base truncate">Attendlix</span>
+            </Link>
+          </div>
 
           {/* Right: Extra header items (Wi-Fi, etc.) + Notification Bell + Language Toggle */}
-          <div className="flex items-center gap-1.5 flex-shrink-0">
+          <div className="flex items-center gap-1.5 flex-shrink-0 min-w-0">
             {headerExtra}
 
             {/* Mobile Notification Bell */}
             <NotificationBellContainer variant="mobile" />
 
-            <LanguageToggle />
+            <LanguageToggle className="px-2.5 text-[11px]" />
           </div>
         </div>
       </div>
@@ -347,7 +348,7 @@ export default function DashboardShell({
                 <button
                   type="button"
                   onClick={() => setMobileDrawerOpen(false)}
-                  className="p-1.5 rounded-lg text-white/60 hover:text-white hover:bg-white/10 min-h-[40px] min-w-[40px] flex items-center justify-center"
+                  className="p-2 rounded-xl text-white/70 hover:text-white hover:bg-white/10 min-h-[44px] min-w-[44px] flex items-center justify-center cursor-pointer"
                   aria-label="Close Navigation Menu"
                 >
                   <X className="w-5 h-5" />

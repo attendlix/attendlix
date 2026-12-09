@@ -24,12 +24,21 @@ import {
 } from "lucide-react";
 import { AppNotification, NotificationCategory } from "@/lib/types";
 
-function getRelativeTime(isoString: string): string {
+function getRelativeTime(isoString: string, isRtl: boolean = false): string {
   const diffMs = Date.now() - new Date(isoString).getTime();
   const diffSec = Math.floor(diffMs / 1000);
   const diffMin = Math.floor(diffSec / 60);
   const diffHour = Math.floor(diffMin / 60);
   const diffDay = Math.floor(diffHour / 24);
+
+  if (isRtl) {
+    if (diffSec < 45) return "ابھی";
+    if (diffMin < 60) return `${diffMin} منٹ قبل`;
+    if (diffHour < 24) return `${diffHour} گھنٹے قبل`;
+    if (diffDay === 1) return "کل";
+    if (diffDay < 7) return `${diffDay} دن قبل`;
+    return new Date(isoString).toLocaleDateString("ur-PK", { month: "short", day: "numeric" });
+  }
 
   if (diffSec < 45) return "Just now";
   if (diffMin < 60) return `${diffMin}m ago`;
@@ -143,7 +152,7 @@ export default function NotificationDropdown({ onClose }: NotificationDropdownPr
                 e.stopPropagation();
                 markAllRead();
               }}
-              className="px-2 py-1 text-slate-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg text-xs font-semibold flex items-center gap-1 min-h-[36px] transition-colors"
+              className="px-2.5 py-2 text-slate-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-xl text-xs font-semibold flex items-center gap-1 min-h-[44px] transition-colors cursor-pointer"
               title={isRtl ? "تمام پڑھے ہوئے نشان زد کریں" : "Mark all read"}
             >
               <CheckCheck className="w-3.5 h-3.5 text-emerald-600" />
@@ -158,11 +167,11 @@ export default function NotificationDropdown({ onClose }: NotificationDropdownPr
                 e.stopPropagation();
                 clearAll();
               }}
-              className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg min-h-[36px] min-w-[36px] flex items-center justify-center transition-colors"
+              className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl min-h-[44px] min-w-[44px] flex items-center justify-center transition-colors cursor-pointer"
               title={isRtl ? "تمام صاف کریں" : "Clear all"}
               aria-label="Clear all notifications"
             >
-              <Trash2 className="w-3.5 h-3.5" />
+              <Trash2 className="w-4 h-4" />
             </button>
           )}
 
@@ -173,10 +182,10 @@ export default function NotificationDropdown({ onClose }: NotificationDropdownPr
               setIsBellOpen(false);
               if (onClose) onClose();
             }}
-            className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg min-h-[36px] min-w-[36px] flex items-center justify-center transition-colors"
+            className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl min-h-[44px] min-w-[44px] flex items-center justify-center transition-colors cursor-pointer"
             aria-label="Close"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
       </div>
@@ -186,7 +195,7 @@ export default function NotificationDropdown({ onClose }: NotificationDropdownPr
         <button
           type="button"
           onClick={() => setActiveFilter("ALL")}
-          className={`px-3 py-1 rounded-full text-xs font-bold min-h-[32px] transition-all ${
+          className={`px-3.5 py-2 rounded-full text-xs font-bold min-h-[44px] transition-all cursor-pointer ${
             activeFilter === "ALL"
               ? "bg-slate-900 text-white shadow-2xs"
               : "bg-slate-100 text-slate-600 hover:bg-slate-200"
@@ -197,7 +206,7 @@ export default function NotificationDropdown({ onClose }: NotificationDropdownPr
         <button
           type="button"
           onClick={() => setActiveFilter("UNREAD")}
-          className={`px-3 py-1 rounded-full text-xs font-bold min-h-[32px] transition-all ${
+          className={`px-3.5 py-2 rounded-full text-xs font-bold min-h-[44px] transition-all cursor-pointer ${
             activeFilter === "UNREAD"
               ? "bg-emerald-600 text-white shadow-2xs"
               : "bg-slate-100 text-slate-600 hover:bg-slate-200"
@@ -231,7 +240,7 @@ export default function NotificationDropdown({ onClose }: NotificationDropdownPr
           filteredNotifications.map((notif) => {
             const iconConfig = getCategoryIcon(notif.category);
             const Icon = iconConfig.icon;
-            const timeAgo = getRelativeTime(notif.created_at);
+            const timeAgo = getRelativeTime(notif.created_at, isRtl);
 
             return (
               <div
@@ -260,7 +269,7 @@ export default function NotificationDropdown({ onClose }: NotificationDropdownPr
                 </div>
 
                 {/* Content */}
-                <div className="flex-1 min-w-0 pr-2">
+                <div className="flex-1 min-w-0 pe-2">
                   <div className="flex items-center justify-between gap-1">
                     <h4
                       className={`text-xs truncate ${

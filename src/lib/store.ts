@@ -1549,8 +1549,12 @@ function getStorage<T>(key: string, defaultVal: T): T {
   if (typeof window === "undefined") return defaultVal;
   try {
     const item = window.localStorage.getItem(key);
-    return item ? JSON.parse(item) : defaultVal;
-  } catch (e) {
+    if (!item) return defaultVal;
+    const parsed = JSON.parse(item);
+    if (parsed === null || parsed === undefined) return defaultVal;
+    if (Array.isArray(defaultVal) && !Array.isArray(parsed)) return defaultVal;
+    return parsed as T;
+  } catch {
     return defaultVal;
   }
 }
@@ -1561,6 +1565,24 @@ function setStorage<T>(key: string, val: T): void {
     window.localStorage.setItem(key, JSON.stringify(val));
   } catch (e) {
     console.warn("Storage write failed", e);
+  }
+}
+
+function dispatchStoreEvent(eventName: string, detail?: unknown): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    detail !== undefined ? new CustomEvent(eventName, { detail }) : new Event(eventName)
+  );
+}
+
+function runSupabaseBg(op: PromiseLike<unknown> | (() => PromiseLike<unknown>)): void {
+  try {
+    const p = typeof op === "function" ? op() : op;
+    Promise.resolve(p).catch(() => {
+      // non-blocking offline/network fallback
+    });
+  } catch {
+    // non-blocking
   }
 }
 
@@ -1863,10 +1885,10 @@ export function initializeStore() {
 
   // Smart Sync: Timetables
   if (!window.localStorage.getItem(KEY_TIMETABLES)) {
-    setStorage(KEY_TIMETABLES, SEED_TIMETABLES);
+    setStorage(KEY_TIMETABLES, SEED_TIMETABLES.filter((st) => !deletedIds.includes(st.id)));
   } else {
     const cur = getStorage<TimetableSlot[]>(KEY_TIMETABLES, []);
-    const missing = SEED_TIMETABLES.filter((st) => !cur.some((t) => t.id === st.id));
+    const missing = SEED_TIMETABLES.filter((st) => !deletedIds.includes(st.id) && !cur.some((t) => t.id === st.id));
     if (missing.length > 0) {
       setStorage(KEY_TIMETABLES, [...cur, ...missing]);
     }
@@ -1874,10 +1896,10 @@ export function initializeStore() {
 
   // Smart Sync: Staff Attendance
   if (!window.localStorage.getItem(KEY_STAFF_ATTENDANCE)) {
-    setStorage(KEY_STAFF_ATTENDANCE, SEED_STAFF_ATTENDANCE);
+    setStorage(KEY_STAFF_ATTENDANCE, SEED_STAFF_ATTENDANCE.filter((sa) => !deletedIds.includes(sa.id)));
   } else {
     const cur = getStorage<StaffAttendanceRecord[]>(KEY_STAFF_ATTENDANCE, []);
-    const missing = SEED_STAFF_ATTENDANCE.filter((sa) => !cur.some((a) => a.id === sa.id));
+    const missing = SEED_STAFF_ATTENDANCE.filter((sa) => !deletedIds.includes(sa.id) && !cur.some((a) => a.id === sa.id));
     if (missing.length > 0) {
       setStorage(KEY_STAFF_ATTENDANCE, [...cur, ...missing]);
     }
@@ -1885,10 +1907,10 @@ export function initializeStore() {
 
   // Smart Sync: Exam Marks
   if (!window.localStorage.getItem(KEY_EXAM_MARKS)) {
-    setStorage(KEY_EXAM_MARKS, SEED_EXAM_MARKS);
+    setStorage(KEY_EXAM_MARKS, SEED_EXAM_MARKS.filter((sm) => !deletedIds.includes(sm.id)));
   } else {
     const cur = getStorage<ExamMark[]>(KEY_EXAM_MARKS, []);
-    const missing = SEED_EXAM_MARKS.filter((sm) => !cur.some((m) => m.id === sm.id));
+    const missing = SEED_EXAM_MARKS.filter((sm) => !deletedIds.includes(sm.id) && !cur.some((m) => m.id === sm.id));
     if (missing.length > 0) {
       setStorage(KEY_EXAM_MARKS, [...cur, ...missing]);
     }
@@ -1896,10 +1918,10 @@ export function initializeStore() {
 
   // Smart Sync: Attendance Records
   if (!window.localStorage.getItem(KEY_ATTENDANCE)) {
-    setStorage(KEY_ATTENDANCE, SEED_ATTENDANCE);
+    setStorage(KEY_ATTENDANCE, SEED_ATTENDANCE.filter((sa) => !deletedIds.includes(sa.id)));
   } else {
     const cur = getStorage<AttendanceRecord[]>(KEY_ATTENDANCE, []);
-    const missing = SEED_ATTENDANCE.filter((sa) => !cur.some((a) => a.id === sa.id));
+    const missing = SEED_ATTENDANCE.filter((sa) => !deletedIds.includes(sa.id) && !cur.some((a) => a.id === sa.id));
     if (missing.length > 0) {
       setStorage(KEY_ATTENDANCE, [...cur, ...missing]);
     }
@@ -1907,10 +1929,10 @@ export function initializeStore() {
 
   // Smart Sync: Homework
   if (!window.localStorage.getItem(KEY_HOMEWORK)) {
-    setStorage(KEY_HOMEWORK, SEED_HOMEWORK);
+    setStorage(KEY_HOMEWORK, SEED_HOMEWORK.filter((sh) => !deletedIds.includes(sh.id)));
   } else {
     const cur = getStorage<Homework[]>(KEY_HOMEWORK, []);
-    const missing = SEED_HOMEWORK.filter((sh) => !cur.some((h) => h.id === sh.id));
+    const missing = SEED_HOMEWORK.filter((sh) => !deletedIds.includes(sh.id) && !cur.some((h) => h.id === sh.id));
     if (missing.length > 0) {
       setStorage(KEY_HOMEWORK, [...cur, ...missing]);
     }
@@ -1918,10 +1940,10 @@ export function initializeStore() {
 
   // Smart Sync: Messages
   if (!window.localStorage.getItem(KEY_MESSAGES)) {
-    setStorage(KEY_MESSAGES, SEED_MESSAGES);
+    setStorage(KEY_MESSAGES, SEED_MESSAGES.filter((sm) => !deletedIds.includes(sm.id)));
   } else {
     const cur = getStorage<ChatMessage[]>(KEY_MESSAGES, []);
-    const missing = SEED_MESSAGES.filter((sm) => !cur.some((m) => m.id === sm.id));
+    const missing = SEED_MESSAGES.filter((sm) => !deletedIds.includes(sm.id) && !cur.some((m) => m.id === sm.id));
     if (missing.length > 0) {
       setStorage(KEY_MESSAGES, [...cur, ...missing]);
     }
@@ -1929,25 +1951,25 @@ export function initializeStore() {
 
   // Smart Sync: Fee Records
   if (!window.localStorage.getItem(KEY_FEE_RECORDS)) {
-    setStorage(KEY_FEE_RECORDS, SEED_FEE_RECORDS);
+    setStorage(KEY_FEE_RECORDS, SEED_FEE_RECORDS.filter((sf) => !deletedIds.includes(sf.id)));
   } else {
     const cur = getStorage<FeeRecord[]>(KEY_FEE_RECORDS, []);
-    const missing = SEED_FEE_RECORDS.filter((sf) => !cur.some((f) => f.id === sf.id));
+    const missing = SEED_FEE_RECORDS.filter((sf) => !deletedIds.includes(sf.id) && !cur.some((f) => f.id === sf.id));
     if (missing.length > 0) {
       setStorage(KEY_FEE_RECORDS, [...cur, ...missing]);
     }
   }
 
   if (!window.localStorage.getItem(KEY_NOTIFICATIONS)) {
-    setStorage(KEY_NOTIFICATIONS, SEED_NOTIFICATIONS);
+    setStorage(KEY_NOTIFICATIONS, SEED_NOTIFICATIONS.filter((sn) => !deletedIds.includes(sn.id)));
   }
 
   // Smart Sync: Student Reports & Teacher Remarks
   if (!window.localStorage.getItem(KEY_STUDENT_REPORTS)) {
-    setStorage(KEY_STUDENT_REPORTS, SEED_STUDENT_REPORTS);
+    setStorage(KEY_STUDENT_REPORTS, SEED_STUDENT_REPORTS.filter((sr) => !deletedIds.includes(sr.id)));
   } else {
     const cur = getStorage<StudentReport[]>(KEY_STUDENT_REPORTS, []);
-    const missing = SEED_STUDENT_REPORTS.filter((sr) => !cur.some((r) => r.id === sr.id));
+    const missing = SEED_STUDENT_REPORTS.filter((sr) => !deletedIds.includes(sr.id) && !cur.some((r) => r.id === sr.id));
     if (missing.length > 0) {
       setStorage(KEY_STUDENT_REPORTS, [...cur, ...missing]);
     }
@@ -2026,16 +2048,18 @@ export async function updateUserProfile(
     setStorage(KEY_CURRENT_USER, updatedUser);
   }
 
-  // If avatar_url was updated, also update any matching student record in KEY_STUDENTS
+  // If avatar_url was updated, also update any matching student record in KEY_STUDENTS scoped to school_id
   if (updates.avatar_url !== undefined) {
     try {
       const students = getStorage<Student[]>(KEY_STUDENTS, SEED_STUDENTS);
       let studentModified = false;
       const targetIdentifier = updatedUser?.identifier || currentUser?.identifier;
+      const targetSchoolId = updatedUser?.school_id || currentUser?.school_id;
       const updatedStudents = students.map((s) => {
         if (
-          s.id === userId ||
-          (targetIdentifier && (s.student_id === targetIdentifier || s.id === targetIdentifier))
+          (!targetSchoolId || s.school_id === targetSchoolId) &&
+          (s.id === userId ||
+            (targetIdentifier && (s.student_id === targetIdentifier || s.id === targetIdentifier)))
         ) {
           studentModified = true;
           return { ...s, avatar_url: updates.avatar_url };
@@ -2044,11 +2068,16 @@ export async function updateUserProfile(
       });
       if (studentModified) {
         setStorage(KEY_STUDENTS, updatedStudents);
+        dispatchStoreEvent("attendlix:students-updated");
         // Sync to Supabase students table
-        await supabase
+        let stuQuery = supabase
           .from("students")
           .update({ avatar_url: updates.avatar_url })
           .or(`id.eq.${userId},student_id.eq.${targetIdentifier || userId}`);
+        if (targetSchoolId) {
+          stuQuery = stuQuery.eq("school_id", targetSchoolId);
+        }
+        await stuQuery;
       }
     } catch {
       // non-blocking
@@ -2064,12 +2093,18 @@ export async function updateUserProfile(
     if (updates.avatar_url !== undefined) payload.avatar_url = updates.avatar_url;
 
     if (Object.keys(payload).length > 0) {
-      await supabase.from("users").update(payload).eq("id", userId);
+      let userQuery = supabase.from("users").update(payload).eq("id", userId);
+      const targetSchoolId = updatedUser?.school_id || currentUser?.school_id;
+      if (targetSchoolId) {
+        userQuery = userQuery.eq("school_id", targetSchoolId);
+      }
+      await userQuery;
     }
-  } catch (err) {
+  } catch {
     // Non-blocking
   }
 
+  dispatchStoreEvent("attendlix:staff-updated");
   return { success: true, user: updatedUser };
 }
 
@@ -2184,7 +2219,11 @@ export async function loginUser(
         .select("*")
         .or(`identifier.ilike.${cleanId},email.ilike.${cleanId}`);
       if (dbUsers && dbUsers.length > 0 && dbUsers[0]) {
-        const remoteUser = dbUsers[0] as User;
+        const remoteRaw = dbUsers[0] as User & { password_hash?: string };
+        const remoteUser: User = {
+          ...remoteRaw,
+          tempPassword: remoteRaw.tempPassword || remoteRaw.password_hash || undefined,
+        };
         found = remoteUser;
         // If user has school_id, ensure that school exists in KEY_SCHOOLS
         if (remoteUser.school_id) {
@@ -2206,7 +2245,7 @@ export async function loginUser(
           setStorage(KEY_USERS, [remoteUser, ...currentUsers]);
         }
       }
-    } catch (err) {
+    } catch {
       // Non-blocking fallback
     }
   }
@@ -2258,21 +2297,12 @@ export async function loginUser(
   }
 
   // 5. Strict Password Verification
-  const expectedPassword = found.tempPassword || (found as any).password_hash;
-  if (expectedPassword) {
-    if (cleanPass !== expectedPassword) {
-      return {
-        success: false,
-        error: "Incorrect password. Please verify and try again.",
-      };
-    }
-  } else {
-    if (cleanPass !== "admin") {
-      return {
-        success: false,
-        error: "Incorrect password. Please verify and try again.",
-      };
-    }
+  const expectedPassword = found.tempPassword || (found as { password_hash?: string }).password_hash;
+  if (!expectedPassword || cleanPass !== expectedPassword) {
+    return {
+      success: false,
+      error: "Incorrect password. Please verify and try again.",
+    };
   }
 
   // 5. Accurate Principal & School Binding
@@ -2355,14 +2385,34 @@ export async function registerSchool(data: {
 }): Promise<{ success: boolean; school?: School; user?: User; error?: string }> {
   initializeStore();
 
+  const cleanSchoolName = (data.schoolName || "").trim();
+  const cleanPrincipalName = (data.principalName || "").trim();
+  const cleanCity = (data.city || "").trim();
+  const cleanPhone = (data.phone || "").trim();
+  const cleanEmail = (data.email || "").trim().toLowerCase();
+  const cleanPassword = (data.password || "").trim();
+
+  if (!cleanSchoolName || !cleanPrincipalName || !cleanCity || !cleanPhone || !cleanEmail || !cleanPassword) {
+    return { success: false, error: "Please complete all required school registration fields." };
+  }
+
+  const schools = getStorage<School[]>(KEY_SCHOOLS, [SEED_SCHOOL]);
+  const users = getStorage<User[]>(KEY_USERS, SEED_USERS);
+
+  const finalPrincipalId = (data.principalId?.trim() || generatePrincipalId(cleanSchoolName, cleanCity));
+
+  if (users.some((u) => u.email?.trim().toLowerCase() === cleanEmail || u.identifier?.trim().toLowerCase() === finalPrincipalId.toLowerCase())) {
+    return { success: false, error: "An account with this email or Principal ID already exists. Please sign in or use a different email." };
+  }
+
   const newSchoolId = "sch-" + Math.random().toString(36).substring(2, 9);
   const newSchool: School = {
     id: newSchoolId,
-    name: data.schoolName,
-    principal_name: data.principalName,
-    city: data.city,
-    phone: data.phone,
-    email: data.email,
+    name: cleanSchoolName,
+    principal_name: cleanPrincipalName,
+    city: cleanCity,
+    phone: cleanPhone,
+    email: cleanEmail,
     status: "TRIAL",
     plan: "STANDARD",
     trial_days_left: 14,
@@ -2371,29 +2421,22 @@ export async function registerSchool(data: {
     created_at: new Date().toISOString(),
   };
 
-  const finalPrincipalId = data.principalId?.trim() || generatePrincipalId(data.schoolName, data.city);
-
   const newPrincipal: User = {
     id: "usr-" + Math.random().toString(36).substring(2, 9),
     school_id: newSchoolId,
-    name: data.principalName,
+    name: cleanPrincipalName,
     identifier: finalPrincipalId,
-    phone: data.phone,
-    email: data.email,
+    phone: cleanPhone,
+    email: cleanEmail,
     role: "PRINCIPAL",
     status: "ACTIVE",
-    tempPassword: data.password,
+    tempPassword: cleanPassword,
     created_at: new Date().toISOString(),
   };
 
-  // Save to local storage
-  const schools = getStorage<School[]>(KEY_SCHOOLS, [SEED_SCHOOL]);
   setStorage(KEY_SCHOOLS, [newSchool, ...schools]);
-
-  const users = getStorage<User[]>(KEY_USERS, SEED_USERS);
   setStorage(KEY_USERS, [newPrincipal, ...users]);
 
-  // Set default classes for new school
   const defaultClasses: SchoolClass[] = [
     { id: "cls-" + Math.random().toString(36).substring(2, 7), school_id: newSchoolId, name: "Grade 1", section: "A", student_count: 0, created_at: new Date().toISOString() },
     { id: "cls-" + Math.random().toString(36).substring(2, 7), school_id: newSchoolId, name: "Grade 2", section: "A", student_count: 0, created_at: new Date().toISOString() },
@@ -2402,15 +2445,46 @@ export async function registerSchool(data: {
   const classes = getStorage<SchoolClass[]>(KEY_CLASSES, SEED_CLASSES);
   setStorage(KEY_CLASSES, [...defaultClasses, ...classes]);
 
-  // Auto-login newly registered principal
   setCurrentUser(newPrincipal);
+  dispatchStoreEvent("attendlix:schools-updated");
 
-  // Attempt to write to Supabase if schema is ready
   try {
-    await supabase.from("schools").insert([{ id: newSchool.id, name: newSchool.name, city: newSchool.city, phone: newSchool.phone, email: newSchool.email }]);
-    await supabase.from("users").insert([{ id: newPrincipal.id, school_id: newSchool.id, name: newPrincipal.name, identifier: newPrincipal.identifier, phone: newPrincipal.phone, email: newPrincipal.email, password_hash: data.password, role: "PRINCIPAL" }]);
-  } catch (err) {
-    // Non-blocking: local storage handles it smoothly
+    const { error: schErr } = await supabase.from("schools").insert([{
+      id: newSchool.id,
+      name: newSchool.name,
+      principal_name: newSchool.principal_name,
+      city: newSchool.city,
+      phone: newSchool.phone,
+      email: newSchool.email,
+      status: newSchool.status,
+      plan: newSchool.plan,
+      trial_days_left: newSchool.trial_days_left,
+      mrr_pkr: newSchool.mrr_pkr,
+    }]);
+    if (!schErr) {
+      await supabase.from("users").insert([{
+        id: newPrincipal.id,
+        school_id: newSchool.id,
+        name: newPrincipal.name,
+        identifier: newPrincipal.identifier,
+        phone: newPrincipal.phone,
+        email: newPrincipal.email,
+        password_hash: cleanPassword,
+        role: "PRINCIPAL",
+        status: "ACTIVE",
+      }]);
+      await supabase.from("classes").insert(
+        defaultClasses.map((c) => ({
+          id: c.id,
+          school_id: newSchoolId,
+          name: c.name,
+          section: c.section,
+          created_at: c.created_at,
+        }))
+      );
+    }
+  } catch {
+    // Non-blocking offline fallback
   }
 
   return { success: true, school: newSchool, user: newPrincipal };
@@ -2467,27 +2541,31 @@ export function updateSchoolProfile(school_id: string, updates: Partial<School>)
   };
 
   setStorage(KEY_SCHOOLS, schools);
+  dispatchStoreEvent("attendlix:school-updated");
 
-  try {
-    const dbPayload: Record<string, any> = {
-      name: schools[index].name,
-      principal_name: schools[index].principal_name,
-      city: schools[index].city,
-      phone: schools[index].phone,
-      email: schools[index].email,
-      address: schools[index].address,
-      start_time: schools[index].start_time,
-      end_time: schools[index].end_time,
-      late_cutoff: schools[index].late_cutoff,
-      quiet_hours_start: schools[index].quiet_hours_start,
-      quiet_hours_end: schools[index].quiet_hours_end,
-      late_fee_amount: schools[index].late_fee_amount,
-      rules_and_policies: schools[index].rules_and_policies,
-    };
-    supabase.from("schools").update(dbPayload).eq("id", schools[index].id).then(() => {});
-  } catch (e) {
-    // Non-blocking offline/schema fallback
-  }
+  const dbPayload: Record<string, any> = {
+    name: schools[index].name,
+    principal_name: schools[index].principal_name,
+    city: schools[index].city,
+    phone: schools[index].phone,
+    email: schools[index].email,
+    address: schools[index].address,
+    start_time: schools[index].start_time,
+    end_time: schools[index].end_time,
+    late_cutoff: schools[index].late_cutoff,
+    quiet_hours_start: schools[index].quiet_hours_start,
+    quiet_hours_end: schools[index].quiet_hours_end,
+    late_fee_amount: schools[index].late_fee_amount,
+    rules_and_policies: schools[index].rules_and_policies,
+    bank_name: schools[index].bank_name,
+    bank_account_title: schools[index].bank_account_title,
+    bank_account_number: schools[index].bank_account_number,
+    easypaisa_title: schools[index].easypaisa_title,
+    easypaisa_number: schools[index].easypaisa_number,
+    jazzcash_title: schools[index].jazzcash_title,
+    jazzcash_number: schools[index].jazzcash_number,
+  };
+  runSupabaseBg(() => supabase.from("schools").update(dbPayload).eq("id", schools[index].id));
 
   return schools[index];
 }
@@ -2495,7 +2573,6 @@ export function updateSchoolProfile(school_id: string, updates: Partial<School>)
 export function getOverviewStats(school_id?: string) {
   initializeStore();
   const currentSchoolId = school_id || SEED_SCHOOL_ID;
-  const isSeedDemoSchool = currentSchoolId === SEED_SCHOOL_ID;
   const classes = getClasses(currentSchoolId);
   const students = getStudents(currentSchoolId, true);
   const staff = getStaff(currentSchoolId, true);
@@ -2506,7 +2583,22 @@ export function getOverviewStats(school_id?: string) {
   const totalTeachers = staff.filter((s) => s.role === "TEACHER").length;
   const totalAccountants = staff.filter((s) => s.role === "ACCOUNTANT").length;
 
-  const feeSummary = getFeeSummary(currentSchoolId);
+  const todayStr = getTodayDateStr();
+  const allAtt = getStorage<AttendanceRecord[]>(KEY_ATTENDANCE, SEED_ATTENDANCE).filter(
+    (a) => a.school_id === currentSchoolId && a.date === todayStr
+  );
+  let attendanceTodayPercent = 0;
+  if (allAtt.length > 0) {
+    const presentLike = allAtt.filter((a) => a.status === "PRESENT" || a.status === "LATE").length;
+    attendanceTodayPercent = Math.round((presentLike / allAtt.length) * 1000) / 10;
+  } else if (currentSchoolId === SEED_SCHOOL_ID && totalStudents > 0) {
+    attendanceTodayPercent = 96.2;
+  }
+
+  const now = new Date();
+  const activeMonth = new Intl.DateTimeFormat("en-US", { month: "long" }).format(now);
+  const activeYear = now.getFullYear();
+  const feeSummary = getFeeSummary(currentSchoolId, activeMonth, activeYear);
 
   return {
     totalStudents,
@@ -2514,7 +2606,7 @@ export function getOverviewStats(school_id?: string) {
     totalAccountants,
     totalStaff,
     totalClasses,
-    attendanceTodayPercent: isSeedDemoSchool ? 96.2 : 0,
+    attendanceTodayPercent,
     feeCollectedPKR: feeSummary.totalCollectedPKR,
     feePendingPKR: feeSummary.totalPendingPKR,
   };
@@ -2545,8 +2637,8 @@ export function addClass(school_id: string, name: string, section: string, class
   const newClass: SchoolClass = {
     id: "cls-" + Math.random().toString(36).substring(2, 9),
     school_id,
-    name: name.trim(),
-    section: section.trim().toUpperCase(),
+    name: (name || "").trim(),
+    section: (section || "A").trim().toUpperCase(),
     student_count: 0,
     class_teacher_name: classTeacherName?.trim() || "Unassigned",
     created_at: new Date().toISOString(),
@@ -2555,25 +2647,21 @@ export function addClass(school_id: string, name: string, section: string, class
   const existing = getStorage<SchoolClass[]>(KEY_CLASSES, SEED_CLASSES);
   const updated = [newClass, ...existing];
   setStorage(KEY_CLASSES, updated);
+  dispatchStoreEvent("attendlix:classes-updated");
 
   // Non-blocking Supabase insert
-  try {
-    supabase
-      .from("classes")
-      .insert([
-        {
-          id: newClass.id,
-          school_id,
-          name: newClass.name,
-          section: newClass.section,
-          class_teacher_name: newClass.class_teacher_name,
-          created_at: newClass.created_at,
-        },
-      ])
-      .then(() => {});
-  } catch {
-    // non-blocking fallback
-  }
+  runSupabaseBg(() =>
+    supabase.from("classes").insert([
+      {
+        id: newClass.id,
+        school_id,
+        name: newClass.name,
+        section: newClass.section,
+        class_teacher_name: newClass.class_teacher_name,
+        created_at: newClass.created_at,
+      },
+    ])
+  );
 
   return newClass;
 }
@@ -2653,10 +2741,16 @@ export function updateClass(
     }
     return f;
   });
-  if (feesChanged) setStorage(KEY_FEE_RECORDS, syncedFees);
+  if (feesChanged) {
+    setStorage(KEY_FEE_RECORDS, syncedFees);
+    dispatchStoreEvent("attendlix:fees-updated");
+  }
+  if (studentsChanged) dispatchStoreEvent("attendlix:students-updated");
+  if (slotsChanged) dispatchStoreEvent("attendlix:timetable-updated");
+  dispatchStoreEvent("attendlix:classes-updated");
 
   // Non-blocking Supabase updates
-  try {
+  runSupabaseBg(() =>
     supabase
       .from("classes")
       .update({
@@ -2666,21 +2760,33 @@ export function updateClass(
       })
       .eq("id", classId)
       .eq("school_id", school_id)
-      .then(() => {});
-    supabase
-      .from("students")
-      .update({ class_name: cleanName, section: cleanSection })
-      .eq("class_id", classId)
-      .eq("school_id", school_id)
-      .then(() => {});
-    supabase
-      .from("timetables")
-      .update({ class_name: cleanName, section: cleanSection })
-      .eq("class_id", classId)
-      .eq("school_id", school_id)
-      .then(() => {});
-  } catch {
-    // non-blocking fallback
+  );
+  if (studentsChanged) {
+    runSupabaseBg(() =>
+      supabase
+        .from("students")
+        .update({ class_name: cleanName, section: cleanSection })
+        .eq("class_id", classId)
+        .eq("school_id", school_id)
+    );
+  }
+  if (slotsChanged) {
+    runSupabaseBg(() =>
+      supabase
+        .from("timetables")
+        .update({ class_name: cleanName, section: cleanSection })
+        .eq("class_id", classId)
+        .eq("school_id", school_id)
+    );
+  }
+  if (feesChanged) {
+    runSupabaseBg(() =>
+      supabase
+        .from("fee_records")
+        .update({ class_name: cleanName, section: cleanSection })
+        .eq("class_id", classId)
+        .eq("school_id", school_id)
+    );
   }
 
   return { success: true, classItem: updatedClass };
@@ -2724,13 +2830,12 @@ export function deleteClass(
     allSlots.filter((slot) => !(slot.school_id === school_id && slot.class_id === target.id))
   );
 
+  dispatchStoreEvent("attendlix:classes-updated");
+  dispatchStoreEvent("attendlix:timetable-updated");
+
   // Non-blocking Supabase cleanup
-  try {
-    supabase.from("timetables").delete().eq("class_id", target.id).eq("school_id", school_id).then(() => {});
-    supabase.from("classes").delete().eq("id", target.id).eq("school_id", school_id).then(() => {});
-  } catch {
-    // non-blocking fallback
-  }
+  runSupabaseBg(() => supabase.from("timetables").delete().eq("class_id", target.id).eq("school_id", school_id));
+  runSupabaseBg(() => supabase.from("classes").delete().eq("id", target.id).eq("school_id", school_id));
 
   return { success: true, deletedName: `${target.name} (${target.section})` };
 }
@@ -2756,17 +2861,21 @@ export function addStaff(
 ): { staff: User; rawPassword: string } {
   initializeStore();
 
+  const users = getStorage<User[]>(KEY_USERS, SEED_USERS);
+  const existingIds = new Set(users.map((u) => (u.identifier || "").toUpperCase()));
   const prefix = data.role === "TEACHER" ? "TCH" : "ACC";
-  const randomNum = Math.floor(100 + Math.random() * 900);
-  const identifier = `${prefix}-${randomNum}`;
+  let identifier = `${prefix}-${Math.floor(100 + Math.random() * 900)}`;
+  for (let i = 0; i < 20 && existingIds.has(identifier); i++) {
+    identifier = `${prefix}-${Math.floor(1000 + Math.random() * 9000)}`;
+  }
   const generatedPassword = `atx@${Math.floor(1000 + Math.random() * 9000)}`;
 
   const newStaff: User = {
     id: "usr-" + Math.random().toString(36).substring(2, 9),
     school_id,
-    name: data.name.trim(),
+    name: (data.name || "").trim(),
     identifier,
-    phone: data.phone.trim(),
+    phone: (data.phone || "").trim(),
     email: data.email?.trim() || "",
     role: data.role,
     status: "ACTIVE",
@@ -2774,30 +2883,25 @@ export function addStaff(
     created_at: new Date().toISOString(),
   };
 
-  const users = getStorage<User[]>(KEY_USERS, SEED_USERS);
   setStorage(KEY_USERS, [newStaff, ...users]);
+  dispatchStoreEvent("attendlix:staff-updated");
 
   // Non-blocking Supabase insert
-  try {
-    supabase
-      .from("users")
-      .insert([
-        {
-          id: newStaff.id,
-          school_id: newStaff.school_id,
-          name: newStaff.name,
-          identifier: newStaff.identifier,
-          phone: newStaff.phone,
-          email: newStaff.email,
-          role: newStaff.role,
-          status: newStaff.status,
-          password_hash: generatedPassword,
-        },
-      ])
-      .then(() => {});
-  } catch {
-    // Non-blocking fallback
-  }
+  runSupabaseBg(() =>
+    supabase.from("users").insert([
+      {
+        id: newStaff.id,
+        school_id: newStaff.school_id,
+        name: newStaff.name,
+        identifier: newStaff.identifier,
+        phone: newStaff.phone,
+        email: newStaff.email,
+        role: newStaff.role,
+        status: newStaff.status,
+        password_hash: generatedPassword,
+      },
+    ])
+  );
 
   return { staff: newStaff, rawPassword: generatedPassword };
 }
@@ -2816,24 +2920,16 @@ export function updateStaffStatus(
 
   users[index] = { ...users[index], status };
   setStorage(KEY_USERS, users);
+  dispatchStoreEvent("attendlix:staff-updated");
 
-  // If currently signed-in user matches and is no longer ACTIVE, invalidate session
   const curUser = getStorage<User | null>(KEY_CURRENT_USER, null);
   if (curUser && curUser.id === userId && status !== "ACTIVE") {
     logout();
   }
 
-  // Non-blocking Supabase update
-  try {
-    supabase
-      .from("users")
-      .update({ status })
-      .eq("id", userId)
-      .eq("school_id", school_id)
-      .then(() => {});
-  } catch {
-    // Non-blocking fallback
-  }
+  runSupabaseBg(() =>
+    supabase.from("users").update({ status }).eq("id", userId).eq("school_id", school_id)
+  );
 
   return { success: true, staff: users[index] };
 }
@@ -2851,42 +2947,48 @@ export function deleteStaffMember(
 
   markSeedIdsDeleted([target.id]);
 
-  // 1. Remove user from directory
   const updatedUsers = users.filter((u) => !(u.id === userId && u.school_id === school_id));
   setStorage(KEY_USERS, updatedUsers);
 
-  // 2. Clean up assigned class teacher references without breaking class records
   const classes = getStorage<SchoolClass[]>(KEY_CLASSES, SEED_CLASSES);
+  const affectedClassIds: string[] = [];
   const updatedClasses = classes.map((c) => {
     if (
       c.school_id === school_id &&
-      c.class_teacher_name?.trim().toLowerCase() === target.name.trim().toLowerCase()
+      (c.class_teacher_name || "").trim().toLowerCase() === (target.name || "").trim().toLowerCase()
     ) {
+      affectedClassIds.push(c.id);
       return { ...c, class_teacher_name: "Unassigned" };
     }
     return c;
   });
   setStorage(KEY_CLASSES, updatedClasses);
 
-  // 3. Remove timetable slots assigned to this deleted teacher in this school
   const timetables = getStorage<TimetableSlot[]>(KEY_TIMETABLES, SEED_TIMETABLES);
   const updatedTimetables = timetables.filter(
     (t) => !(t.school_id === school_id && t.teacher_id === userId)
   );
   setStorage(KEY_TIMETABLES, updatedTimetables);
 
-  // 4. Invalidate active session if deleted
   const curUser = getStorage<User | null>(KEY_CURRENT_USER, null);
   if (curUser && curUser.id === userId) {
     logout();
   }
 
-  // 5. Non-blocking Supabase cleanup
-  try {
-    supabase.from("users").delete().eq("id", userId).eq("school_id", school_id).then(() => {});
-    supabase.from("timetables").delete().eq("teacher_id", userId).eq("school_id", school_id).then(() => {});
-  } catch {
-    // Non-blocking fallback
+  dispatchStoreEvent("attendlix:staff-updated");
+  dispatchStoreEvent("attendlix:classes-updated");
+  dispatchStoreEvent("attendlix:timetable-updated");
+
+  runSupabaseBg(() => supabase.from("users").delete().eq("id", userId).eq("school_id", school_id));
+  runSupabaseBg(() => supabase.from("timetables").delete().eq("teacher_id", userId).eq("school_id", school_id));
+  if (affectedClassIds.length > 0) {
+    runSupabaseBg(() =>
+      supabase
+        .from("classes")
+        .update({ class_teacher_id: null, class_teacher_name: "Unassigned" })
+        .in("id", affectedClassIds)
+        .eq("school_id", school_id)
+    );
   }
 
   return { success: true, deletedName: target.name };
@@ -2913,10 +3015,19 @@ export function addStudent(
   const classes = getClasses(school_id);
   const targetClass = classes.find((c) => c.id === data.class_id);
 
-  const randomNum = Math.floor(100 + Math.random() * 900);
-  const studentId = `STD-2026-${randomNum}`;
+  const students = getStorage<Student[]>(KEY_STUDENTS, SEED_STUDENTS);
+  const existingIds = new Set(students.map((s) => (s.student_id || "").toUpperCase()));
+  const currentYear = new Date().getFullYear();
+  let studentId = `STD-${currentYear}-${Math.floor(100 + Math.random() * 900)}`;
+  for (let i = 0; i < 20 && existingIds.has(studentId); i++) {
+    studentId = `STD-${currentYear}-${Math.floor(1000 + Math.random() * 9000)}`;
+  }
+
   const generatedPassword = `std@${Math.floor(1000 + Math.random() * 9000)}`;
-  const feeAmount = typeof data.monthly_fee === "number" && !isNaN(data.monthly_fee) ? data.monthly_fee : 4500;
+  const feeAmount = typeof data.monthly_fee === "number" && !isNaN(data.monthly_fee) ? Math.max(0, data.monthly_fee) : 4500;
+  const cleanName = (data.name || "").trim();
+  const cleanRoll = (data.roll_no || "").trim();
+  const cleanPhone = (data.parent_whatsapp || "").trim();
 
   const newStudent: Student = {
     id: "std-" + Math.random().toString(36).substring(2, 9),
@@ -2924,9 +3035,9 @@ export function addStudent(
     class_id: data.class_id,
     class_name: targetClass?.name || "Class",
     section: targetClass?.section || "A",
-    name: data.name.trim(),
-    roll_no: data.roll_no.trim(),
-    parent_whatsapp: data.parent_whatsapp.trim(),
+    name: cleanName,
+    roll_no: cleanRoll,
+    parent_whatsapp: cleanPhone,
     student_id: studentId,
     temp_password: generatedPassword,
     status: "ACTIVE",
@@ -2934,13 +3045,9 @@ export function addStudent(
     created_at: new Date().toISOString(),
   };
 
-  // Add student
-  const students = getStorage<Student[]>(KEY_STUDENTS, SEED_STUDENTS);
   setStorage(KEY_STUDENTS, [newStudent, ...students]);
 
-  // Create current month initial fee record for this student
   const currentMonth = new Intl.DateTimeFormat("en-US", { month: "long" }).format(new Date());
-  const currentYear = new Date().getFullYear();
   const feeRecords = getStorage<FeeRecord[]>(KEY_FEE_RECORDS, SEED_FEE_RECORDS);
   const newFeeRecord: FeeRecord = {
     id: "fee-" + Math.random().toString(36).substring(2, 9),
@@ -2960,13 +3067,12 @@ export function addStudent(
   };
   setStorage(KEY_FEE_RECORDS, [newFeeRecord, ...feeRecords]);
 
-  // Also create a linked user account for the Parent/Student
   const newParentUser: User = {
     id: "usr-" + Math.random().toString(36).substring(2, 9),
     school_id,
-    name: `${data.name} (Parent)`,
+    name: `${cleanName} (Parent)`,
     identifier: studentId,
-    phone: data.parent_whatsapp.trim(),
+    phone: cleanPhone,
     role: "STUDENT_PARENT",
     status: "ACTIVE",
     tempPassword: generatedPassword,
@@ -2975,6 +3081,45 @@ export function addStudent(
 
   const users = getStorage<User[]>(KEY_USERS, SEED_USERS);
   setStorage(KEY_USERS, [newParentUser, ...users]);
+
+  dispatchStoreEvent("attendlix:students-updated");
+  dispatchStoreEvent("attendlix:fees-updated");
+
+  // Non-blocking Supabase persistence for student, parent user, and initial fee voucher
+  runSupabaseBg(() =>
+    supabase.from("students").insert([
+      {
+        id: newStudent.id,
+        school_id: newStudent.school_id,
+        class_id: newStudent.class_id,
+        class_name: newStudent.class_name,
+        section: newStudent.section,
+        name: newStudent.name,
+        roll_no: newStudent.roll_no,
+        parent_whatsapp: newStudent.parent_whatsapp,
+        student_id: newStudent.student_id,
+        user_id: newParentUser.id,
+        monthly_fee: newStudent.monthly_fee,
+        status: newStudent.status,
+        created_at: newStudent.created_at,
+      },
+    ])
+  );
+  runSupabaseBg(() =>
+    supabase.from("users").insert([
+      {
+        id: newParentUser.id,
+        school_id: newParentUser.school_id,
+        name: newParentUser.name,
+        identifier: newParentUser.identifier,
+        phone: newParentUser.phone,
+        role: newParentUser.role,
+        status: newParentUser.status,
+        password_hash: generatedPassword,
+      },
+    ])
+  );
+  syncFeeRecordToSupabase(newFeeRecord);
 
   return { student: newStudent, rawPassword: generatedPassword };
 }
@@ -3128,12 +3273,29 @@ export function updateStudentDetails(
       .eq("school_id", school_id)
       .then(() => {});
 
-    supabase
-      .from("users")
-      .update({ name: cleanName, phone: cleanPhone, status: nextStatus })
-      .eq("identifier", updatedStudent.student_id)
-      .eq("school_id", school_id)
-      .then(() => {});
+    runSupabaseBg(() =>
+      supabase
+        .from("users")
+        .update({ name: cleanName, phone: cleanPhone, status: nextStatus })
+        .eq("identifier", updatedStudent.student_id)
+        .eq("school_id", school_id)
+    );
+    if (feesChanged) {
+      runSupabaseBg(() =>
+        supabase
+          .from("fee_records")
+          .update({
+            student_name: cleanName,
+            roll_no: cleanRoll,
+            class_id: targetClassId,
+            class_name: targetClassName,
+            section: targetSection,
+          })
+          .eq("student_id", updatedStudent.id)
+          .eq("school_id", school_id)
+      );
+      dispatchStoreEvent("attendlix:fees-updated");
+    }
   } catch {
     // non-blocking fallback
   }
@@ -3182,48 +3344,56 @@ export function transferStudentToClass(
 
 export function updateStudent(
   studentId: string,
-  updates: Partial<Student>
+  updates: Partial<Student>,
+  school_id?: string
 ): { success: boolean; student: Student | null } {
   initializeStore();
   const students = getStorage<Student[]>(KEY_STUDENTS, SEED_STUDENTS);
-  const index = students.findIndex((s) => s.id === studentId || s.student_id === studentId);
+  const index = students.findIndex(
+    (s) =>
+      (!school_id || s.school_id === school_id) &&
+      (s.id === studentId || s.student_id === studentId)
+  );
   if (index === -1) return { success: false, student: null };
 
+  const targetSchoolId = school_id || students[index].school_id;
   students[index] = { ...students[index], ...updates };
   setStorage(KEY_STUDENTS, students);
+  dispatchStoreEvent("attendlix:students-updated");
 
-  // If avatar_url is updated, sync to user record as well
-  if (updates.avatar_url) {
+  if (updates.avatar_url !== undefined) {
     const users = getStorage<User[]>(KEY_USERS, SEED_USERS);
     const uIndex = users.findIndex(
-      (u) => u.id === studentId || u.identifier === students[index].student_id || u.identifier === studentId
+      (u) =>
+        u.school_id === targetSchoolId &&
+        (u.id === studentId || u.identifier === students[index].student_id || u.identifier === studentId)
     );
     if (uIndex !== -1) {
       users[uIndex] = { ...users[uIndex], avatar_url: updates.avatar_url };
       setStorage(KEY_USERS, users);
+      runSupabaseBg(() =>
+        supabase
+          .from("users")
+          .update({ avatar_url: updates.avatar_url })
+          .eq("id", users[uIndex].id)
+          .eq("school_id", targetSchoolId)
+      );
     }
     const currentUser = getStorage<User | null>(KEY_CURRENT_USER, null);
     if (
       currentUser &&
+      currentUser.school_id === targetSchoolId &&
       (currentUser.id === studentId || currentUser.identifier === students[index].student_id)
     ) {
       setStorage(KEY_CURRENT_USER, { ...currentUser, avatar_url: updates.avatar_url });
     }
-    // Non-blocking sync to Supabase students table
-    try {
-      (async () => {
-        try {
-          await supabase
-            .from("students")
-            .update({ avatar_url: updates.avatar_url })
-            .or(`id.eq.${studentId},student_id.eq.${students[index].student_id}`);
-        } catch {
-          // non-blocking
-        }
-      })();
-    } catch {
-      // non-blocking
-    }
+    runSupabaseBg(() =>
+      supabase
+        .from("students")
+        .update({ avatar_url: updates.avatar_url })
+        .eq("id", students[index].id)
+        .eq("school_id", targetSchoolId)
+    );
   }
 
   return { success: true, student: students[index] };
@@ -3424,6 +3594,9 @@ export function deleteStudent(
 
   // 3. Remove pending UNPAID fee records for deleted student (keep PAID historical receipts intact)
   const feeRecords = getStorage<FeeRecord[]>(KEY_FEE_RECORDS, SEED_FEE_RECORDS);
+  const removedFeeIds = feeRecords
+    .filter((f) => f.school_id === school_id && f.student_id === target.id && f.status === "UNPAID")
+    .map((f) => f.id);
   setStorage(
     KEY_FEE_RECORDS,
     feeRecords.filter(
@@ -3437,12 +3610,21 @@ export function deleteStudent(
     logout();
   }
 
+  dispatchStoreEvent("attendlix:students-updated");
+  if (removedFeeIds.length > 0) dispatchStoreEvent("attendlix:fees-updated");
+
   // 5. Non-blocking Supabase cleanup
-  try {
-    supabase.from("students").delete().eq("id", target.id).eq("school_id", school_id).then(() => {});
-    supabase.from("users").delete().eq("identifier", target.student_id).eq("school_id", school_id).then(() => {});
-  } catch {
-    // Non-blocking fallback
+  runSupabaseBg(() => supabase.from("students").delete().eq("id", target.id).eq("school_id", school_id));
+  runSupabaseBg(() => supabase.from("users").delete().eq("identifier", target.student_id).eq("school_id", school_id));
+  if (removedFeeIds.length > 0) {
+    runSupabaseBg(() =>
+      supabase
+        .from("fee_records")
+        .delete()
+        .eq("school_id", school_id)
+        .eq("student_id", target.id)
+        .eq("status", "UNPAID")
+    );
   }
 
   return { success: true, deletedName: target.name };
@@ -3499,33 +3681,41 @@ export function bulkPromoteStudents(
     }
     return f;
   });
-  if (feesUpdated) setStorage(KEY_FEE_RECORDS, updatedFees);
-
-  // Non-blocking sync to Supabase students table
-  try {
-    (async () => {
-      try {
-        for (const sId of studentIds) {
-          const s = updatedStudents.find((st) => st.id === sId);
-          if (s) {
-            await supabase
-              .from("students")
-              .update({
-                class_id: targetClass.id,
-                class_name: targetClass.name,
-                section: targetClass.section,
-                roll_no: s.roll_no,
-              })
-              .eq("id", sId);
-          }
-        }
-      } catch {
-        // non-blocking
-      }
-    })();
-  } catch {
-    // non-blocking
+  if (feesUpdated) {
+    setStorage(KEY_FEE_RECORDS, updatedFees);
+    dispatchStoreEvent("attendlix:fees-updated");
   }
+  dispatchStoreEvent("attendlix:students-updated");
+  dispatchStoreEvent("attendlix:classes-updated");
+
+  // Non-blocking sync to Supabase students & fee_records tables
+  runSupabaseBg(async () => {
+    for (const sId of studentIds) {
+      const s = updatedStudents.find((st) => st.id === sId && st.school_id === school_id);
+      if (s) {
+        await supabase
+          .from("students")
+          .update({
+            class_id: targetClass.id,
+            class_name: targetClass.name,
+            section: targetClass.section,
+            roll_no: s.roll_no,
+          })
+          .eq("id", s.id)
+          .eq("school_id", school_id);
+        await supabase
+          .from("fee_records")
+          .update({
+            class_id: targetClass.id,
+            class_name: targetClass.name,
+            section: targetClass.section,
+            roll_no: s.roll_no,
+          })
+          .eq("student_id", s.id)
+          .eq("school_id", school_id);
+      }
+    }
+  });
 
   return {
     success: true,
@@ -4344,71 +4534,99 @@ export function saveClassAttendance(
   const filtered = existing.filter((r) => !(r.school_id === school_id && r.date === date && studentIds.has(r.student_id)));
   setStorage(KEY_ATTENDANCE, [...newRecords, ...filtered]);
 
-  // If offline, enqueue into offline queue; if online, sync asynchronously to Supabase
-  if (isOffline) {
+  // If offline, enqueue into offline queue; if online, sync asynchronously to Supabase (with offline queue fallback on error)
+  const enqueueOfflineBatch = (recordsToQueue: AttendanceRecord[]) => {
     const queue = getStorage<any[]>(KEY_OFFLINE_ATTENDANCE_QUEUE, []);
-    queue.push({
+    const filteredQueue = queue.filter(
+      (b) => !(b.school_id === school_id && b.class_id === class_id && b.date === date)
+    );
+    filteredQueue.push({
       batch_id: "batch-" + Date.now(),
       school_id,
       class_id,
       date,
-      records: newRecords,
+      records: recordsToQueue.map((r) => ({ ...r, is_offline_pending: true })),
       timestamp: nowIso,
     });
-    setStorage(KEY_OFFLINE_ATTENDANCE_QUEUE, queue);
+    setStorage(KEY_OFFLINE_ATTENDANCE_QUEUE, filteredQueue);
+  };
+
+  if (isOffline) {
+    enqueueOfflineBatch(newRecords);
   } else {
-    try {
-      const upsertRows = newRecords.map((r) => ({
-        school_id: r.school_id,
-        class_id: r.class_id,
-        student_id: r.student_id,
-        date: r.date,
-        status: r.status,
-        remarks: r.remarks || null,
-        synced_at: nowIso,
-      }));
-      supabase
+    const upsertRows = newRecords.map((r) => ({
+      id: r.id,
+      school_id: r.school_id,
+      class_id: r.class_id,
+      student_id: r.student_id,
+      student_name: r.student_name || null,
+      roll_no: r.roll_no || null,
+      date: r.date,
+      status: r.status,
+      remarks: r.remarks || null,
+      marked_by: r.marked_by || null,
+      synced_at: nowIso,
+    }));
+    runSupabaseBg(async () => {
+      const { error } = await supabase
         .from("attendance")
-        .upsert(upsertRows, { onConflict: "school_id,student_id,date" })
-        .then(() => {});
-    } catch (e) {
-      // Non-blocking local-first fallback
-    }
+        .upsert(upsertRows, { onConflict: "school_id,student_id,date" });
+      if (error) {
+        enqueueOfflineBatch(newRecords);
+        const curAtt = getStorage<AttendanceRecord[]>(KEY_ATTENDANCE, []);
+        const recSet = new Set(newRecords.map((r) => r.student_id));
+        setStorage(
+          KEY_ATTENDANCE,
+          curAtt.map((a) =>
+            a.school_id === school_id && a.date === date && recSet.has(a.student_id)
+              ? { ...a, is_offline_pending: true }
+              : a
+          )
+        );
+        dispatchStoreEvent("attendlix:attendance-updated");
+      }
+    });
   }
 
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event("attendlix:attendance-updated"));
-  }
+  dispatchStoreEvent("attendlix:attendance-updated");
 
   const absentCount = records.filter((r) => r.status === "ABSENT").length;
   return { savedCount: records.length, absentCount, isOffline };
 }
 
-export function getOfflineAttendanceQueue(): any[] {
-  initializeStore();
-  return getStorage<any[]>(KEY_OFFLINE_ATTENDANCE_QUEUE, []);
-}
-
-export async function syncOfflineAttendanceQueue(): Promise<{ syncedBatches: number; totalRecords: number }> {
+export function getOfflineAttendanceQueue(school_id?: string): any[] {
   initializeStore();
   const queue = getStorage<any[]>(KEY_OFFLINE_ATTENDANCE_QUEUE, []);
-  if (queue.length === 0) return { syncedBatches: 0, totalRecords: 0 };
+  if (!school_id) return queue;
+  return queue.filter((b) => b.school_id === school_id);
+}
+
+export async function syncOfflineAttendanceQueue(
+  school_id?: string
+): Promise<{ syncedBatches: number; totalRecords: number; failedBatches?: number }> {
+  initializeStore();
+  const queue = getStorage<any[]>(KEY_OFFLINE_ATTENDANCE_QUEUE, []);
+  const targetBatches = school_id ? queue.filter((b) => b.school_id === school_id) : queue;
+  const untouchedBatches = school_id ? queue.filter((b) => b.school_id !== school_id) : [];
+
+  if (targetBatches.length === 0) return { syncedBatches: 0, totalRecords: 0, failedBatches: 0 };
 
   const existing = getStorage<AttendanceRecord[]>(KEY_ATTENDANCE, []);
-  const allQueuedRecords: AttendanceRecord[] = [];
+  const syncedBatchIds = new Set<string>();
+  const syncedKeySet = new Set<string>();
+  const failedBatchesList: any[] = [];
+  let totalRecordsSynced = 0;
 
-  queue.forEach((batch) => {
-    if (Array.isArray(batch.records)) {
-      allQueuedRecords.push(...batch.records);
+  for (const batch of targetBatches) {
+    const batchRecords: AttendanceRecord[] = Array.isArray(batch.records) ? batch.records : [];
+    if (batchRecords.length === 0) {
+      syncedBatchIds.add(batch.batch_id);
+      continue;
     }
-  });
 
-  const totalRecords = allQueuedRecords.length;
-
-  // Real Supabase Sync: Upsert to attendance table if online and records exist
-  if (allQueuedRecords.length > 0) {
     try {
-      const upsertRows = allQueuedRecords.map((r) => ({
+      const nowIso = new Date().toISOString();
+      const upsertRows = batchRecords.map((r) => ({
         id: r.id,
         school_id: r.school_id,
         class_id: r.class_id,
@@ -4419,25 +4637,43 @@ export async function syncOfflineAttendanceQueue(): Promise<{ syncedBatches: num
         status: r.status,
         remarks: r.remarks || null,
         marked_by: r.marked_by || null,
-        synced_at: new Date().toISOString(),
+        synced_at: nowIso,
       }));
 
-      await supabase.from("attendance").upsert(upsertRows, { onConflict: "id" });
-    } catch (err) {
-      console.warn("Supabase attendance offline sync error (local cache preserved):", err);
+      const { error } = await supabase
+        .from("attendance")
+        .upsert(upsertRows, { onConflict: "school_id,student_id,date" });
+
+      if (error) {
+        failedBatchesList.push(batch);
+      } else {
+        syncedBatchIds.add(batch.batch_id);
+        totalRecordsSynced += batchRecords.length;
+        batchRecords.forEach((r) => syncedKeySet.add(`${r.school_id}::${r.student_id}::${r.date}`));
+      }
+    } catch {
+      failedBatchesList.push(batch);
     }
   }
 
-  // Mark all records as synced in local storage
-  const queuedRecordIds = new Set(allQueuedRecords.map((r) => r.id));
-  const updatedExisting = existing.map((r) =>
-    queuedRecordIds.has(r.id) ? { ...r, is_offline_pending: false, synced_at: new Date().toISOString() } : r
-  );
-  setStorage(KEY_ATTENDANCE, updatedExisting);
+  if (syncedKeySet.size > 0) {
+    const nowIso = new Date().toISOString();
+    const updatedExisting = existing.map((r) =>
+      syncedKeySet.has(`${r.school_id}::${r.student_id}::${r.date}`)
+        ? { ...r, is_offline_pending: false, synced_at: nowIso }
+        : r
+    );
+    setStorage(KEY_ATTENDANCE, updatedExisting);
+  }
 
-  // Clear queue
-  setStorage(KEY_OFFLINE_ATTENDANCE_QUEUE, []);
-  return { syncedBatches: queue.length, totalRecords };
+  setStorage(KEY_OFFLINE_ATTENDANCE_QUEUE, [...untouchedBatches, ...failedBatchesList]);
+  dispatchStoreEvent("attendlix:attendance-updated");
+
+  return {
+    syncedBatches: syncedBatchIds.size,
+    totalRecords: totalRecordsSynced,
+    failedBatches: failedBatchesList.length,
+  };
 }
 
 // ----------------------------------------------------
@@ -4458,18 +4694,18 @@ export function getSchoolHomeworkList(school_id: string): Homework[] {
 export function addHomework(
   school_id: string,
   class_id: string,
-  data: { subject: string; title: string; description: string; assigned_date?: string; due_date?: string; teacher_id?: string }
+  data: { subject: string; title: string; description: string; assigned_date?: string; due_date?: string; teacher_id?: string; teacher_name?: string }
 ): Homework {
   initializeStore();
-  const todayStr = new Date().toISOString().split("T")[0];
+  const todayStr = getTodayDateStr();
   const newHw: Homework = {
     id: "hw-" + Math.random().toString(36).substring(2, 9),
     school_id,
     class_id,
     teacher_id: data.teacher_id,
-    subject: data.subject.trim(),
-    title: data.title.trim(),
-    description: data.description.trim(),
+    subject: (data.subject || "").trim(),
+    title: (data.title || "").trim(),
+    description: (data.description || "").trim(),
     assigned_date: data.assigned_date || todayStr,
     due_date: data.due_date || data.assigned_date || todayStr,
     created_at: new Date().toISOString(),
@@ -4477,9 +4713,25 @@ export function addHomework(
 
   const existing = getStorage<Homework[]>(KEY_HOMEWORK, SEED_HOMEWORK);
   setStorage(KEY_HOMEWORK, [newHw, ...existing]);
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event("attendlix:homework-updated"));
-  }
+  dispatchStoreEvent("attendlix:homework-updated");
+
+  runSupabaseBg(() =>
+    supabase.from("homework").insert([
+      {
+        id: newHw.id,
+        school_id: newHw.school_id,
+        class_id: newHw.class_id,
+        teacher_id: newHw.teacher_id || null,
+        subject: newHw.subject,
+        title: newHw.title,
+        description: newHw.description,
+        assigned_date: newHw.assigned_date,
+        due_date: newHw.due_date,
+        created_at: newHw.created_at,
+      },
+    ])
+  );
+
   return newHw;
 }
 
@@ -4520,9 +4772,18 @@ export function saveExamMarksBatch(
   exam_name: string,
   subject: string,
   total_marks: number,
-  marksList: { student_id: string; student_name: string; roll_no: string; obtained_marks: number }[]
+  marksList: { student_id: string; student_name: string; roll_no: string; obtained_marks: number; remarks?: string }[]
 ): ExamMark[] {
   initializeStore();
+  const lowerExam = (exam_name || "").toLowerCase();
+  const inferredExamType: ExamMark["exam_type"] = lowerExam.includes("mid")
+    ? "MID_TERM"
+    : lowerExam.includes("final")
+    ? "FINAL_TERM"
+    : lowerExam.includes("monthly")
+    ? "MONTHLY_TEST"
+    : "QUIZ";
+
   const newMarks: ExamMark[] = marksList.map((m) => ({
     id: "exm-" + Math.random().toString(36).substring(2, 9),
     school_id,
@@ -4531,50 +4792,43 @@ export function saveExamMarksBatch(
     student_name: m.student_name,
     roll_no: m.roll_no,
     exam_name,
+    exam_type: inferredExamType,
     subject,
     total_marks,
-    obtained_marks: m.obtained_marks,
+    obtained_marks: Math.min(total_marks, Math.max(0, Number(m.obtained_marks) || 0)),
+    remarks: m.remarks?.trim() || undefined,
     created_at: new Date().toISOString(),
   }));
 
   const existing = getStorage<ExamMark[]>(KEY_EXAM_MARKS, SEED_EXAM_MARKS);
-  // remove duplicates for same student, exam, subject
   const studentIds = new Set(marksList.map((m) => m.student_id));
   const filtered = existing.filter(
     (e) => !(e.school_id === school_id && e.class_id === class_id && e.exam_name === exam_name && e.subject === subject && studentIds.has(e.student_id))
   );
 
   setStorage(KEY_EXAM_MARKS, [...newMarks, ...filtered]);
+  dispatchStoreEvent("attendlix:exam-marks-updated");
 
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event("attendlix:exam-marks-updated"));
-  }
-
-  try {
-    supabase
-      .from("exam_marks")
-      .upsert(
-        newMarks.map((m) => ({
-          id: m.id,
-          school_id: m.school_id,
-          class_id: m.class_id,
-          student_id: m.student_id,
-          student_name: m.student_name || null,
-          roll_no: m.roll_no || null,
-          exam_name: m.exam_name,
-          subject: m.subject,
-          total_marks: m.total_marks,
-          obtained_marks: m.obtained_marks,
-          remarks: m.remarks || null,
-          exam_type: m.exam_type || null,
-          created_at: m.created_at,
-        })),
-        { onConflict: "id" }
-      )
-      .then(() => {});
-  } catch {
-    // non-blocking offline/schema fallback
-  }
+  runSupabaseBg(() =>
+    supabase.from("exam_marks").upsert(
+      newMarks.map((m) => ({
+        id: m.id,
+        school_id: m.school_id,
+        class_id: m.class_id,
+        student_id: m.student_id,
+        student_name: m.student_name || null,
+        roll_no: m.roll_no || null,
+        exam_name: m.exam_name,
+        subject: m.subject,
+        total_marks: m.total_marks,
+        obtained_marks: m.obtained_marks,
+        remarks: m.remarks || null,
+        exam_type: m.exam_type || null,
+        created_at: m.created_at,
+      })),
+      { onConflict: "school_id,class_id,student_id,exam_name,subject" }
+    )
+  );
 
   return newMarks;
 }
@@ -4582,14 +4836,37 @@ export function saveExamMarksBatch(
 // ----------------------------------------------------
 // PARENT-TEACHER MESSAGES (WITH QUIET HOURS)
 // ----------------------------------------------------
-export function isQuietHoursActive(): { isActive: boolean; hoursText: string } {
+function parseClockTimeMinutes(timeStr?: string): number | null {
+  if (!timeStr) return null;
+  const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+  if (!match) return null;
+  let hours = parseInt(match[1], 10);
+  const mins = parseInt(match[2], 10);
+  const ampm = match[3]?.toUpperCase();
+  if (ampm === "PM" && hours < 12) hours += 12;
+  if (ampm === "AM" && hours === 12) hours = 0;
+  return hours * 60 + mins;
+}
+
+export function isQuietHoursActive(school_id?: string): { isActive: boolean; hoursText: string } {
+  const school = school_id ? getSchool(school_id) : undefined;
+  const startLabel = school?.quiet_hours_start?.trim() || "08:00 PM";
+  const endLabel = school?.quiet_hours_end?.trim() || "07:00 AM";
+
+  const startMins = parseClockTimeMinutes(startLabel) ?? 20 * 60;
+  const endMins = parseClockTimeMinutes(endLabel) ?? 7 * 60;
+
   const now = new Date();
-  const currentHour = now.getHours(); // 0 - 23
-  // Quiet hours: 8:00 PM (20:00) to 7:00 AM (07:00)
-  const isQuiet = currentHour >= 20 || currentHour < 7;
+  const currentMins = now.getHours() * 60 + now.getMinutes();
+
+  const isQuiet =
+    startMins > endMins
+      ? currentMins >= startMins || currentMins < endMins
+      : currentMins >= startMins && currentMins < endMins;
+
   return {
     isActive: isQuiet,
-    hoursText: "8:00 PM – 7:00 AM",
+    hoursText: `${startLabel} – ${endLabel}`,
   };
 }
 
@@ -4610,10 +4887,11 @@ export function sendTeacherMessage(
   student_id: string,
   student_name: string,
   content: string,
-  sender_role: "TEACHER" | "PARENT" = "TEACHER"
+  sender_role: "TEACHER" | "PARENT" = "TEACHER",
+  sender_id?: string
 ): ChatMessage {
   initializeStore();
-  const quietInfo = isQuietHoursActive();
+  const quietInfo = isQuietHoursActive(school_id);
 
   const msg: ChatMessage = {
     id: "msg-" + Math.random().toString(36).substring(2, 9),
@@ -4621,13 +4899,31 @@ export function sendTeacherMessage(
     student_id,
     student_name,
     sender_role,
-    content: content.trim(),
+    content: (content || "").trim(),
     is_quiet_hours_delayed: quietInfo.isActive,
     created_at: new Date().toISOString(),
   };
 
   const existing = getStorage<ChatMessage[]>(KEY_MESSAGES, SEED_MESSAGES);
   setStorage(KEY_MESSAGES, [msg, ...existing]);
+  dispatchStoreEvent("attendlix:messages-updated");
+
+  runSupabaseBg(() =>
+    supabase.from("messages").insert([
+      {
+        id: msg.id,
+        school_id: msg.school_id,
+        student_id: msg.student_id,
+        sender_role: msg.sender_role,
+        sender_id: sender_id || null,
+        content: msg.content,
+        is_read: false,
+        is_quiet_hours_delayed: msg.is_quiet_hours_delayed,
+        created_at: msg.created_at,
+      },
+    ])
+  );
+
   return msg;
 }
 
@@ -5073,7 +5369,7 @@ export function submitFeePaymentForVerification(
     student_id,
     student_name: targetStudent?.name || "Student",
     roll_no: targetStudent?.roll_no || "01",
-    class_id: targetStudent?.class_id || "cls-01",
+    class_id: targetStudent?.class_id || "",
     class_name: targetClass?.name || targetStudent?.class_name || "Class",
     section: targetClass?.section || targetStudent?.section || "A",
     parent_whatsapp: targetStudent?.parent_whatsapp || "0300-0000000",
@@ -5161,11 +5457,12 @@ export function updateFeeStatus(
   record_id: string,
   status: FeeStatus,
   payment_method?: PaymentMethod,
-  transaction_id?: string
+  transaction_id?: string,
+  school_id?: string
 ): FeeRecord | null {
   initializeStore();
   const all = getStorage<FeeRecord[]>(KEY_FEE_RECORDS, SEED_FEE_RECORDS);
-  const index = all.findIndex((r) => r.id === record_id);
+  const index = all.findIndex((r) => r.id === record_id && (!school_id || r.school_id === school_id));
   if (index === -1) return null;
 
   const updated: FeeRecord = {
@@ -5208,7 +5505,7 @@ export function payStudentFee(
     (r) =>
       r.school_id === school_id &&
       r.student_id === student_id &&
-      r.month.toLowerCase() === month.toLowerCase() &&
+      (r.month || "").toLowerCase() === (month || "").toLowerCase() &&
       r.year === year
   );
 
@@ -5235,7 +5532,7 @@ export function payStudentFee(
       student_id,
       student_name: targetStudent?.name || "Student",
       roll_no: targetStudent?.roll_no || "01",
-      class_id: targetStudent?.class_id || "cls-01",
+      class_id: targetStudent?.class_id || "",
       class_name: targetStudent?.class_name || "Class",
       section: targetStudent?.section || "A",
       parent_whatsapp: targetStudent?.parent_whatsapp || "0300-0000000",
@@ -5255,10 +5552,10 @@ export function payStudentFee(
   }
 }
 
-export function adjustFeeRecordAmount(record_id: string, delta: number): FeeRecord | null {
+export function adjustFeeRecordAmount(record_id: string, delta: number, school_id?: string): FeeRecord | null {
   initializeStore();
   const all = getStorage<FeeRecord[]>(KEY_FEE_RECORDS, SEED_FEE_RECORDS);
-  const index = all.findIndex((r) => r.id === record_id);
+  const index = all.findIndex((r) => r.id === record_id && (!school_id || r.school_id === school_id));
   if (index === -1) return null;
 
   const currentAmount = Number(all[index].amount) || 0;
@@ -5274,15 +5571,15 @@ export function adjustFeeRecordAmount(record_id: string, delta: number): FeeReco
   return all[index];
 }
 
-export function updateFeeRecordAmount(record_id: string, newAmount: number): FeeRecord | null {
+export function updateFeeRecordAmount(record_id: string, newAmount: number, school_id?: string): FeeRecord | null {
   initializeStore();
   const all = getStorage<FeeRecord[]>(KEY_FEE_RECORDS, SEED_FEE_RECORDS);
-  const index = all.findIndex((r) => r.id === record_id);
+  const index = all.findIndex((r) => r.id === record_id && (!school_id || r.school_id === school_id));
   if (index === -1) return null;
 
   all[index] = {
     ...all[index],
-    amount: Math.max(0, newAmount),
+    amount: Math.max(0, Number(newAmount) || 0),
   };
   setStorage(KEY_FEE_RECORDS, all);
   syncFeeRecordToSupabase(all[index]);
@@ -5290,7 +5587,67 @@ export function updateFeeRecordAmount(record_id: string, newAmount: number): Fee
   return all[index];
 }
 
-export function getFeeSummary(school_id: string, month: string = "November", year: number = 2026) {
+export function generateMonthlyFeeVouchers(
+  school_id: string,
+  month: string,
+  year: number,
+  class_id?: string
+): { createdCount: number; skippedCount: number } {
+  initializeStore();
+  const all = getStorage<FeeRecord[]>(KEY_FEE_RECORDS, SEED_FEE_RECORDS);
+  const activeStudents = getStudents(school_id, true).filter(
+    (s) => !class_id || class_id === "ALL" || s.class_id === class_id
+  );
+  const classes = getClasses(school_id);
+
+  const existingKeys = new Set(
+    all
+      .filter((r) => r.school_id === school_id && (r.month || "").toLowerCase() === month.toLowerCase() && r.year === year)
+      .map((r) => r.student_id)
+  );
+
+  const created: FeeRecord[] = [];
+  const nowIso = new Date().toISOString();
+
+  for (const st of activeStudents) {
+    if (existingKeys.has(st.id)) continue;
+    const cls = classes.find((c) => c.id === st.class_id);
+    const rec: FeeRecord = {
+      id: "fee-" + Math.random().toString(36).substring(2, 9),
+      school_id,
+      student_id: st.id,
+      student_name: st.name,
+      roll_no: st.roll_no,
+      class_id: st.class_id,
+      class_name: cls?.name || st.class_name || "Class",
+      section: cls?.section || st.section || "A",
+      parent_whatsapp: st.parent_whatsapp || "",
+      month,
+      year,
+      amount: typeof st.monthly_fee === "number" && !isNaN(st.monthly_fee) ? st.monthly_fee : 4500,
+      status: "UNPAID",
+      created_at: nowIso,
+    };
+    created.push(rec);
+  }
+
+  if (created.length > 0) {
+    setStorage(KEY_FEE_RECORDS, [...created, ...all]);
+    created.forEach((rec) => syncFeeRecordToSupabase(rec));
+    dispatchFeesUpdated();
+  }
+
+  return {
+    createdCount: created.length,
+    skippedCount: activeStudents.length - created.length,
+  };
+}
+
+export function getFeeSummary(
+  school_id: string,
+  month: string = new Intl.DateTimeFormat("en-US", { month: "long" }).format(new Date()),
+  year: number = new Date().getFullYear()
+) {
   const records = getFeeRecords(school_id, { month, year });
   const students = getStudents(school_id, true);
 
@@ -5329,7 +5686,7 @@ export function getPlatformStats() {
   const schools = getAllSchools();
   const totalSchools = schools.length;
   const activeSubscriptions = schools.filter((s) => s.status === "ACTIVE").length;
-  const totalStudentsPlatform = schools.reduce((acc, curr) => acc + (curr.student_count || 148), 0);
+  const totalStudentsPlatform = schools.reduce((acc, curr) => acc + (Number(curr.student_count) || 0), 0);
   const platformMRR = schools
     .filter((s) => s.status === "ACTIVE")
     .reduce((acc, curr) => acc + (curr.mrr_pkr !== undefined ? Number(curr.mrr_pkr) : 35000), 0);
@@ -5354,10 +5711,23 @@ export function updateSchoolStatus(
   schools[index] = {
     ...schools[index],
     status,
-    mrr_pkr: status === "ACTIVE" ? (schools[index].mrr_pkr ?? 35000) : 0,
+    mrr_pkr:
+      status === "ACTIVE"
+        ? schools[index].mrr_pkr || (schools[index].plan === "PREMIUM" ? 55000 : 35000)
+        : schools[index].mrr_pkr ?? 0,
   };
 
   setStorage(KEY_SCHOOLS, schools);
+  dispatchStoreEvent("attendlix:schools-updated");
+  dispatchStoreEvent("attendlix:school-updated");
+
+  runSupabaseBg(() =>
+    supabase
+      .from("schools")
+      .update({ status: schools[index].status, mrr_pkr: schools[index].mrr_pkr })
+      .eq("id", school_id)
+  );
+
   return schools[index];
 }
 
@@ -5384,21 +5754,20 @@ export function updateSchoolBilling(
   };
 
   setStorage(KEY_SCHOOLS, schools);
+  dispatchStoreEvent("attendlix:schools-updated");
+  dispatchStoreEvent("attendlix:school-updated");
 
-  try {
+  runSupabaseBg(() =>
     supabase
       .from("schools")
       .update({
         mrr_pkr: schools[index].mrr_pkr,
         plan: schools[index].plan,
         status: schools[index].status,
-        billing_note: schools[index].billing_note,
+        billing_note: schools[index].billing_note || null,
       })
       .eq("id", school_id)
-      .then();
-  } catch (e) {
-    // Non-blocking
-  }
+  );
 
   return schools[index];
 }
@@ -5416,6 +5785,19 @@ export function extendSchoolTrial(school_id: string, days: number = 14): School 
   };
 
   setStorage(KEY_SCHOOLS, schools);
+  dispatchStoreEvent("attendlix:schools-updated");
+  dispatchStoreEvent("attendlix:school-updated");
+
+  runSupabaseBg(() =>
+    supabase
+      .from("schools")
+      .update({
+        status: schools[index].status,
+        trial_days_left: schools[index].trial_days_left,
+      })
+      .eq("id", school_id)
+  );
+
   return schools[index];
 }
 
@@ -5441,14 +5823,14 @@ export function onboardManualSchool(data: {
 
   const newSchool: School = {
     id: newId,
-    name: data.name.trim(),
+    name: (data.name || "").trim(),
     principal_name: data.principalName?.trim() || "Principal",
-    city: data.city.trim(),
-    phone: data.phone.trim(),
+    city: (data.city || "").trim(),
+    phone: (data.phone || "").trim(),
     email: data.email?.trim() || "",
     status: plan === "TRIAL" ? "TRIAL" : "ACTIVE",
     plan,
-    student_count: 50,
+    student_count: 0,
     mrr_pkr: plan === "TRIAL" ? 0 : mrr_pkr,
     billing_note: data.billing_note?.trim() || "",
     trial_days_left: plan === "TRIAL" ? 14 : 0,
@@ -5466,7 +5848,7 @@ export function onboardManualSchool(data: {
     school_id: newId,
     name: data.principalName?.trim() || "Principal",
     identifier: principalId,
-    phone: data.phone.trim(),
+    phone: (data.phone || "").trim(),
     email: data.email?.trim() || "",
     role: "PRINCIPAL",
     status: "ACTIVE",
@@ -5477,7 +5859,6 @@ export function onboardManualSchool(data: {
   const users = getStorage<User[]>(KEY_USERS, SEED_USERS);
   setStorage(KEY_USERS, [newPrincipal, ...users]);
 
-  // Set default classes
   const defaultClasses: SchoolClass[] = [
     { id: "cls-" + Math.random().toString(36).substring(2, 7), school_id: newId, name: "Grade 1", section: "A", student_count: 0, created_at: new Date().toISOString() },
     { id: "cls-" + Math.random().toString(36).substring(2, 7), school_id: newId, name: "Grade 5", section: "A", student_count: 0, created_at: new Date().toISOString() },
@@ -5486,9 +5867,10 @@ export function onboardManualSchool(data: {
   const classes = getStorage<SchoolClass[]>(KEY_CLASSES, SEED_CLASSES);
   setStorage(KEY_CLASSES, [...defaultClasses, ...classes]);
 
-  // Attempt to write to Supabase if schema is ready
-  try {
-    supabase.from("schools").insert([{
+  dispatchStoreEvent("attendlix:schools-updated");
+
+  runSupabaseBg(async () => {
+    const { error: schErr } = await supabase.from("schools").insert([{
       id: newSchool.id,
       name: newSchool.name,
       principal_name: newSchool.principal_name,
@@ -5498,22 +5880,32 @@ export function onboardManualSchool(data: {
       status: newSchool.status,
       plan: newSchool.plan,
       mrr_pkr: newSchool.mrr_pkr,
-      billing_note: newSchool.billing_note
-    }]).then();
-
-    supabase.from("users").insert([{
-      id: newPrincipal.id,
-      school_id: newSchool.id,
-      name: newPrincipal.name,
-      identifier: newPrincipal.identifier,
-      phone: newPrincipal.phone,
-      email: newPrincipal.email,
-      password_hash: tempPassword,
-      role: "PRINCIPAL"
-    }]).then();
-  } catch (err) {
-    // Non-blocking
-  }
+      trial_days_left: newSchool.trial_days_left,
+      billing_note: newSchool.billing_note || null,
+    }]);
+    if (!schErr) {
+      await supabase.from("users").insert([{
+        id: newPrincipal.id,
+        school_id: newSchool.id,
+        name: newPrincipal.name,
+        identifier: newPrincipal.identifier,
+        phone: newPrincipal.phone,
+        email: newPrincipal.email,
+        password_hash: tempPassword,
+        role: "PRINCIPAL",
+        status: "ACTIVE",
+      }]);
+      await supabase.from("classes").insert(
+        defaultClasses.map((c) => ({
+          id: c.id,
+          school_id: newId,
+          name: c.name,
+          section: c.section,
+          created_at: c.created_at,
+        }))
+      );
+    }
+  });
 
   return { school: newSchool, principal: newPrincipal, tempPassword };
 }
@@ -5547,6 +5939,24 @@ export function updateSchoolPaymentDetails(
   };
 
   setStorage(KEY_SCHOOLS, schools);
+  dispatchStoreEvent("attendlix:schools-updated");
+  dispatchStoreEvent("attendlix:school-updated");
+
+  runSupabaseBg(() =>
+    supabase
+      .from("schools")
+      .update({
+        bank_name: schools[index].bank_name || null,
+        bank_account_title: schools[index].bank_account_title || null,
+        bank_account_number: schools[index].bank_account_number || null,
+        easypaisa_title: schools[index].easypaisa_title || null,
+        easypaisa_number: schools[index].easypaisa_number || null,
+        jazzcash_title: schools[index].jazzcash_title || null,
+        jazzcash_number: schools[index].jazzcash_number || null,
+      })
+      .eq("id", school_id)
+  );
+
   return schools[index];
 }
 
@@ -5881,6 +6291,22 @@ export function saveSchoolPeriods(school_id: string, periods: SchoolPeriod[]): S
   });
   if (slotsChanged) {
     setStorage(KEY_TIMETABLES, updatedSlots);
+    dispatchStoreEvent("attendlix:timetable-updated");
+    updatedSlots
+      .filter((s) => s.school_id === targetSchoolId && s.period_id)
+      .forEach((s) => {
+        runSupabaseBg(() =>
+          supabase
+            .from("timetables")
+            .update({
+              start_time: s.start_time,
+              end_time: s.end_time,
+              period_label: s.period_label || null,
+            })
+            .eq("id", s.id)
+            .eq("school_id", targetSchoolId)
+        );
+      });
   }
 
   if (typeof window !== "undefined") {
@@ -6503,49 +6929,45 @@ export function saveTimetableSlot(
   }
 
   setStorage(KEY_TIMETABLES, allAllTenants);
+  dispatchStoreEvent("attendlix:timetable-updated");
 
-  // Async Supabase sync (with fallback if period_id/period_label columns aren't migrated yet)
-  try {
-    const baseRow = {
-      id: savedSlot.id.startsWith("tt-") ? undefined : savedSlot.id,
-      school_id: savedSlot.school_id,
-      class_id: savedSlot.class_id,
-      teacher_id: savedSlot.teacher_id,
-      day_of_week: savedSlot.day_of_week,
-      start_time: savedSlot.start_time,
-      end_time: savedSlot.end_time,
-      subject: savedSlot.subject,
-    };
-    supabase
-      .from("timetables")
-      .upsert({
-        ...baseRow,
-        period_id: savedSlot.period_id || null,
-        period_label: savedSlot.period_label || null,
-      })
-      .then(({ error }) => {
-        if (error) {
-          supabase.from("timetables").upsert(baseRow).then(() => {});
-        }
-      });
-  } catch (e) {
-    // offline or schema fallback
-  }
+  // Async Supabase sync using deterministic slot id so edits update cleanly instead of duplicating
+  const rowPayload = {
+    id: savedSlot.id,
+    school_id: savedSlot.school_id,
+    class_id: savedSlot.class_id,
+    class_name: savedSlot.class_name || null,
+    section: savedSlot.section || null,
+    teacher_id: savedSlot.teacher_id,
+    teacher_name: savedSlot.teacher_name || null,
+    day_of_week: savedSlot.day_of_week,
+    start_time: savedSlot.start_time,
+    end_time: savedSlot.end_time,
+    subject: savedSlot.subject,
+    period_id: savedSlot.period_id || null,
+    period_label: savedSlot.period_label || null,
+  };
+  runSupabaseBg(() =>
+    supabase.from("timetables").upsert([rowPayload], { onConflict: "id" })
+  );
 
   return { success: true, slot: savedSlot };
 }
 
-export function deleteTimetableSlot(slot_id: string): boolean {
+export function deleteTimetableSlot(slot_id: string, school_id?: string): boolean {
   initializeStore();
   const all = getStorage<TimetableSlot[]>(KEY_TIMETABLES, SEED_TIMETABLES);
-  const filtered = all.filter((s) => s.id !== slot_id);
+  const filtered = all.filter(
+    (s) => !(s.id === slot_id && (!school_id || s.school_id === school_id))
+  );
   setStorage(KEY_TIMETABLES, filtered);
+  dispatchStoreEvent("attendlix:timetable-updated");
 
-  try {
-    supabase.from("timetables").delete().eq("id", slot_id).then(() => {});
-  } catch (e) {
-    // non-blocking
-  }
+  runSupabaseBg(() => {
+    let q = supabase.from("timetables").delete().eq("id", slot_id);
+    if (school_id) q = q.eq("school_id", school_id);
+    return q;
+  });
 
   return true;
 }
@@ -6672,24 +7094,28 @@ export function saveStaffAttendanceRecord(
   }
 
   setStorage(KEY_STAFF_ATTENDANCE, allSaved);
+  dispatchStoreEvent("attendlix:staff-attendance-updated");
 
-  // Sync to Supabase
-  try {
-    supabase
-      .from("staff_attendance")
-      .upsert({
-        school_id: updatedRecord.school_id,
-        user_id: updatedRecord.user_id,
-        date: updatedRecord.date,
-        check_in_time: updatedRecord.check_in_time,
-        check_out_time: updatedRecord.check_out_time,
-        status: updatedRecord.status,
-        notes: updatedRecord.notes,
-      })
-      .then(() => {});
-  } catch (e) {
-    // Non-blocking fallback
-  }
+  // Sync to Supabase using unique (school_id, user_id, date) constraint
+  runSupabaseBg(() =>
+    supabase.from("staff_attendance").upsert(
+      [
+        {
+          id: updatedRecord.id,
+          school_id: updatedRecord.school_id,
+          user_id: updatedRecord.user_id,
+          user_name: updatedRecord.user_name || null,
+          user_role: updatedRecord.user_role || null,
+          date: updatedRecord.date,
+          check_in_time: updatedRecord.check_in_time,
+          check_out_time: updatedRecord.check_out_time,
+          status: updatedRecord.status,
+          notes: updatedRecord.notes || null,
+        },
+      ],
+      { onConflict: "school_id,user_id,date" }
+    )
+  );
 
   return updatedRecord;
 }
@@ -6745,26 +7171,7 @@ export function getStaffAttendanceHistory(
   const found = allSaved.filter(
     (r) => r.school_id === school_id && r.user_id === user_id
   );
-  if (found.length >= 5) {
-    return found.sort((a, b) => b.date.localeCompare(a.date));
-  }
-  // Synthesize history if fewer than 5 records exist for this staff member (e.g. newly created teacher)
-  const templateRecords = SEED_STAFF_ATTENDANCE.filter((r) => r.user_id === "usr-teacher-01");
-  const staff = getStaff(school_id).find((s) => s.id === user_id);
-  const merged = [
-    ...found,
-    ...templateRecords
-      .filter((t) => !found.some((f) => f.date === t.date))
-      .map((t, idx) => ({
-        ...t,
-        id: `sa-synth-${user_id}-${idx}`,
-        user_id,
-        user_name: staff?.name || t.user_name,
-        user_identifier: staff?.identifier || t.user_identifier,
-        school_id,
-      })),
-  ];
-  return merged.sort((a, b) => b.date.localeCompare(a.date));
+  return found.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 }
 
 export function getStaffMonthlyAttendanceSummary(
@@ -6785,16 +7192,14 @@ export function getStaffMonthlyAttendanceSummary(
   const monthPrefix = `${year}-${String(monthIndex0 + 1).padStart(2, "0")}`;
 
   const monthRecords = allSaved
-    .filter((r) => r.school_id === school_id && r.user_id === user_id && r.date.startsWith(monthPrefix))
-    .sort((a, b) => b.date.localeCompare(a.date));
+    .filter((r) => r.school_id === school_id && r.user_id === user_id && (r.date || "").startsWith(monthPrefix))
+    .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 
   let present = monthRecords.filter((r) => r.status === "PRESENT").length;
   const late = monthRecords.filter((r) => r.status === "LATE").length;
   let absent = monthRecords.filter((r) => r.status === "ABSENT").length;
   const onLeave = monthRecords.filter((r) => r.status === "ON_LEAVE").length;
 
-  // Consistency with Daily Attendance: if selected month is current month, staff is ACTIVE,
-  // and no record exists yet for today, include today as unmarked/absent.
   const todayStr = getTodayDateStr();
   const staffUser = getStaff(school_id).find((s) => s.id === user_id);
   const isStaffActive = (staffUser?.status || "ACTIVE") === "ACTIVE";
@@ -6825,8 +7230,10 @@ export function teacherCheckIn(
   const now = new Date();
   const timeFormatted = formatCurrentTime(now);
 
-  // Late threshold: check-in after 8:15 AM
-  const isLate = now.getHours() > 8 || (now.getHours() === 8 && now.getMinutes() > 15);
+  const school = getSchool(school_id);
+  const cutoffMins = parseClockTimeMinutes(school?.late_cutoff) ?? 8 * 60 + 15;
+  const currentMins = now.getHours() * 60 + now.getMinutes();
+  const isLate = currentMins > cutoffMins;
   const status: StaffAttendanceStatus = isLate ? "LATE" : "PRESENT";
 
   const existing = getStaffTodayRecord(school_id, user_id, date);
@@ -6934,7 +7341,7 @@ export function getNotifications(
         }
         // If targeted to a specific teacher user, MUST match user_id
         if (n.target_user_id) {
-          if (user_id && n.target_user_id !== user_id) {
+          if (!user_id || n.target_user_id !== user_id) {
             return false;
           }
         }
@@ -6951,6 +7358,9 @@ export function getNotifications(
         ) {
           return false;
         }
+        if (n.target_user_id && (!user_id || n.target_user_id !== user_id)) {
+          return false;
+        }
         return true;
       }
 
@@ -6964,9 +7374,10 @@ export function addNotification(
   data: Omit<AppNotification, "id" | "created_at" | "read">
 ): AppNotification {
   initializeStore();
+  const targetSchoolId = data.school_id || SEED_SCHOOL_ID;
   const notif: AppNotification = {
     id: "notif-" + Date.now().toString(36) + "-" + Math.random().toString(36).substring(2, 6),
-    school_id: data.school_id || SEED_SCHOOL_ID,
+    school_id: targetSchoolId,
     target_role: data.target_role || "ALL",
     target_user_id: data.target_user_id,
     title: data.title,
@@ -6981,59 +7392,50 @@ export function addNotification(
   };
 
   const notifications = getStorage<AppNotification[]>(KEY_NOTIFICATIONS, SEED_NOTIFICATIONS);
-  setStorage(KEY_NOTIFICATIONS, [notif, ...notifications].slice(0, 50));
+  const sameSchool = [notif, ...notifications.filter((n) => n.school_id === targetSchoolId)].slice(0, 50);
+  const otherSchools = notifications.filter((n) => n.school_id !== targetSchoolId);
+  setStorage(KEY_NOTIFICATIONS, [...sameSchool, ...otherSchools]);
 
-  // Dispatch custom event for real-time notification sync
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("attendlix:notification", { detail: notif }));
   }
 
-  // Non-blocking sync to Supabase notifications table if available
-  try {
-    (async () => {
-      try {
-        await supabase.from("notifications").insert([
-          {
-            id: notif.id,
-            school_id: notif.school_id,
-            target_role: notif.target_role,
-            target_user_id: notif.target_user_id,
-            title: notif.title,
-            title_ur: notif.title_ur,
-            message: notif.message,
-            message_ur: notif.message_ur,
-            type: notif.type,
-            category: notif.category,
-            read: false,
-            created_at: notif.created_at,
-          },
-        ]);
-      } catch {
-        // non-blocking
-      }
-    })();
-  } catch {
-    // non-blocking
-  }
+  runSupabaseBg(() =>
+    supabase.from("notifications").insert([
+      {
+        id: notif.id,
+        school_id: notif.school_id,
+        target_role: notif.target_role,
+        target_user_id: notif.target_user_id,
+        title: notif.title,
+        title_ur: notif.title_ur,
+        message: notif.message,
+        message_ur: notif.message_ur,
+        type: notif.type,
+        category: notif.category,
+        read: false,
+        created_at: notif.created_at,
+      },
+    ])
+  );
 
   return notif;
 }
 
-export function markNotificationAsRead(id: string): void {
+export function markNotificationAsRead(id: string, school_id?: string): void {
   initializeStore();
   const allNotifs = getStorage<AppNotification[]>(KEY_NOTIFICATIONS, SEED_NOTIFICATIONS);
-  const updated = allNotifs.map((n) => (n.id === id ? { ...n, read: true } : n));
+  const updated = allNotifs.map((n) =>
+    n.id === id && (!school_id || n.school_id === school_id) ? { ...n, read: true } : n
+  );
   setStorage(KEY_NOTIFICATIONS, updated);
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("attendlix:notification-updated"));
-  }
+  dispatchStoreEvent("attendlix:notification-updated");
 
-  // Non-blocking sync to Supabase
-  try {
-    supabase.from("notifications").update({ read: true, is_read: true }).eq("id", id).then();
-  } catch {
-    // non-blocking
-  }
+  runSupabaseBg(() => {
+    let q = supabase.from("notifications").update({ read: true, is_read: true }).eq("id", id);
+    if (school_id) q = q.eq("school_id", school_id);
+    return q;
+  });
 }
 
 export function markAllNotificationsAsRead(
@@ -7048,17 +7450,15 @@ export function markAllNotificationsAsRead(
 
   const updated = allNotifs.map((n) => (visibleIds.has(n.id) ? { ...n, read: true } : n));
   setStorage(KEY_NOTIFICATIONS, updated);
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("attendlix:notification-updated"));
-  }
+  dispatchStoreEvent("attendlix:notification-updated");
 
-  // Non-blocking sync to Supabase
-  try {
-    visible.forEach((v) => {
-      supabase.from("notifications").update({ read: true, is_read: true }).eq("id", v.id).then();
-    });
-  } catch {
-    // non-blocking
+  if (visibleIds.size > 0) {
+    runSupabaseBg(() =>
+      supabase
+        .from("notifications")
+        .update({ read: true, is_read: true })
+        .in("id", Array.from(visibleIds))
+    );
   }
 }
 
@@ -7071,12 +7471,16 @@ export function clearAllNotifications(
   const allNotifs = getStorage<AppNotification[]>(KEY_NOTIFICATIONS, SEED_NOTIFICATIONS);
   const visible = getNotifications(school_id, role, user_id);
   const visibleIds = new Set(visible.map((v) => v.id));
+  if (visibleIds.size > 0) {
+    markSeedIdsDeleted(Array.from(visibleIds));
+    runSupabaseBg(() =>
+      supabase.from("notifications").delete().in("id", Array.from(visibleIds))
+    );
+  }
 
   const filtered = allNotifs.filter((n) => !visibleIds.has(n.id));
   setStorage(KEY_NOTIFICATIONS, filtered);
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("attendlix:notification-updated"));
-  }
+  dispatchStoreEvent("attendlix:notification-updated");
 }
 
 // ----------------------------------------------------
@@ -7090,7 +7494,7 @@ export function getStudentReports(
   const reports = getStorage<StudentReport[]>(KEY_STUDENT_REPORTS, SEED_STUDENT_REPORTS);
   return reports
     .filter((r) => {
-      if (school_id && r.school_id && r.school_id !== school_id) {
+      if (school_id && r.school_id !== school_id) {
         return false;
       }
       if (student_id && r.student_id !== student_id) {
@@ -7330,6 +7734,373 @@ export function markAllItemsAsRead(
   }
 
   return updated;
+}
+
+// ---------------------------------------------------------------------------
+// CROSS-BROWSER & MULTI-PORTAL SUPABASE HYDRATION (THROTTLED, OFFLINE-SAFE)
+// ---------------------------------------------------------------------------
+
+const hydrationTimestamps: Record<string, number> = {};
+const HYDRATION_THROTTLE_MS = 5000;
+
+function mergeRowsForTenant<T extends { id: string }>(
+  storageKey: string,
+  fallbackSeed: T[],
+  schoolId: string,
+  remoteRows: T[],
+  deletedSet: Set<string>,
+  getTenant: (item: T) => string,
+  compositeKey?: (item: T) => string
+): boolean {
+  const existing = getStorage<T[]>(storageKey, fallbackSeed);
+  const remoteValid = remoteRows.filter((r) => r && r.id && !deletedSet.has(r.id));
+  if (remoteValid.length === 0) return false;
+
+  const mergedOther = existing.filter((item) => getTenant(item) !== schoolId);
+  const localTenant = existing.filter((item) => getTenant(item) === schoolId);
+
+  const byKey = new Map<string, T>();
+  for (const item of localTenant) {
+    const key = compositeKey ? compositeKey(item) : item.id;
+    byKey.set(key, item);
+  }
+
+  let changed = false;
+  for (const remoteItem of remoteValid) {
+    const key = compositeKey ? compositeKey(remoteItem) : remoteItem.id;
+    const localItem = byKey.get(key);
+    if (!localItem) {
+      byKey.set(key, remoteItem);
+      changed = true;
+    } else {
+      const mergedItem = { ...localItem, ...remoteItem };
+      if (JSON.stringify(localItem) !== JSON.stringify(mergedItem)) {
+        byKey.set(key, mergedItem);
+        changed = true;
+      }
+    }
+  }
+
+  if (changed) {
+    setStorage(storageKey, [...Array.from(byKey.values()), ...mergedOther]);
+  }
+  return changed;
+}
+
+export async function hydrateSchoolFromSupabase(
+  school_id: string,
+  force: boolean = false
+): Promise<boolean> {
+  if (typeof window === "undefined" || !school_id) return false;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
+
+  const now = Date.now();
+  if (!force && hydrationTimestamps[school_id] && now - hydrationTimestamps[school_id] < HYDRATION_THROTTLE_MS) {
+    return false;
+  }
+  hydrationTimestamps[school_id] = now;
+  initializeStore();
+
+  const deletedSet = new Set(getDeletedSeedIds());
+  let anyChanged = false;
+
+  try {
+    const [
+      schRes,
+      usrRes,
+      clsRes,
+      stuRes,
+      annRes,
+      attRes,
+      saRes,
+      hwRes,
+      exmRes,
+      feeRes,
+      ttRes,
+      perRes,
+      subRes,
+      msgRes,
+      notifRes,
+      repRes,
+    ] = await Promise.allSettled([
+      supabase.from("schools").select("*").eq("id", school_id).maybeSingle(),
+      supabase.from("users").select("*").eq("school_id", school_id),
+      supabase.from("classes").select("*").eq("school_id", school_id),
+      supabase.from("students").select("*").eq("school_id", school_id),
+      supabase.from("announcements").select("*").eq("school_id", school_id),
+      supabase.from("attendance").select("*").eq("school_id", school_id),
+      supabase.from("staff_attendance").select("*").eq("school_id", school_id),
+      supabase.from("homework").select("*").eq("school_id", school_id),
+      supabase.from("exam_marks").select("*").eq("school_id", school_id),
+      supabase.from("fee_records").select("*").eq("school_id", school_id),
+      supabase.from("timetables").select("*").eq("school_id", school_id),
+      supabase.from("school_periods").select("*").eq("school_id", school_id).order("sort_order", { ascending: true }),
+      supabase.from("school_subjects").select("*").eq("school_id", school_id),
+      supabase.from("messages").select("*").eq("school_id", school_id),
+      supabase.from("notifications").select("*").or(`school_id.eq.${school_id},school_id.eq.GLOBAL`),
+      supabase.from("student_reports").select("*").eq("school_id", school_id),
+    ]);
+
+    if (schRes.status === "fulfilled" && schRes.value.data) {
+      const remoteSchool = schRes.value.data as School;
+      const schools = getStorage<School[]>(KEY_SCHOOLS, SEED_SCHOOLS);
+      const idx = schools.findIndex((s) => s.id === school_id);
+      if (idx === -1) {
+        setStorage(KEY_SCHOOLS, [remoteSchool, ...schools]);
+        anyChanged = true;
+      } else {
+        const merged = { ...schools[idx], ...remoteSchool };
+        if (JSON.stringify(schools[idx]) !== JSON.stringify(merged)) {
+          schools[idx] = merged;
+          setStorage(KEY_SCHOOLS, schools);
+          anyChanged = true;
+        }
+      }
+      if (Array.isArray(remoteSchool.periods) && remoteSchool.periods.length > 0) {
+        const curPeriods = getStorage<SchoolPeriod[]>(KEY_SCHOOL_PERIODS, []);
+        const otherPeriods = curPeriods.filter((p) => p.school_id !== school_id);
+        setStorage(KEY_SCHOOL_PERIODS, [...otherPeriods, ...remoteSchool.periods.map((p) => ({ ...p, school_id }))]);
+      }
+      if (Array.isArray(remoteSchool.subjects) && remoteSchool.subjects.length > 0) {
+        const curSubjects = getStorage<SchoolSubject[]>(KEY_SCHOOL_SUBJECTS, []);
+        const otherSubjects = curSubjects.filter((s) => s.school_id !== school_id);
+        setStorage(KEY_SCHOOL_SUBJECTS, [...otherSubjects, ...remoteSchool.subjects.map((s) => ({ ...s, school_id }))]);
+      }
+    }
+
+    if (usrRes.status === "fulfilled" && Array.isArray(usrRes.value.data)) {
+      const normalizedUsers = (usrRes.value.data as (User & { password_hash?: string })[]).map((u) => ({
+        ...u,
+        tempPassword: u.tempPassword || u.password_hash || undefined,
+      }));
+      if (mergeRowsForTenant(KEY_USERS, SEED_USERS, school_id, normalizedUsers, deletedSet, (u) => u.school_id)) {
+        anyChanged = true;
+      }
+    }
+
+    if (clsRes.status === "fulfilled" && Array.isArray(clsRes.value.data)) {
+      if (mergeRowsForTenant(KEY_CLASSES, SEED_CLASSES, school_id, clsRes.value.data as SchoolClass[], deletedSet, (c) => c.school_id)) {
+        anyChanged = true;
+      }
+    }
+
+    if (stuRes.status === "fulfilled" && Array.isArray(stuRes.value.data)) {
+      if (mergeRowsForTenant(KEY_STUDENTS, SEED_STUDENTS, school_id, stuRes.value.data as Student[], deletedSet, (s) => s.school_id)) {
+        anyChanged = true;
+      }
+    }
+
+    if (annRes.status === "fulfilled" && Array.isArray(annRes.value.data)) {
+      if (mergeRowsForTenant(KEY_ANNOUNCEMENTS, SEED_ANNOUNCEMENTS, school_id, annRes.value.data as Announcement[], deletedSet, (a) => a.school_id)) {
+        anyChanged = true;
+      }
+    }
+
+    if (attRes.status === "fulfilled" && Array.isArray(attRes.value.data)) {
+      const existingAtt = getStorage<AttendanceRecord[]>(KEY_ATTENDANCE, SEED_ATTENDANCE);
+      const pendingKeys = new Set(
+        existingAtt
+          .filter((a) => a.school_id === school_id && a.is_offline_pending)
+          .map((a) => `${a.school_id}::${a.student_id}::${a.date}`)
+      );
+      const filteredRemote = (attRes.value.data as AttendanceRecord[]).filter(
+        (r) => !pendingKeys.has(`${r.school_id}::${r.student_id}::${r.date}`)
+      );
+      if (
+        mergeRowsForTenant(
+          KEY_ATTENDANCE,
+          SEED_ATTENDANCE,
+          school_id,
+          filteredRemote,
+          deletedSet,
+          (a) => a.school_id,
+          (a) => `${a.school_id}::${a.student_id}::${a.date}`
+        )
+      ) {
+        anyChanged = true;
+      }
+    }
+
+    if (saRes.status === "fulfilled" && Array.isArray(saRes.value.data)) {
+      if (
+        mergeRowsForTenant(
+          KEY_STAFF_ATTENDANCE,
+          SEED_STAFF_ATTENDANCE,
+          school_id,
+          saRes.value.data as StaffAttendanceRecord[],
+          deletedSet,
+          (s) => s.school_id,
+          (s) => `${s.school_id}::${s.user_id}::${s.date}`
+        )
+      ) {
+        anyChanged = true;
+      }
+    }
+
+    if (hwRes.status === "fulfilled" && Array.isArray(hwRes.value.data)) {
+      if (mergeRowsForTenant(KEY_HOMEWORK, SEED_HOMEWORK, school_id, hwRes.value.data as Homework[], deletedSet, (h) => h.school_id)) {
+        anyChanged = true;
+      }
+    }
+
+    if (exmRes.status === "fulfilled" && Array.isArray(exmRes.value.data)) {
+      if (
+        mergeRowsForTenant(
+          KEY_EXAM_MARKS,
+          SEED_EXAM_MARKS,
+          school_id,
+          exmRes.value.data as ExamMark[],
+          deletedSet,
+          (m) => m.school_id,
+          (m) => `${m.school_id}::${m.class_id}::${m.student_id}::${m.exam_name}::${m.subject}`
+        )
+      ) {
+        anyChanged = true;
+      }
+    }
+
+    if (feeRes.status === "fulfilled" && Array.isArray(feeRes.value.data)) {
+      if (
+        mergeRowsForTenant(
+          KEY_FEE_RECORDS,
+          SEED_FEE_RECORDS,
+          school_id,
+          feeRes.value.data as FeeRecord[],
+          deletedSet,
+          (f) => f.school_id,
+          (f) => `${f.school_id}::${f.student_id}::${f.month}::${f.year}`
+        )
+      ) {
+        anyChanged = true;
+      }
+    }
+
+    if (ttRes.status === "fulfilled" && Array.isArray(ttRes.value.data)) {
+      if (mergeRowsForTenant(KEY_TIMETABLES, SEED_TIMETABLES, school_id, ttRes.value.data as TimetableSlot[], deletedSet, (t) => t.school_id)) {
+        anyChanged = true;
+      }
+    }
+
+    if (perRes.status === "fulfilled" && Array.isArray(perRes.value.data) && perRes.value.data.length > 0) {
+      const normalized = (perRes.value.data as Array<Record<string, any>>).map((p, i) => ({
+        id: p.id,
+        school_id,
+        label: p.label,
+        label_ur: p.label_ur || undefined,
+        type: p.type || "TEACHING",
+        start_time: p.start_time,
+        end_time: p.end_time,
+        order: typeof p.sort_order === "number" ? p.sort_order : i + 1,
+      })) as SchoolPeriod[];
+      const cur = getStorage<SchoolPeriod[]>(KEY_SCHOOL_PERIODS, []);
+      const other = cur.filter((p) => p.school_id !== school_id);
+      setStorage(KEY_SCHOOL_PERIODS, [...other, ...normalized]);
+      anyChanged = true;
+    }
+
+    if (subRes.status === "fulfilled" && Array.isArray(subRes.value.data) && subRes.value.data.length > 0) {
+      const normalized = subRes.value.data as SchoolSubject[];
+      const cur = getStorage<SchoolSubject[]>(KEY_SCHOOL_SUBJECTS, []);
+      const other = cur.filter((s) => s.school_id !== school_id);
+      setStorage(KEY_SCHOOL_SUBJECTS, [...other, ...normalized]);
+      anyChanged = true;
+    }
+
+    if (msgRes.status === "fulfilled" && Array.isArray(msgRes.value.data)) {
+      if (mergeRowsForTenant(KEY_MESSAGES, SEED_MESSAGES, school_id, msgRes.value.data as ChatMessage[], deletedSet, (m) => m.school_id)) {
+        anyChanged = true;
+      }
+    }
+
+    if (notifRes.status === "fulfilled" && Array.isArray(notifRes.value.data)) {
+      const normalizedNotifs = (notifRes.value.data as (AppNotification & { is_read?: boolean })[]).map((n) => ({
+        ...n,
+        read: Boolean(n.read ?? n.is_read),
+      }));
+      if (mergeRowsForTenant(KEY_NOTIFICATIONS, SEED_NOTIFICATIONS, school_id, normalizedNotifs, deletedSet, (n) => n.school_id || school_id)) {
+        anyChanged = true;
+      }
+    }
+
+    if (repRes.status === "fulfilled" && Array.isArray(repRes.value.data)) {
+      if (mergeRowsForTenant(KEY_STUDENT_REPORTS, SEED_STUDENT_REPORTS, school_id, repRes.value.data as StudentReport[], deletedSet, (r) => r.school_id)) {
+        anyChanged = true;
+      }
+    }
+
+    if (anyChanged) {
+      dispatchStoreEvent("attendlix:hydrated", { school_id });
+    }
+  } catch {
+    // non-blocking offline fallback
+  }
+
+  return anyChanged;
+}
+
+export async function hydrateAllSchoolsFromSupabase(force: boolean = false): Promise<boolean> {
+  if (typeof window === "undefined") return false;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
+
+  const now = Date.now();
+  if (!force && hydrationTimestamps["__ALL__"] && now - hydrationTimestamps["__ALL__"] < HYDRATION_THROTTLE_MS) {
+    return false;
+  }
+  hydrationTimestamps["__ALL__"] = now;
+  initializeStore();
+
+  try {
+    const [schRes, usrRes] = await Promise.allSettled([
+      supabase.from("schools").select("*"),
+      supabase.from("users").select("*").eq("role", "PRINCIPAL"),
+    ]);
+
+    let changed = false;
+    const deletedSet = new Set(getDeletedSeedIds());
+
+    if (schRes.status === "fulfilled" && Array.isArray(schRes.value.data) && schRes.value.data.length > 0) {
+      const localSchools = getStorage<School[]>(KEY_SCHOOLS, SEED_SCHOOLS);
+      const map = new Map(localSchools.map((s) => [s.id, s]));
+      for (const rs of schRes.value.data as School[]) {
+        if (!rs?.id || deletedSet.has(rs.id)) continue;
+        const prev = map.get(rs.id);
+        if (!prev || JSON.stringify(prev) !== JSON.stringify({ ...prev, ...rs })) {
+          map.set(rs.id, prev ? { ...prev, ...rs } : rs);
+          changed = true;
+        }
+      }
+      if (changed) {
+        setStorage(KEY_SCHOOLS, Array.from(map.values()));
+      }
+    }
+
+    if (usrRes.status === "fulfilled" && Array.isArray(usrRes.value.data) && usrRes.value.data.length > 0) {
+      const localUsers = getStorage<User[]>(KEY_USERS, SEED_USERS);
+      const map = new Map(localUsers.map((u) => [u.id, u]));
+      let usersChanged = false;
+      for (const ru of usrRes.value.data as (User & { password_hash?: string })[]) {
+        if (!ru?.id || deletedSet.has(ru.id)) continue;
+        const norm: User = { ...ru, tempPassword: ru.tempPassword || ru.password_hash || undefined };
+        const prev = map.get(ru.id);
+        if (!prev || JSON.stringify(prev) !== JSON.stringify({ ...prev, ...norm })) {
+          map.set(ru.id, prev ? { ...prev, ...norm } : norm);
+          usersChanged = true;
+        }
+      }
+      if (usersChanged) {
+        setStorage(KEY_USERS, Array.from(map.values()));
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      dispatchStoreEvent("attendlix:schools-updated");
+      dispatchStoreEvent("attendlix:hydrated", { school_id: "GLOBAL" });
+    }
+    return changed;
+  } catch {
+    return false;
+  }
 }
 
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -126,6 +126,8 @@ import {
   getDailyAttendance,
   getSchoolAttendanceRecords,
   bulkPromoteStudents,
+  generateMonthlyFeeVouchers,
+  hydrateSchoolFromSupabase,
   getTodayDateStr,
   formatCurrentTime,
   DAYS_ORDER,
@@ -267,9 +269,11 @@ export default function PrincipalDashboard() {
   });
   const [clashWarning, setClashWarning] = useState<string | null>(null);
 
-  // Fee Tab State
-  const [feeMonth, setFeeMonth] = useState<string>("November");
-  const [feeYear, setFeeYear] = useState<number>(2026);
+  // Fee Tab State (defaults dynamically to current calendar month & year)
+  const [feeMonth, setFeeMonth] = useState<string>(() =>
+    new Date().toLocaleDateString("en-US", { month: "long" })
+  );
+  const [feeYear, setFeeYear] = useState<number>(() => new Date().getFullYear());
   const [feeClassFilter, setFeeClassFilter] = useState<string>("ALL");
   const [feeStatusFilter, setFeeStatusFilter] = useState<"ALL" | "PAID" | "UNPAID" | "PENDING_VERIFICATION" | "REJECTED">("ALL");
   const [feeSearchQuery, setFeeSearchQuery] = useState<string>("");
@@ -328,6 +332,10 @@ export default function PrincipalDashboard() {
   const [markPaidModal, setMarkPaidModal] = useState<{ record: FeeRecord; method: PaymentMethod; txnId: string } | null>(null);
   const [receiptModalRecord, setReceiptModalRecord] = useState<FeeRecord | null>(null);
   const [feeActionNotice, setFeeActionNotice] = useState<string | null>(null);
+  const [timetableActionNotice, setTimetableActionNotice] = useState<string | null>(null);
+  const [promoteError, setPromoteError] = useState<string | null>(null);
+  const [staffFormError, setStaffFormError] = useState<string | null>(null);
+  const [studentFormError, setStudentFormError] = useState<string | null>(null);
 
   const [showClassModal, setShowClassModal] = useState(false);
   const [addClassError, setAddClassError] = useState<string | null>(null);
@@ -531,9 +539,13 @@ export default function PrincipalDashboard() {
 
     const cls = getClasses(user.school_id);
     setClassesList(cls);
-    if (cls.length > 0 && !studentFormData.class_id) {
-      setStudentFormData((prev) => ({ ...prev, class_id: cls[0].id }));
-    }
+    setStudentFormData((prev) => {
+      if (cls.length === 0) return { ...prev, class_id: "" };
+      if (!prev.class_id || !cls.some((c) => c.id === prev.class_id)) {
+        return { ...prev, class_id: cls[0].id };
+      }
+      return prev;
+    });
 
     setStaffList(getStaff(user.school_id));
     setStudentsList(getStudents(user.school_id));
@@ -549,11 +561,16 @@ export default function PrincipalDashboard() {
       setAutoGenConfig((prev) => ({ ...prev, startTime: parseTimeTo24h(sch.start_time) }));
     }
 
-    const initialClassId = selectedTimetableClass || (cls.length > 0 ? cls[0].id : "");
-    if (initialClassId) {
-      if (!selectedTimetableClass) setSelectedTimetableClass(initialClassId);
-      setTimetableSlots(getClassTimetable(user.school_id, initialClassId));
+    const activeTimetableClassId =
+      selectedTimetableClass && cls.some((c) => c.id === selectedTimetableClass)
+        ? selectedTimetableClass
+        : cls[0]?.id || "";
+    if (activeTimetableClassId !== selectedTimetableClass) {
+      setSelectedTimetableClass(activeTimetableClassId);
     }
+    setTimetableSlots(
+      activeTimetableClassId ? getClassTimetable(user.school_id, activeTimetableClassId) : []
+    );
 
     // Fee records
     refreshFees(user.school_id, feeMonth, feeYear, feeClassFilter, feeStatusFilter);
@@ -697,7 +714,9 @@ export default function PrincipalDashboard() {
   }, [classesList, classSearchQuery]);
 
   const paginatedClasses = useMemo(() => {
-    const start = (classesPage - 1) * PAGE_SIZE;
+    const totalPages = Math.max(1, Math.ceil(filteredClasses.length / PAGE_SIZE));
+    const safePage = Math.min(Math.max(1, classesPage), totalPages);
+    const start = (safePage - 1) * PAGE_SIZE;
     return filteredClasses.slice(start, start + PAGE_SIZE);
   }, [filteredClasses, classesPage]);
 
@@ -718,7 +737,9 @@ export default function PrincipalDashboard() {
   }, [staffList, staffMgmtSearchQuery, staffMgmtStatusFilter]);
 
   const paginatedStaffMgmt = useMemo(() => {
-    const start = (staffMgmtPage - 1) * PAGE_SIZE;
+    const totalPages = Math.max(1, Math.ceil(filteredStaffMgmt.length / PAGE_SIZE));
+    const safePage = Math.min(Math.max(1, staffMgmtPage), totalPages);
+    const start = (safePage - 1) * PAGE_SIZE;
     return filteredStaffMgmt.slice(start, start + PAGE_SIZE);
   }, [filteredStaffMgmt, staffMgmtPage]);
 
@@ -737,7 +758,9 @@ export default function PrincipalDashboard() {
   }, [staffAttendanceList, staffStatusFilter, staffRoleFilter, staffSearchQuery]);
 
   const paginatedStaffAttendance = useMemo(() => {
-    const start = (staffAttPage - 1) * PAGE_SIZE;
+    const totalPages = Math.max(1, Math.ceil(filteredStaffAttendance.length / PAGE_SIZE));
+    const safePage = Math.min(Math.max(1, staffAttPage), totalPages);
+    const start = (safePage - 1) * PAGE_SIZE;
     return filteredStaffAttendance.slice(start, start + PAGE_SIZE);
   }, [filteredStaffAttendance, staffAttPage]);
 
@@ -799,12 +822,16 @@ export default function PrincipalDashboard() {
   }, [feeRecordsList, feeSearchQuery]);
 
   const paginatedFeeRecords = useMemo(() => {
-    const start = (feesPage - 1) * PAGE_SIZE;
+    const totalPages = Math.max(1, Math.ceil(filteredFeeRecords.length / PAGE_SIZE));
+    const safePage = Math.min(Math.max(1, feesPage), totalPages);
+    const start = (safePage - 1) * PAGE_SIZE;
     return filteredFeeRecords.slice(start, start + PAGE_SIZE);
   }, [filteredFeeRecords, feesPage]);
 
   const paginatedAnnouncements = useMemo(() => {
-    const start = (announcementsPage - 1) * PAGE_SIZE;
+    const totalPages = Math.max(1, Math.ceil(announcementsList.length / PAGE_SIZE));
+    const safePage = Math.min(Math.max(1, announcementsPage), totalPages);
+    const start = (safePage - 1) * PAGE_SIZE;
     return announcementsList.slice(start, start + PAGE_SIZE);
   }, [announcementsList, announcementsPage]);
 
@@ -843,7 +870,9 @@ export default function PrincipalDashboard() {
   }, [classProfileAllStudents, classRosterSearchQuery, classRosterStatusFilter]);
 
   const paginatedClassRoster = useMemo(() => {
-    const start = (classRosterPage - 1) * PAGE_SIZE;
+    const totalPages = Math.max(1, Math.ceil(filteredClassRoster.length / PAGE_SIZE));
+    const safePage = Math.min(Math.max(1, classRosterPage), totalPages);
+    const start = (safePage - 1) * PAGE_SIZE;
     return filteredClassRoster.slice(start, start + PAGE_SIZE);
   }, [filteredClassRoster, classRosterPage]);
 
@@ -1002,6 +1031,12 @@ export default function PrincipalDashboard() {
         if (selectedClassProfileId === confirmDeleteModal.id) {
           setSelectedClassProfileId(null);
         }
+        if (selectedTimetableClass === confirmDeleteModal.id) {
+          setSelectedTimetableClass("");
+        }
+        if (studentFormData.class_id === confirmDeleteModal.id) {
+          setStudentFormData((prev) => ({ ...prev, class_id: "" }));
+        }
         notify({
           title: "Class Deleted",
           title_ur: "کلاس حذف کر دی گئی",
@@ -1071,10 +1106,10 @@ export default function PrincipalDashboard() {
   }, [currentUser, classesList]);
 
   const todayFeePulse = useMemo(() => {
-    const today = getTodayDateStr();
+    const pulseDate = selectedOverviewDate || getTodayDateStr();
     const sourceRecords = overviewMonthFees.length > 0 ? overviewMonthFees : feeRecordsList;
     const collectedTodayRecords = sourceRecords.filter(
-      (r) => r.status === "PAID" && (r.paid_at?.startsWith(today) || r.created_at?.startsWith(today))
+      (r) => r.status === "PAID" && (r.paid_at?.startsWith(pulseDate) || r.created_at?.startsWith(pulseDate))
     );
     const todayCollectedPKR = collectedTodayRecords.reduce((acc, r) => acc + (Number(r.amount) || 0), 0);
     const pendingBalancePKR = feeSummary?.totalPendingPKR || 0;
@@ -1083,7 +1118,7 @@ export default function PrincipalDashboard() {
       todayCount: collectedTodayRecords.length,
       pendingBalancePKR,
     };
-  }, [overviewMonthFees, feeRecordsList, feeSummary]);
+  }, [overviewMonthFees, feeRecordsList, feeSummary, selectedOverviewDate]);
 
   const parseLocalDateStr = (dateStr: string): Date => {
     const parts = dateStr.split("-").map(Number);
@@ -1372,7 +1407,13 @@ export default function PrincipalDashboard() {
         (s) => s.class_id === classesList[0].id && (s.status || "ACTIVE") === "ACTIVE"
       );
       setSelectedStudentIdsForPromotion(srcStudents.map((s) => s.id));
+      const initialRolls: Record<string, string> = {};
+      srcStudents.forEach((s) => {
+        initialRolls[s.id] = s.roll_no;
+      });
+      setNewRollNumbersMap(initialRolls);
     }
+    setPromoteError(null);
     setUpdateRollNumbers(false);
     setShowPromoteModal(true);
   };
@@ -1410,12 +1451,17 @@ export default function PrincipalDashboard() {
 
   const handleExecutePromotion = () => {
     if (!currentUser || !promoteSourceClassId || !promoteTargetClassId) return;
+    setPromoteError(null);
     if (promoteSourceClassId === promoteTargetClassId) {
-      alert(isRtl ? "شروع کی کلاس اور اگلی کلاس ایک جیسی نہیں ہو سکتیں" : "Source and Target class cannot be the same.");
+      setPromoteError(
+        isRtl ? "شروع کی کلاس اور اگلی کلاس ایک جیسی نہیں ہو سکتیں" : "Source and Target class cannot be the same."
+      );
       return;
     }
     if (selectedStudentIdsForPromotion.length === 0) {
-      alert(isRtl ? "براہ کرم پروموٹ کرنے کے لیے کم از کم ایک طالب علم منتخب کریں" : "Please select at least one student to promote.");
+      setPromoteError(
+        isRtl ? "براہ کرم پروموٹ کرنے کے لیے کم از کم ایک طالب علم منتخب کریں" : "Please select at least one student to promote."
+      );
       return;
     }
 
@@ -1607,6 +1653,14 @@ export default function PrincipalDashboard() {
         teacherIdToUse = teachers[0].id;
       }
     }
+    if (!teacherIdToUse) {
+      setClashWarning(
+        isRtl
+          ? "کوئی فعال استاد دستیاب نہیں ہے۔ براہ کرم پہلے اسٹاف ٹیب سے استاد شامل کریں۔"
+          : "No active teacher found. Please add or activate a teacher in the Staff tab first."
+      );
+      return;
+    }
 
     const res = saveTimetableSlot(currentUser.school_id, {
       id: editingPeriod?.id,
@@ -1637,15 +1691,16 @@ export default function PrincipalDashboard() {
       category: "TIMETABLE",
       target_role: "PRINCIPAL",
     });
-    setFeeActionNotice("✓ Period scheduled successfully in weekly timetable.");
-    setTimeout(() => setFeeActionNotice(null), 4000);
+    setTimetableActionNotice("✓ Period scheduled successfully in weekly timetable.");
+    setTimeout(() => setTimetableActionNotice(null), 4000);
     refreshTimetable(selectedTimetableClass);
   };
 
   const handleDeletePeriod = (slotId: string) => {
-    deleteTimetableSlot(slotId);
-    setFeeActionNotice("✓ Period removed from timetable.");
-    setTimeout(() => setFeeActionNotice(null), 3000);
+    if (!currentUser) return;
+    deleteTimetableSlot(slotId, currentUser.school_id);
+    setTimetableActionNotice("✓ Period removed from timetable.");
+    setTimeout(() => setTimetableActionNotice(null), 3000);
     refreshTimetable(selectedTimetableClass);
   };
 
@@ -1671,12 +1726,18 @@ export default function PrincipalDashboard() {
     };
     setDraftPeriods((prev) => [...prev, created]);
     setPeriodsDirty(true);
-    setNewPeriodSlot((prev) => ({
-      ...prev,
-      label: "",
-      start_time: prev.end_time,
-      end_time: prev.end_time,
-    }));
+    setNewPeriodSlot((prev) => {
+      const nextStartMins = timeToMinutes(prev.end_time);
+      const nextEndMins = Math.min(23 * 60 + 55, nextStartMins + 40);
+      const fmt24 = (m: number) =>
+        `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+      return {
+        ...prev,
+        label: "",
+        start_time: prev.end_time,
+        end_time: fmt24(nextEndMins),
+      };
+    });
   };
 
   const handleUpdateDraftPeriod = (
@@ -1890,38 +1951,93 @@ export default function PrincipalDashboard() {
     setFeeSummary(summary);
   };
 
+  const liveFilterRef = useRef({
+    feeMonth,
+    feeYear,
+    feeClassFilter,
+    feeStatusFilter,
+    staffAttendanceDate,
+    selectedTimetableClass,
+  });
+  liveFilterRef.current = {
+    feeMonth,
+    feeYear,
+    feeClassFilter,
+    feeStatusFilter,
+    staffAttendanceDate,
+    selectedTimetableClass,
+  };
+
   useEffect(() => {
     refreshAll();
     const handleLiveSync = () => {
       const user = getCurrentUser();
       if (!user) return;
+      const f = liveFilterRef.current;
+      const sch = getSchool(user.school_id);
+      if (sch) setSchoolData(sch);
       setStats(getOverviewStats(user.school_id));
       setClassesList(getClasses(user.school_id));
       setStaffList(getStaff(user.school_id));
       setStudentsList(getStudents(user.school_id));
       setAnnouncementsList(getAnnouncements(user.school_id));
-      setPendingVerificationsList(getPendingFeeVerifications(user.school_id));
-      setStaffAttendanceList(getStaffAttendance(user.school_id, getTodayDateStr()));
-      setStaffAttendanceStats(getStaffAttendanceStats(user.school_id, getTodayDateStr()));
-      setOverviewMonthFees(getFeeRecords(user.school_id, { month: feeMonth, year: feeYear }));
-      setFeeSummary(getFeeSummary(user.school_id, feeMonth, feeYear));
+      refreshFees(user.school_id, f.feeMonth, f.feeYear, f.feeClassFilter, f.feeStatusFilter);
+      setStaffAttendanceList(getStaffAttendance(user.school_id, f.staffAttendanceDate));
+      setStaffAttendanceStats(getStaffAttendanceStats(user.school_id, f.staffAttendanceDate));
       setSchoolPeriods(getSchoolPeriods(user.school_id));
+      setSchoolSubjects(getSchoolSubjects(user.school_id));
+      if (f.selectedTimetableClass) {
+        setTimetableSlots(getClassTimetable(user.school_id, f.selectedTimetableClass));
+      }
       setSchoolAttendanceRecords(getSchoolAttendanceRecords(user.school_id));
       setSchoolStaffAttHistory(getSchoolStaffAttendanceRecords(user.school_id));
       setSchoolTimetableSlots(getTimetables(user.school_id));
     };
+
+    const runHydrate = () => {
+      const user = getCurrentUser();
+      if (user?.school_id) {
+        hydrateSchoolFromSupabase(user.school_id).then((changed) => {
+          if (changed) handleLiveSync();
+        });
+      }
+    };
+    runHydrate();
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") runHydrate();
+    };
+
     window.addEventListener("attendlix:fees-updated", handleLiveSync);
     window.addEventListener("attendlix:attendance-updated", handleLiveSync);
     window.addEventListener("attendlix:periods-updated", handleLiveSync);
+    window.addEventListener("attendlix:subjects-updated", handleLiveSync);
     window.addEventListener("attendlix:announcements-updated", handleLiveSync);
     window.addEventListener("attendlix:students-updated", handleLiveSync);
+    window.addEventListener("attendlix:classes-updated", handleLiveSync);
+    window.addEventListener("attendlix:staff-updated", handleLiveSync);
+    window.addEventListener("attendlix:timetable-updated", handleLiveSync);
+    window.addEventListener("attendlix:staff-attendance-updated", handleLiveSync);
+    window.addEventListener("attendlix:school-updated", handleLiveSync);
+    window.addEventListener("attendlix:hydrated", handleLiveSync);
+    window.addEventListener("focus", runHydrate);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("storage", handleLiveSync);
     return () => {
       window.removeEventListener("attendlix:fees-updated", handleLiveSync);
       window.removeEventListener("attendlix:attendance-updated", handleLiveSync);
       window.removeEventListener("attendlix:periods-updated", handleLiveSync);
+      window.removeEventListener("attendlix:subjects-updated", handleLiveSync);
       window.removeEventListener("attendlix:announcements-updated", handleLiveSync);
       window.removeEventListener("attendlix:students-updated", handleLiveSync);
+      window.removeEventListener("attendlix:classes-updated", handleLiveSync);
+      window.removeEventListener("attendlix:staff-updated", handleLiveSync);
+      window.removeEventListener("attendlix:timetable-updated", handleLiveSync);
+      window.removeEventListener("attendlix:staff-attendance-updated", handleLiveSync);
+      window.removeEventListener("attendlix:school-updated", handleLiveSync);
+      window.removeEventListener("attendlix:hydrated", handleLiveSync);
+      window.removeEventListener("focus", runHydrate);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("storage", handleLiveSync);
     };
   }, []);
@@ -1951,8 +2067,8 @@ export default function PrincipalDashboard() {
 
   // 1-Click Fee Actions
   const handleConfirmPayment = () => {
-    if (!markPaidModal) return;
-    updateFeeStatus(markPaidModal.record.id, "PAID", markPaidModal.method, markPaidModal.txnId);
+    if (!markPaidModal || !currentUser) return;
+    updateFeeStatus(markPaidModal.record.id, "PAID", markPaidModal.method, markPaidModal.txnId, currentUser.school_id);
     notify({
       title: "Fee Payment Recorded",
       title_ur: "فیس ادائیگی درج",
@@ -2042,12 +2158,45 @@ export default function PrincipalDashboard() {
   };
 
   const handleRevertFeeToUnpaid = (recordId: string) => {
-    updateFeeStatus(recordId, "UNPAID");
+    if (!currentUser) return;
+    updateFeeStatus(recordId, "UNPAID", undefined, undefined, currentUser.school_id);
     setFeeActionNotice("Fee status reverted to UNPAID.");
-    if (currentUser) {
-      refreshFees(currentUser.school_id, feeMonth, feeYear, feeClassFilter, feeStatusFilter);
-    }
+    refreshFees(currentUser.school_id, feeMonth, feeYear, feeClassFilter, feeStatusFilter);
     setTimeout(() => setFeeActionNotice(null), 4000);
+  };
+
+  const handleGenerateMonthVouchers = () => {
+    if (!currentUser) return;
+    const res = generateMonthlyFeeVouchers(
+      currentUser.school_id,
+      feeMonth,
+      feeYear,
+      feeClassFilter !== "ALL" ? feeClassFilter : undefined
+    );
+    refreshFees(currentUser.school_id, feeMonth, feeYear, feeClassFilter, feeStatusFilter);
+    if (res.createdCount > 0) {
+      notify({
+        title: "Monthly Fee Vouchers Issued",
+        title_ur: "ماہانہ فیس واؤچر جاری کر دیے گئے",
+        message: `Generated ${res.createdCount} new fee voucher(s) for ${feeMonth} ${feeYear}.`,
+        message_ur: `${feeMonth} ${feeYear} کے لیے ${res.createdCount} نئے فیس واؤچر جاری کر دیے گئے۔`,
+        type: "SUCCESS",
+        category: "FEE",
+        target_role: "PRINCIPAL",
+      });
+      setFeeActionNotice(
+        isRtl
+          ? `✓ ${feeMonth} ${feeYear} کے لیے ${res.createdCount} نئے فیس واؤچر جاری ہو گئے۔`
+          : `✓ Generated ${res.createdCount} new fee voucher(s) for ${feeMonth} ${feeYear}.`
+      );
+    } else {
+      setFeeActionNotice(
+        isRtl
+          ? `تمام فعال طلباء کے ${feeMonth} ${feeYear} کے واؤچر پہلے سے موجود ہیں۔`
+          : `All active students already have vouchers for ${feeMonth} ${feeYear}.`
+      );
+    }
+    setTimeout(() => setFeeActionNotice(null), 5000);
   };
 
   const handleSendWhatsAppReminder = (rec: FeeRecord) => {
@@ -2103,6 +2252,14 @@ export default function PrincipalDashboard() {
 
     const cleanName = newClassName.trim();
     const cleanSection = newClassSection.trim().toUpperCase();
+    if (!cleanName || !cleanSection) {
+      setAddClassError(
+        isRtl
+          ? "براہ کرم کلاس کا نام اور سیکشن درج کریں۔"
+          : "Please enter a valid Class Name and Section."
+      );
+      return;
+    }
     const duplicate = classesList.find(
       (c) =>
         c.name.trim().toLowerCase() === cleanName.toLowerCase() &&
@@ -2423,15 +2580,26 @@ export default function PrincipalDashboard() {
     );
   };
 
-  const handleAddStaff = (e: React.FormEvent) => {
+  const handleAddStaff = (e: React.FormEvent): boolean => {
     e.preventDefault();
-    if (!currentUser) return;
-    const creds = addStaff(currentUser.school_id, staffFormData);
+    if (!currentUser) return false;
+    setStaffFormError(null);
+    const cleanName = staffFormData.name.trim();
+    if (!cleanName) {
+      setStaffFormError(isRtl ? "براہ کرم پورا نام درج کریں۔" : "Please enter staff member full name.");
+      return false;
+    }
+    const creds = addStaff(currentUser.school_id, {
+      ...staffFormData,
+      name: cleanName,
+      phone: staffFormData.phone.trim(),
+      email: staffFormData.email.trim(),
+    });
     notify({
       title: "Staff Member Added",
       title_ur: "نیا اسٹاف ممبر شامل کیا گیا",
-      message: `${staffFormData.name} (${staffFormData.role}) onboarded with ID ${creds.staff.identifier}.`,
-      message_ur: `${staffFormData.name} کا اکاؤنٹ بن گیا۔`,
+      message: `${cleanName} (${staffFormData.role}) onboarded with ID ${creds.staff.identifier}.`,
+      message_ur: `${cleanName} کا اکاؤنٹ بن گیا۔`,
       type: "SUCCESS",
       category: "STAFF",
       target_role: "PRINCIPAL",
@@ -2439,20 +2607,36 @@ export default function PrincipalDashboard() {
     setCreatedStaffCreds(creds);
     setStaffFormData({ name: "", phone: "", role: "TEACHER", email: "" });
     refreshAll();
+    return true;
   };
 
-  const handleAddStudent = (e: React.FormEvent) => {
+  const handleAddStudent = (e: React.FormEvent): boolean => {
     e.preventDefault();
-    if (!currentUser) return;
+    if (!currentUser) return false;
+    setStudentFormError(null);
+    const cleanName = studentFormData.name.trim();
+    const cleanRoll = studentFormData.roll_no.trim();
+    const cleanPhone = studentFormData.parent_whatsapp.trim();
+    if (!cleanName || !cleanRoll || !cleanPhone || !studentFormData.class_id) {
+      setStudentFormError(
+        isRtl
+          ? "براہ کرم طالب علم کا نام، رول نمبر، کلاس اور والدین کا واٹس ایپ نمبر درج کریں۔"
+          : "Please complete student name, roll number, class selection, and parent WhatsApp."
+      );
+      return false;
+    }
     const creds = addStudent(currentUser.school_id, {
       ...studentFormData,
+      name: cleanName,
+      roll_no: cleanRoll,
+      parent_whatsapp: cleanPhone,
       monthly_fee: Number(studentFormData.monthly_fee) || 4500,
     });
     notify({
       title: "Student Admitted",
       title_ur: "نیا طالب علم داخل ہو گیا",
-      message: `${studentFormData.name} enrolled in ${classesList.find((c) => c.id === studentFormData.class_id)?.name || "Class"} (Roll #${studentFormData.roll_no}, ID: ${creds.student.student_id}).`,
-      message_ur: `${studentFormData.name} کا داخلہ کامیابی سے مکمل ہو گیا۔`,
+      message: `${cleanName} enrolled in ${classesList.find((c) => c.id === studentFormData.class_id)?.name || "Class"} (Roll #${cleanRoll}, ID: ${creds.student.student_id}).`,
+      message_ur: `${cleanName} کا داخلہ کامیابی سے مکمل ہو گیا۔`,
       type: "SUCCESS",
       category: "ADMISSION",
       target_role: "PRINCIPAL",
@@ -2466,19 +2650,31 @@ export default function PrincipalDashboard() {
       monthly_fee: 4500,
     }));
     refreshAll();
+    return true;
   };
 
   const handleQuickAdjustFee = (recordId: string, delta: number) => {
-    adjustFeeRecordAmount(recordId, delta);
-    refreshAll();
+    if (!currentUser) return;
+    adjustFeeRecordAmount(recordId, delta, currentUser.school_id);
+    refreshFees(currentUser.school_id, feeMonth, feeYear, feeClassFilter, feeStatusFilter);
+    setFeeActionNotice(
+      delta >= 0
+        ? `✓ Added PKR ${delta.toLocaleString()} late fine to voucher.`
+        : `✓ Applied PKR ${Math.abs(delta).toLocaleString()} concession discount.`
+    );
+    setTimeout(() => setFeeActionNotice(null), 4000);
   };
 
   const handleCustomFeeSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!adjustFeeModal) return;
-    updateFeeRecordAmount(adjustFeeModal.record.id, adjustFeeModal.amount);
+    if (!adjustFeeModal || !currentUser) return;
+    updateFeeRecordAmount(adjustFeeModal.record.id, adjustFeeModal.amount, currentUser.school_id);
+    setFeeActionNotice(
+      `✓ Updated fee amount to PKR ${Number(adjustFeeModal.amount || 0).toLocaleString()} for ${adjustFeeModal.record.student_name}.`
+    );
     setAdjustFeeModal(null);
-    refreshAll();
+    refreshFees(currentUser.school_id, feeMonth, feeYear, feeClassFilter, feeStatusFilter);
+    setTimeout(() => setFeeActionNotice(null), 4000);
   };
 
   const handleSendAnnouncement = (e: React.FormEvent) => {
@@ -2625,7 +2821,7 @@ export default function PrincipalDashboard() {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2.5 flex-shrink-0">
+                <div className="flex flex-wrap items-center gap-2.5 flex-shrink-0">
                   <button
                     type="button"
                     onClick={() => setShowStudentModal(true)}
@@ -2895,7 +3091,7 @@ export default function PrincipalDashboard() {
                                   {/* Floating Rich Emerald Tooltip on Hover / Tap */}
                                   {isSelected && (
                                     <div
-                                      className={`absolute bottom-full mb-1.5 z-30 w-52 sm:w-60 p-3 rounded-xl bg-[#064E3B] text-white shadow-lg border border-emerald-400/25 text-xs text-start pointer-events-auto ${tooltipPosClass}`}
+                                      className={`absolute bottom-full mb-1.5 z-30 w-44 sm:w-60 max-w-[calc(100vw-3rem)] p-3 rounded-xl bg-[#064E3B] text-white shadow-lg border border-emerald-400/25 text-xs text-start pointer-events-auto ${tooltipPosClass}`}
                                     >
                                       <div className="font-bold text-white flex items-center justify-between gap-2 pb-1.5 border-b border-emerald-400/20">
                                         <span className="truncate">{bar.tooltipTitle}</span>
@@ -2905,7 +3101,7 @@ export default function PrincipalDashboard() {
                                             e.stopPropagation();
                                             setHoveredChartIdx(null);
                                           }}
-                                          className="text-emerald-200 hover:text-white text-[10px] px-1 cursor-pointer sm:hidden"
+                                          className="text-emerald-200 hover:text-white text-xs min-w-[32px] min-h-[32px] flex items-center justify-center cursor-pointer sm:hidden"
                                           aria-label="Close tooltip"
                                         >
                                           ✕
@@ -3069,7 +3265,7 @@ export default function PrincipalDashboard() {
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2 flex-shrink-0">
+                      <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
                         <button
                           type="button"
                           onClick={() => setActiveTab("classes")}
@@ -3621,6 +3817,18 @@ export default function PrincipalDashboard() {
                     : "Track monthly dues, verify student payment claims, print vouchers, and send WhatsApp reminders."}
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={handleGenerateMonthVouchers}
+                className="self-start sm:self-auto px-4 py-2.5 min-h-[44px] rounded-xl bg-[#064E3B] hover:bg-[#053D2E] text-white font-semibold text-xs shadow-2xs inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-4 h-4 text-emerald-300 flex-shrink-0" />
+                <span>
+                  {isRtl
+                    ? `${feeMonth} ${feeYear} کے واؤچر جاری کریں`
+                    : `Issue ${feeMonth} ${feeYear} Vouchers`}
+                </span>
+              </button>
             </div>
 
             {/* Light Receiving Accounts Strip */}
@@ -3641,9 +3849,22 @@ export default function PrincipalDashboard() {
                     </p>
                   </div>
                 </div>
-                <span className="self-start sm:self-auto text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-[#064E3B] border border-emerald-200">
-                  {isRtl ? "سپر ایڈمن سے منظم" : "Managed via Super Admin"}
-                </span>
+                {!isAccountant ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab("profile");
+                      setProfileSubTab("school-info");
+                    }}
+                    className="self-start sm:self-auto text-[11px] font-semibold px-3 py-1.5 min-h-[36px] rounded-full bg-emerald-50 hover:bg-emerald-100 text-[#064E3B] border border-emerald-200 cursor-pointer transition-colors"
+                  >
+                    {isRtl ? "اسکول پروفائل میں ترمیم کریں" : "Edit in School Profile"}
+                  </button>
+                ) : (
+                  <span className="self-start sm:self-auto text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-[#064E3B] border border-emerald-200">
+                    {isRtl ? "اسکول پروفائل سے منظم" : "Managed in School Profile"}
+                  </span>
+                )}
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
@@ -3651,13 +3872,13 @@ export default function PrincipalDashboard() {
                 <div className="p-3 rounded-xl bg-[#F8FAFC] border border-slate-200/80 space-y-1">
                   <div className="flex items-center gap-1.5 text-sky-700 font-bold text-[11px]">
                     <Landmark className="w-3.5 h-3.5 flex-shrink-0" />
-                    <span className="truncate">{schoolData?.bank_name || "Meezan Bank Limited"}</span>
+                    <span className="truncate">{schoolData?.bank_name || "Designated Bank"}</span>
                   </div>
                   <div className="font-semibold text-slate-900 text-xs truncate">
                     {schoolData?.bank_account_title || schoolData?.name || "School Account"}
                   </div>
                   <div className="font-mono text-[11px] text-slate-600 tabular-nums truncate">
-                    {schoolData?.bank_account_number || "PK64MEZN0001020304050607"}
+                    {schoolData?.bank_account_number || (isRtl ? "ابھی درج نہیں" : "Not configured yet")}
                   </div>
                 </div>
 
@@ -3671,7 +3892,7 @@ export default function PrincipalDashboard() {
                     {schoolData?.easypaisa_title || schoolData?.name || "School Easypaisa"}
                   </div>
                   <div className="font-mono text-[11px] text-slate-600 tabular-nums">
-                    {schoolData?.easypaisa_number || schoolData?.phone || "0300-4567890"}
+                    {schoolData?.easypaisa_number || schoolData?.phone || (isRtl ? "ابھی درج نہیں" : "Not configured yet")}
                   </div>
                 </div>
 
@@ -3685,7 +3906,7 @@ export default function PrincipalDashboard() {
                     {schoolData?.jazzcash_title || schoolData?.name || "School JazzCash"}
                   </div>
                   <div className="font-mono text-[11px] text-slate-600 tabular-nums">
-                    {schoolData?.jazzcash_number || schoolData?.phone || "0300-4567890"}
+                    {schoolData?.jazzcash_number || schoolData?.phone || (isRtl ? "ابھی درج نہیں" : "Not configured yet")}
                   </div>
                 </div>
               </div>
@@ -3902,8 +4123,8 @@ export default function PrincipalDashboard() {
                   )}
                 </div>
 
-                {/* Month & Class Selectors */}
-                <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
+                {/* Month, Year & Class Selectors */}
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
                   <select
                     value={feeMonth}
                     onChange={(e) => setFeeMonth(e.target.value)}
@@ -3925,9 +4146,24 @@ export default function PrincipalDashboard() {
                       "January",
                     ].map((m) => (
                       <option key={m} value={m}>
-                        {m} {feeYear}
+                        {m}
                       </option>
                     ))}
+                  </select>
+
+                  <select
+                    value={feeYear}
+                    onChange={(e) => setFeeYear(Number(e.target.value))}
+                    aria-label={isRtl ? "سال منتخب کریں" : "Select billing year"}
+                    className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 bg-[#F8FAFC] hover:bg-slate-100 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#064E3B]/20 cursor-pointer tabular-nums"
+                  >
+                    {[new Date().getFullYear() - 1, new Date().getFullYear(), new Date().getFullYear() + 1].map(
+                      (yr) => (
+                        <option key={yr} value={yr}>
+                          {yr}
+                        </option>
+                      )
+                    )}
                   </select>
 
                   <select
@@ -4563,7 +4799,7 @@ export default function PrincipalDashboard() {
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-2 pt-1">
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
                         <button
                           type="button"
                           onClick={() => openClassProfile(cls)}
@@ -4915,7 +5151,7 @@ export default function PrincipalDashboard() {
                 {/* Status Filter Pills + Counter */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2.5 border-t border-slate-100">
                   <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none py-0.5">
-                    <span className="text-[11px] font-bold uppercase text-slate-400 mr-1 flex-shrink-0">Status:</span>
+                    <span className="text-[11px] font-bold uppercase text-slate-400 me-1 flex-shrink-0">Status:</span>
                     {(
                       [
                         { id: "ALL", label: `All (${staffList.length})` },
@@ -4939,7 +5175,7 @@ export default function PrincipalDashboard() {
                           key={stFilter.id}
                           type="button"
                           onClick={() => setStaffMgmtStatusFilter(stFilter.id)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex-shrink-0 min-h-[36px] cursor-pointer ${
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex-shrink-0 min-h-[44px] cursor-pointer ${
                             active
                               ? "bg-[#0B3B2E] text-white shadow-2xs"
                               : "bg-slate-100 text-slate-600 hover:bg-slate-200/80"
@@ -5154,15 +5390,15 @@ export default function PrincipalDashboard() {
 
                 {/* 2. Desktop Table (>= 768px) */}
                 <div className="hidden md:block bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
-                  <table className="w-full text-left text-xs sm:text-sm">
+                  <table className="w-full text-start text-xs sm:text-sm">
                     <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
                       <tr>
-                        <th className="py-3 px-4 sm:px-5">Staff Member</th>
-                        <th className="py-3 px-3">Role & ID</th>
-                        <th className="py-3 px-3">Phone</th>
-                        <th className="py-3 px-3">Monthly Attendance</th>
-                        <th className="py-3 px-3">Account Status</th>
-                        <th className="py-3 px-4 text-right">Actions</th>
+                        <th className="py-3 px-4 sm:px-5 text-start">Staff Member</th>
+                        <th className="py-3 px-3 text-start">Role & ID</th>
+                        <th className="py-3 px-3 text-start">Phone</th>
+                        <th className="py-3 px-3 text-start">Monthly Attendance</th>
+                        <th className="py-3 px-3 text-start">Account Status</th>
+                        <th className="py-3 px-4 text-end">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -5202,7 +5438,7 @@ export default function PrincipalDashboard() {
                                 <button
                                   type="button"
                                   onClick={() => setSelectedStaffForProfile(st)}
-                                  className="font-bold text-slate-900 text-left cursor-pointer hover:text-emerald-700 hover:underline transition-colors"
+                                  className="font-bold text-slate-900 text-start cursor-pointer hover:text-emerald-700 hover:underline transition-colors"
                                   title="View Staff Profile"
                                 >
                                   {st.name}
@@ -5253,7 +5489,7 @@ export default function PrincipalDashboard() {
                                 </select>
                               </div>
                             </td>
-                            <td className="py-3.5 px-4 text-right">
+                            <td className="py-3.5 px-4 text-end">
                               <div className="flex items-center justify-end gap-1.5">
                                 <button
                                   type="button"
@@ -5368,7 +5604,7 @@ export default function PrincipalDashboard() {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2 flex-shrink-0">
+                <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
                   <button
                     type="button"
                     onClick={handleOpenPromoteModal}
@@ -5931,7 +6167,7 @@ export default function PrincipalDashboard() {
                                           : `Permanently delete ${std.name} (${std.student_id}) from ${std.class_name} - ${std.section}? Pending portal access and unpaid fee vouchers will be removed.`,
                                       })
                                     }
-                                    className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition-colors cursor-pointer"
+                                    className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition-colors cursor-pointer"
                                     title={isRtl ? "طالب علم حذف کریں" : "Delete Student Permanently"}
                                     aria-label={isRtl ? `${std.name} حذف کریں` : `Delete ${std.name}`}
                                   >
@@ -6194,12 +6430,12 @@ export default function PrincipalDashboard() {
                           </span>
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <a
                             href={whatsappUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="px-3 py-1.5 rounded-lg bg-green-50 hover:bg-green-100 text-green-800 border border-green-200 font-bold text-[11px] flex items-center gap-1.5 transition-colors min-h-[34px]"
+                            className="px-3 py-2 rounded-xl bg-green-50 hover:bg-green-100 text-green-800 border border-green-200 font-bold text-xs flex items-center gap-1.5 transition-colors min-h-[44px]"
                             title="Open WhatsApp broadcast template"
                           >
                             <MessageSquare className="w-3.5 h-3.5 text-green-600" />
@@ -6215,16 +6451,16 @@ export default function PrincipalDashboard() {
                               setCopiedKey(ann.id);
                               setTimeout(() => setCopiedKey(null), 2500);
                             }}
-                            className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold flex items-center gap-1 min-h-[34px] transition-colors cursor-pointer"
+                            className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1 min-h-[44px] transition-colors cursor-pointer"
                           >
                             {copiedKey === ann.id ? (
                               <>
-                                <Check className="w-3 h-3 text-emerald-600" />
+                                <Check className="w-3.5 h-3.5 text-emerald-600" />
                                 <span>Copied!</span>
                               </>
                             ) : (
                               <>
-                                <Copy className="w-3 h-3 text-slate-500" />
+                                <Copy className="w-3.5 h-3.5 text-slate-500" />
                                 <span>Copy</span>
                               </>
                             )}
@@ -6240,7 +6476,7 @@ export default function PrincipalDashboard() {
                                 description: `Permanently delete "${ann.title}"? It will be removed immediately from Principal, Teacher, and Student/Parent portals.`,
                               })
                             }
-                            className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold flex items-center gap-1 min-h-[34px] transition-colors cursor-pointer"
+                            className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold flex items-center gap-1 min-h-[44px] transition-colors cursor-pointer"
                             title="Delete Announcement"
                           >
                             <Trash2 className="w-3.5 h-3.5 text-rose-600" />
@@ -6270,6 +6506,22 @@ export default function PrincipalDashboard() {
         {/* ========================================================================= */}
         {activeTab === "timetable" && !isAccountant && (
           <div className="space-y-6">
+            {timetableActionNotice && (
+              <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center justify-between gap-2 shadow-2xs">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#064E3B] flex-shrink-0" />
+                  <span>{timetableActionNotice}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTimetableActionNotice(null)}
+                  className="text-emerald-800 hover:text-emerald-950 text-xs font-bold cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
+
             {/* Top Bar with Class Selector & Assign Button */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
@@ -6285,7 +6537,7 @@ export default function PrincipalDashboard() {
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
-                <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-2xs">
+                <div className="flex items-center gap-2 bg-white px-3 py-2 min-h-[44px] rounded-xl border border-slate-200 shadow-2xs">
                   <span className="text-xs font-bold text-slate-500">{t.selectClass || "Class"}:</span>
                   <select
                     value={selectedTimetableClass}
@@ -6306,7 +6558,7 @@ export default function PrincipalDashboard() {
                 <button
                   type="button"
                   onClick={() => openCreatePeriod()}
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-2xs flex items-center gap-1.5 transition-all"
+                  className="px-4 py-2.5 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-2xs flex items-center gap-1.5 transition-all cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                   <span>{t.assignPeriod || "Assign Period"}</span>
@@ -6695,7 +6947,11 @@ export default function PrincipalDashboard() {
                 <div className="text-2xl sm:text-3xl font-extrabold text-amber-700">
                   {staffAttendanceStats.late}
                 </div>
-                <div className="text-[11px] text-amber-600 font-semibold">After 8:15 AM</div>
+                <div className="text-[11px] text-amber-600 font-semibold">
+                  {isRtl
+                    ? `${schoolData?.late_cutoff || "08:15 AM"} کے بعد`
+                    : `After ${schoolData?.late_cutoff || "08:15 AM"}`}
+                </div>
               </div>
 
               <div className="p-4 sm:p-5 rounded-2xl bg-white border border-rose-200/80 shadow-2xs space-y-1 bg-gradient-to-b from-white to-rose-50/20">
@@ -6743,7 +6999,7 @@ export default function PrincipalDashboard() {
                   <select
                     value={staffRoleFilter}
                     onChange={(e) => setStaffRoleFilter(e.target.value as any)}
-                    className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 min-h-[40px]"
+                    className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 min-h-[44px]"
                   >
                     <option value="ALL">All Roles</option>
                     <option value="TEACHER">Teachers Only</option>
@@ -6754,7 +7010,7 @@ export default function PrincipalDashboard() {
 
               {/* Status Filter Horizontal Scrollable Pills */}
               <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap scrollbar-none py-1 border-t border-slate-100 pt-3">
-                <span className="text-[11px] font-bold uppercase text-slate-400 mr-1 flex-shrink-0">Status:</span>
+                <span className="text-[11px] font-bold uppercase text-slate-400 me-1 flex-shrink-0">Status:</span>
                 {[
                   { id: "ALL", label: `All (${staffAttendanceList.length})` },
                   { id: "PRESENT", label: `Present (${staffAttendanceStats.present})` },
@@ -6768,7 +7024,7 @@ export default function PrincipalDashboard() {
                       key={st.id}
                       type="button"
                       onClick={() => setStaffStatusFilter(st.id as any)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex-shrink-0 min-h-[36px] ${
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex-shrink-0 min-h-[44px] cursor-pointer ${
                         active
                           ? "bg-slate-900 text-white shadow-2xs"
                           : "bg-slate-100 text-slate-600 hover:bg-slate-200/80"
@@ -6801,17 +7057,17 @@ export default function PrincipalDashboard() {
             ) : (
               <div className="space-y-4">
                 {/* Desktop View Table (>= 768px) */}
-                <div className="hidden md:block bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-                  <table className="w-full text-left border-collapse">
+                <div className="hidden md:block bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-x-auto">
+                  <table className="w-full text-start border-collapse">
                     <thead>
                       <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                        <th className="py-3.5 px-4">Staff Member</th>
-                        <th className="py-3.5 px-4">Role</th>
-                        <th className="py-3.5 px-4">Check-In</th>
-                        <th className="py-3.5 px-4">Check-Out</th>
-                        <th className="py-3.5 px-4">Status</th>
-                        <th className="py-3.5 px-4">Notes / Remarks</th>
-                        <th className="py-3.5 px-4 text-right">Principal Override</th>
+                        <th className="py-3.5 px-4 text-start">Staff Member</th>
+                        <th className="py-3.5 px-4 text-start">Role</th>
+                        <th className="py-3.5 px-4 text-start">Check-In</th>
+                        <th className="py-3.5 px-4 text-start">Check-Out</th>
+                        <th className="py-3.5 px-4 text-start">Status</th>
+                        <th className="py-3.5 px-4 text-start">Notes / Remarks</th>
+                        <th className="py-3.5 px-4 text-end">Principal Override</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-xs">
@@ -6832,7 +7088,7 @@ export default function PrincipalDashboard() {
                                   <button
                                     type="button"
                                     onClick={() => openStaffProfile(rec.user_id, rec.user_name)}
-                                    className="font-bold text-slate-900 truncate cursor-pointer hover:text-emerald-700 hover:underline text-left block max-w-full"
+                                    className="font-bold text-slate-900 truncate cursor-pointer hover:text-emerald-700 hover:underline text-start block max-w-full"
                                     title="View Staff Profile"
                                   >
                                     {rec.user_name}
@@ -6917,7 +7173,7 @@ export default function PrincipalDashboard() {
                                 </span>
                               </td>
 
-                              <td className="py-3.5 px-4 text-right">
+                              <td className="py-3.5 px-4 text-end">
                                 <div className="flex items-center justify-end gap-1.5">
                                   {/* Quick 1-click status override pills */}
                                   <button
@@ -7011,7 +7267,7 @@ export default function PrincipalDashboard() {
                               <button
                                 type="button"
                                 onClick={() => openStaffProfile(rec.user_id, rec.user_name)}
-                                className="font-bold text-slate-900 text-sm truncate cursor-pointer hover:text-emerald-700 hover:underline text-left block max-w-full"
+                                className="font-bold text-slate-900 text-sm truncate cursor-pointer hover:text-emerald-700 hover:underline text-start block max-w-full"
                                 title="View Staff Profile"
                               >
                                 {rec.user_name}
@@ -7063,11 +7319,11 @@ export default function PrincipalDashboard() {
                           {/* Mobile Override Buttons Bar */}
                           <div className="pt-1 flex items-center justify-between gap-1.5 border-t border-slate-100 flex-wrap">
                             <span className="text-[10px] font-bold text-slate-400 uppercase">Override:</span>
-                            <div className="flex items-center gap-1 flex-wrap">
+                            <div className="flex items-center gap-1.5 flex-wrap">
                               <button
                                 type="button"
                                 onClick={() => handleQuickStaffStatus(rec.user_id, "PRESENT")}
-                                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all min-h-[36px] ${
+                                className={`px-2.5 py-2 rounded-lg text-xs font-bold transition-all min-h-[44px] cursor-pointer ${
                                   rec.status === "PRESENT"
                                     ? "bg-emerald-600 text-white shadow-2xs"
                                     : "bg-slate-100 text-slate-700 hover:bg-emerald-50 border border-slate-200"
@@ -7078,7 +7334,7 @@ export default function PrincipalDashboard() {
                               <button
                                 type="button"
                                 onClick={() => handleQuickStaffStatus(rec.user_id, "LATE")}
-                                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all min-h-[36px] ${
+                                className={`px-2.5 py-2 rounded-lg text-xs font-bold transition-all min-h-[44px] cursor-pointer ${
                                   rec.status === "LATE"
                                     ? "bg-amber-500 text-white shadow-2xs"
                                     : "bg-slate-100 text-slate-700 hover:bg-amber-50 border border-slate-200"
@@ -7088,8 +7344,19 @@ export default function PrincipalDashboard() {
                               </button>
                               <button
                                 type="button"
+                                onClick={() => handleQuickStaffStatus(rec.user_id, "ON_LEAVE")}
+                                className={`px-2.5 py-2 rounded-lg text-xs font-bold transition-all min-h-[44px] cursor-pointer ${
+                                  rec.status === "ON_LEAVE"
+                                    ? "bg-purple-600 text-white shadow-2xs"
+                                    : "bg-slate-100 text-slate-700 hover:bg-purple-50 border border-slate-200"
+                                }`}
+                              >
+                                Leave
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => handleQuickStaffStatus(rec.user_id, "ABSENT")}
-                                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all min-h-[36px] ${
+                                className={`px-2.5 py-2 rounded-lg text-xs font-bold transition-all min-h-[44px] cursor-pointer ${
                                   rec.status === "ABSENT"
                                     ? "bg-rose-600 text-white shadow-2xs"
                                     : "bg-slate-100 text-slate-700 hover:bg-rose-50 border border-slate-200"
@@ -7100,7 +7367,7 @@ export default function PrincipalDashboard() {
                               <button
                                 type="button"
                                 onClick={() => handleOpenEditStaffModal(rec)}
-                                className="p-2 rounded-lg text-slate-500 bg-slate-100 hover:bg-slate-200 border border-slate-200 min-h-[36px] min-w-[36px] flex items-center justify-center"
+                                className="p-2 rounded-lg text-slate-500 bg-slate-100 hover:bg-slate-200 border border-slate-200 min-h-[44px] min-w-[44px] flex items-center justify-center cursor-pointer"
                                 title="Edit Details"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
@@ -7233,13 +7500,13 @@ export default function PrincipalDashboard() {
                         City / District *
                       </label>
                       <div className="relative">
-                        <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                        <MapPin className="w-4 h-4 text-slate-400 absolute start-3 top-3.5" />
                         <input
                           type="text"
                           required
                           value={profileForm.city}
                           onChange={(e) => setProfileForm({ ...profileForm, city: e.target.value })}
-                          className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                          className="w-full ps-9 pe-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
                         />
                       </div>
                     </div>
@@ -7249,13 +7516,13 @@ export default function PrincipalDashboard() {
                         Official Phone Number *
                       </label>
                       <div className="relative">
-                        <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                        <Phone className="w-4 h-4 text-slate-400 absolute start-3 top-3.5" />
                         <input
                           type="text"
                           required
                           value={profileForm.phone}
                           onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
-                          className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                          className="w-full ps-9 pe-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
                         />
                       </div>
                     </div>
@@ -7265,12 +7532,12 @@ export default function PrincipalDashboard() {
                         Official Email Address
                       </label>
                       <div className="relative">
-                        <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                        <Mail className="w-4 h-4 text-slate-400 absolute start-3 top-3.5" />
                         <input
                           type="email"
                           value={profileForm.email}
                           onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })}
-                          className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                          className="w-full ps-9 pe-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
                         />
                       </div>
                     </div>
@@ -7289,10 +7556,101 @@ export default function PrincipalDashboard() {
                     </div>
                   </div>
 
+                  {/* School Receiving Payment Accounts (Shown on Fee Slips & Student Portal) */}
+                  <div className="pt-4 border-t border-slate-100 space-y-4">
+                    <div>
+                      <h4 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                        <Landmark className="w-4 h-4 text-emerald-600" />
+                        <span>{isRtl ? "اسکول کے وصولی بینک اور والٹ اکاؤنٹس" : "School Receiving Payment Accounts"}</span>
+                      </h4>
+                      <p className="text-[11px] text-slate-500">
+                        {isRtl
+                          ? "یہ تفصیلات طلباء کے فیس واؤچرز اور آن لائن ادائیگی ونڈو پر دکھائی جاتی ہیں۔"
+                          : "Displayed on student fee slips, challans, and parent online payment modal."}
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Bank Name</label>
+                        <input
+                          type="text"
+                          placeholder="e.g. Meezan Bank"
+                          value={profileForm.bank_name}
+                          onChange={(e) => setProfileForm({ ...profileForm, bank_name: e.target.value })}
+                          className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Bank Account Title</label>
+                        <input
+                          type="text"
+                          placeholder="School Official A/C"
+                          value={profileForm.bank_account_title}
+                          onChange={(e) => setProfileForm({ ...profileForm, bank_account_title: e.target.value })}
+                          className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Account / IBAN Number</label>
+                        <input
+                          type="text"
+                          placeholder="PK36MEZN..."
+                          value={profileForm.bank_account_number}
+                          onChange={(e) => setProfileForm({ ...profileForm, bank_account_number: e.target.value })}
+                          className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Easypaisa Account Title</label>
+                        <input
+                          type="text"
+                          placeholder="School Official"
+                          value={profileForm.easypaisa_title}
+                          onChange={(e) => setProfileForm({ ...profileForm, easypaisa_title: e.target.value })}
+                          className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Easypaisa Mobile Number</label>
+                        <input
+                          type="text"
+                          placeholder="03xx-xxxxxxx"
+                          value={profileForm.easypaisa_number}
+                          onChange={(e) => setProfileForm({ ...profileForm, easypaisa_number: e.target.value })}
+                          className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                      </div>
+                      <div className="hidden sm:block" />
+
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">JazzCash Account Title</label>
+                        <input
+                          type="text"
+                          placeholder="School Official"
+                          value={profileForm.jazzcash_title}
+                          onChange={(e) => setProfileForm({ ...profileForm, jazzcash_title: e.target.value })}
+                          className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">JazzCash Mobile Number</label>
+                        <input
+                          type="text"
+                          placeholder="03xx-xxxxxxx"
+                          value={profileForm.jazzcash_number}
+                          onChange={(e) => setProfileForm({ ...profileForm, jazzcash_number: e.target.value })}
+                          className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
                   <div className="flex justify-end pt-3 border-t border-slate-100">
                     <button
                       type="submit"
-                      className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-md transition-all flex items-center gap-2 min-h-[42px]"
+                      className="px-6 py-2.5 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-md transition-all flex items-center gap-2 cursor-pointer"
                     >
                       <Save className="w-4 h-4 text-white" />
                       <span>{t.saveChanges || "Save Changes"}</span>
@@ -7324,14 +7682,14 @@ export default function PrincipalDashboard() {
                         {t.schoolStartTime || "Official Start Time"} *
                       </label>
                       <div className="relative">
-                        <Clock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                        <Clock className="w-4 h-4 text-slate-400 absolute start-3 top-3.5" />
                         <input
                           type="text"
                           required
                           placeholder="e.g. 08:00 AM"
                           value={profileForm.start_time}
                           onChange={(e) => setProfileForm({ ...profileForm, start_time: e.target.value })}
-                          className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono font-bold"
+                          className="w-full ps-9 pe-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono font-bold"
                         />
                       </div>
                       <span className="text-[10px] text-slate-400 mt-1 block">Assembly & Morning Gate Opening</span>
@@ -7342,14 +7700,14 @@ export default function PrincipalDashboard() {
                         {t.schoolOffTime || "Official Off Time"} *
                       </label>
                       <div className="relative">
-                        <Clock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                        <Clock className="w-4 h-4 text-slate-400 absolute start-3 top-3.5" />
                         <input
                           type="text"
                           required
                           placeholder="e.g. 02:00 PM"
                           value={profileForm.end_time}
                           onChange={(e) => setProfileForm({ ...profileForm, end_time: e.target.value })}
-                          className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono font-bold"
+                          className="w-full ps-9 pe-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono font-bold"
                         />
                       </div>
                       <span className="text-[10px] text-slate-400 mt-1 block">School bell dismissal time</span>
@@ -7360,14 +7718,14 @@ export default function PrincipalDashboard() {
                         {t.lateArrivalCutoff || "Late-Arrival Cutoff"} *
                       </label>
                       <div className="relative">
-                        <Clock className="w-4 h-4 text-rose-500 absolute left-3 top-3" />
+                        <Clock className="w-4 h-4 text-rose-500 absolute start-3 top-3.5" />
                         <input
                           type="text"
                           required
                           placeholder="e.g. 08:15 AM"
                           value={profileForm.late_cutoff}
                           onChange={(e) => setProfileForm({ ...profileForm, late_cutoff: e.target.value })}
-                          className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-rose-300 bg-rose-50/20 text-rose-800 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500 font-mono font-bold"
+                          className="w-full ps-9 pe-3.5 py-2.5 min-h-[44px] rounded-xl border border-rose-300 bg-rose-50/20 text-rose-800 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500 font-mono font-bold"
                         />
                       </div>
                       <span className="text-[10px] text-rose-600 mt-1 block">Flags check-in as LATE automatically</span>
@@ -8014,7 +8372,7 @@ export default function PrincipalDashboard() {
                                 )}
                               </div>
 
-                              <div className="flex items-center gap-2 flex-shrink-0">
+                              <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
                                 <button
                                   type="button"
                                   onClick={() => handleEditSubject(subj)}
@@ -8924,8 +9282,8 @@ export default function PrincipalDashboard() {
 
       {/* MODAL: BLOCKED DELETE GUARD FOR NON-EMPTY CLASS */}
       {blockedDeleteClassModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md p-6 bg-white rounded-2xl border border-slate-200 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4 overscroll-contain">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain p-6 bg-white rounded-2xl border border-slate-200 shadow-2xl space-y-4">
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center flex-shrink-0">
                 <AlertTriangle className="w-5 h-5" />
@@ -8971,7 +9329,7 @@ export default function PrincipalDashboard() {
       {/* MODAL: EDIT STUDENT DETAILS */}
       {editingStudentModal && (
         <div className="fixed inset-0 z-[60] bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overscroll-contain">
-          <div className="w-full max-w-md p-5 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-2xl space-y-4">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain p-5 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="font-bold text-slate-900 text-base">
                 {isRtl ? "طالب علم کی معلومات میں ترمیم کریں" : "Edit Student Details"}
@@ -8979,7 +9337,8 @@ export default function PrincipalDashboard() {
               <button
                 type="button"
                 onClick={() => setEditingStudentModal(null)}
-                className="w-9 h-9 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-base font-semibold cursor-pointer"
+                className="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-base font-semibold cursor-pointer"
+                aria-label="Close"
               >
                 ✕
               </button>
@@ -9123,7 +9482,7 @@ export default function PrincipalDashboard() {
       {/* MODAL: TRANSFER SINGLE STUDENT TO ANOTHER CLASS / SECTION */}
       {transferStudentModal && (
         <div className="fixed inset-0 z-[60] bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overscroll-contain">
-          <div className="w-full max-w-md p-5 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-2xl space-y-4">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain p-5 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="font-bold text-slate-900 text-base">
@@ -9137,7 +9496,8 @@ export default function PrincipalDashboard() {
               <button
                 type="button"
                 onClick={() => setTransferStudentModal(null)}
-                className="w-9 h-9 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-base font-semibold cursor-pointer"
+                className="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-base font-semibold cursor-pointer"
+                aria-label="Close"
               >
                 ✕
               </button>
@@ -9210,16 +9570,27 @@ export default function PrincipalDashboard() {
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="font-bold text-slate-900 text-base">Add Teacher / Accountant</h3>
               <button
-                onClick={() => setShowStaffModal(false)}
-                className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-base font-semibold"
+                type="button"
+                onClick={() => {
+                  setStaffFormError(null);
+                  setShowStaffModal(false);
+                }}
+                className="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-base font-semibold cursor-pointer"
+                aria-label="Close"
               >
                 ✕
               </button>
             </div>
+            {staffFormError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                {staffFormError}
+              </div>
+            )}
             <form
               onSubmit={(e) => {
-                handleAddStaff(e);
-                setShowStaffModal(false);
+                if (handleAddStaff(e)) {
+                  setShowStaffModal(false);
+                }
               }}
               className="space-y-4"
             >
@@ -9300,11 +9671,18 @@ export default function PrincipalDashboard() {
               <button
                 type="button"
                 onClick={() => setShowPromoteModal(false)}
-                className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-base font-semibold cursor-pointer"
+                className="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-base font-semibold cursor-pointer"
+                aria-label="Close"
               >
                 ✕
               </button>
             </div>
+
+            {promoteError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                {promoteError}
+              </div>
+            )}
 
             {/* Step 1: Select Source & Target Class */}
             <div className="bg-slate-50/70 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
@@ -9529,16 +9907,27 @@ export default function PrincipalDashboard() {
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="font-bold text-slate-900 text-base">Admit Student & Link Parent</h3>
               <button
-                onClick={() => setShowStudentModal(false)}
-                className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-base font-semibold"
+                type="button"
+                onClick={() => {
+                  setStudentFormError(null);
+                  setShowStudentModal(false);
+                }}
+                className="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-base font-semibold cursor-pointer"
+                aria-label="Close"
               >
                 ✕
               </button>
             </div>
+            {studentFormError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                {studentFormError}
+              </div>
+            )}
             <form
               onSubmit={(e) => {
-                handleAddStudent(e);
-                setShowStudentModal(false);
+                if (handleAddStudent(e)) {
+                  setShowStudentModal(false);
+                }
               }}
               className="space-y-4"
             >
@@ -9597,7 +9986,7 @@ export default function PrincipalDashboard() {
                   {t.monthlyFee || "Monthly Tuition Fee (PKR)"} *
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">PKR</span>
+                  <span className="absolute start-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">PKR</span>
                   <input
                     type="number"
                     required
@@ -9606,7 +9995,7 @@ export default function PrincipalDashboard() {
                     placeholder="4500"
                     value={studentFormData.monthly_fee}
                     onChange={(e) => setStudentFormData({ ...studentFormData, monthly_fee: Number(e.target.value) || 0 })}
-                    className="w-full pl-12 pr-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 font-bold"
+                    className="w-full ps-12 pe-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 font-bold"
                   />
                 </div>
                 <p className="text-[11px] text-slate-400 mt-1">
@@ -9857,30 +10246,44 @@ export default function PrincipalDashboard() {
                 <label className="block font-semibold text-slate-700 mb-1">
                   {t.assignTeacher || "Assign Teacher"} *
                 </label>
-                <select
-                  value={periodFormData.teacher_id}
-                  onChange={(e) => {
-                    const newTeacher = e.target.value;
-                    setPeriodFormData((prev) => ({ ...prev, teacher_id: newTeacher }));
-                    checkLiveClash(
-                      newTeacher,
-                      periodFormData.day_of_week,
-                      periodFormData.start_time,
-                      periodFormData.end_time,
-                      periodFormData.period_id,
-                      editingPeriod?.id
+                {(() => {
+                  const activeTeachers = staffList.filter(
+                    (s) => s.role === "TEACHER" && (s.status || "ACTIVE") === "ACTIVE"
+                  );
+                  if (activeTeachers.length === 0) {
+                    return (
+                      <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium">
+                        {isRtl
+                          ? "کوئی فعال استاد موجود نہیں۔ براہ کرم پہلے اسٹاف ٹیب سے استاد شامل کریں۔"
+                          : "No active teachers found. Please add or activate a teacher in the Staff tab first."}
+                      </div>
                     );
-                  }}
-                  className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
-                >
-                  {staffList
-                    .filter((s) => s.role === "TEACHER" && (s.status || "ACTIVE") === "ACTIVE")
-                    .map((tch) => (
-                      <option key={tch.id} value={tch.id}>
-                        {tch.name} ({tch.identifier})
-                      </option>
-                    ))}
-                </select>
+                  }
+                  return (
+                    <select
+                      value={periodFormData.teacher_id}
+                      onChange={(e) => {
+                        const newTeacher = e.target.value;
+                        setPeriodFormData((prev) => ({ ...prev, teacher_id: newTeacher }));
+                        checkLiveClash(
+                          newTeacher,
+                          periodFormData.day_of_week,
+                          periodFormData.start_time,
+                          periodFormData.end_time,
+                          periodFormData.period_id,
+                          editingPeriod?.id
+                        );
+                      }}
+                      className="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
+                    >
+                      {activeTeachers.map((tch) => (
+                        <option key={tch.id} value={tch.id}>
+                          {tch.name} ({tch.identifier})
+                        </option>
+                      ))}
+                    </select>
+                  );
+                })()}
               </div>
 
               <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
@@ -9891,17 +10294,27 @@ export default function PrincipalDashboard() {
                     setEditingPeriod(null);
                     setClashWarning(null);
                   }}
-                  className="px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50"
+                  className="px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={!!clashWarning || teachingPeriods.length === 0 || schoolSubjects.length === 0 || !periodFormData.subject.trim()}
+                  disabled={
+                    !!clashWarning ||
+                    teachingPeriods.length === 0 ||
+                    schoolSubjects.length === 0 ||
+                    !periodFormData.subject.trim() ||
+                    staffList.filter((s) => s.role === "TEACHER" && (s.status || "ACTIVE") === "ACTIVE").length === 0
+                  }
                   className={`px-5 py-2.5 min-h-[44px] rounded-xl text-white text-xs font-bold transition-all ${
-                    clashWarning || teachingPeriods.length === 0 || schoolSubjects.length === 0 || !periodFormData.subject.trim()
+                    clashWarning ||
+                    teachingPeriods.length === 0 ||
+                    schoolSubjects.length === 0 ||
+                    !periodFormData.subject.trim() ||
+                    staffList.filter((s) => s.role === "TEACHER" && (s.status || "ACTIVE") === "ACTIVE").length === 0
                       ? "bg-slate-300 cursor-not-allowed opacity-60"
-                      : "bg-emerald-600 hover:bg-emerald-700 shadow-2xs"
+                      : "bg-emerald-600 hover:bg-emerald-700 shadow-2xs cursor-pointer"
                   }`}
                 >
                   {editingPeriod ? "Update Period" : "Save Period"}

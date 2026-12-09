@@ -70,6 +70,7 @@ import {
   syncReadItemIdsFromSupabase,
   markItemAsRead,
   markAllItemsAsRead,
+  hydrateSchoolFromSupabase,
   getTodayDateStr,
   getPastDateStr,
   DAYS_ORDER,
@@ -103,7 +104,9 @@ import StaffProfileModal from "@/components/StaffProfileModal";
 import PaginationControls from "@/components/PaginationControls";
 
 const ATTENDANCE_PAGE_SIZE = 10;
+const HOMEWORK_PAGE_SIZE = 10;
 const EXAMS_PAGE_SIZE = 10;
+const FEES_PAGE_SIZE = 10;
 const ANNOUNCEMENTS_PAGE_SIZE = 10;
 const REMARKS_PAGE_SIZE = 10;
 
@@ -133,10 +136,13 @@ export default function StudentDashboard() {
   const [remarksPage, setRemarksPage] = useState<number>(1);
   const [homeworkList, setHomeworkList] = useState<Homework[]>([]);
   const [homeworkDateFilter, setHomeworkDateFilter] = useState<string>("ALL");
+  const [homeworkSubjectFilter, setHomeworkSubjectFilter] = useState<string>("ALL");
   const [customCalendarDate, setCustomCalendarDate] = useState<string>("");
+  const [homeworkPage, setHomeworkPage] = useState<number>(1);
   const [completedHwIds, setCompletedHwIds] = useState<string[]>([]);
   const [examMarksList, setExamMarksList] = useState<ExamMark[]>([]);
   const [feeRecords, setFeeRecords] = useState<FeeRecord[]>([]);
+  const [feesPage, setFeesPage] = useState<number>(1);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [newMessageText, setNewMessageText] = useState("");
 
@@ -215,7 +221,7 @@ export default function StudentDashboard() {
     setTimeout(() => setCopiedText(null), 2000);
   };
 
-  const quietHours = isQuietHoursActive();
+  const quietHours = isQuietHoursActive(currentUser?.school_id);
 
   // ---------------------------------------------------------------------------
   // ATTENDANCE HELPERS & MEMOIZED CALCULATIONS
@@ -448,8 +454,20 @@ export default function StudentDashboard() {
     ).length;
   }, [homeworkList, yesterdayDateStr]);
 
+  const availableHomeworkSubjects = useMemo(() => {
+    const names = Array.from(
+      new Set(homeworkList.map((hw) => (hw.subject || "").trim()).filter(Boolean))
+    );
+    return names.sort((a, b) => a.localeCompare(b));
+  }, [homeworkList]);
+
   const filteredHomeworkList = useMemo(() => {
     return homeworkList.filter((hw) => {
+      const matchesSubject =
+        homeworkSubjectFilter === "ALL" ||
+        (hw.subject || "").trim().toLowerCase() === homeworkSubjectFilter.trim().toLowerCase();
+      if (!matchesSubject) return false;
+
       const hwDate = hw.assigned_date || hw.created_at?.split("T")[0] || "";
       if (homeworkDateFilter === "ALL") return true;
       if (homeworkDateFilter === "TODAY") return hwDate === todayDateStr;
@@ -459,7 +477,36 @@ export default function StudentDashboard() {
       }
       return hwDate === homeworkDateFilter;
     });
-  }, [homeworkList, homeworkDateFilter, customCalendarDate, todayDateStr, yesterdayDateStr]);
+  }, [
+    homeworkList,
+    homeworkSubjectFilter,
+    homeworkDateFilter,
+    customCalendarDate,
+    todayDateStr,
+    yesterdayDateStr,
+  ]);
+
+  const paginatedHomeworkList = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredHomeworkList.length / HOMEWORK_PAGE_SIZE));
+    const safePage = Math.min(Math.max(1, homeworkPage), totalPages);
+    const start = (safePage - 1) * HOMEWORK_PAGE_SIZE;
+    return filteredHomeworkList.slice(start, start + HOMEWORK_PAGE_SIZE);
+  }, [filteredHomeworkList, homeworkPage]);
+
+  useEffect(() => {
+    setHomeworkPage(1);
+  }, [homeworkDateFilter, homeworkSubjectFilter, customCalendarDate, homeworkList.length]);
+
+  const paginatedFeeRecords = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(feeRecords.length / FEES_PAGE_SIZE));
+    const safePage = Math.min(Math.max(1, feesPage), totalPages);
+    const start = (safePage - 1) * FEES_PAGE_SIZE;
+    return feeRecords.slice(start, start + FEES_PAGE_SIZE);
+  }, [feeRecords, feesPage]);
+
+  useEffect(() => {
+    setFeesPage(1);
+  }, [feeRecords.length]);
 
   const todayAttendance = useMemo(() => {
     return attendanceRecords.find((r) => r.date === todayDateStr) || null;
@@ -725,6 +772,23 @@ export default function StudentDashboard() {
       setReadAnnouncementIds(getReadItemIds(u.school_id, rid, "ANNOUNCEMENT"));
       setReadRemarkIds(getReadItemIds(u.school_id, rid, "REMARK"));
     };
+    const runHydrate = () => {
+      const u = getCurrentUser();
+      if (u?.school_id) {
+        hydrateSchoolFromSupabase(u.school_id).then((changed) => {
+          if (changed) refreshData();
+        });
+      }
+    };
+
+    runHydrate();
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        runHydrate();
+      }
+    };
+
     window.addEventListener("attendlix:report-added", handleReportUpdate);
     window.addEventListener("attendlix:announcements-updated", handleReportUpdate);
     window.addEventListener("attendlix:read-receipts-updated", handleReadReceiptsUpdate);
@@ -734,6 +798,14 @@ export default function StudentDashboard() {
     window.addEventListener("attendlix:exam-marks-updated", handleReportUpdate);
     window.addEventListener("attendlix:homework-updated", handleReportUpdate);
     window.addEventListener("attendlix:attendance-updated", handleReportUpdate);
+    window.addEventListener("attendlix:students-updated", handleReportUpdate);
+    window.addEventListener("attendlix:classes-updated", handleReportUpdate);
+    window.addEventListener("attendlix:timetable-updated", handleReportUpdate);
+    window.addEventListener("attendlix:school-updated", handleReportUpdate);
+    window.addEventListener("attendlix:messages-updated", handleReportUpdate);
+    window.addEventListener("attendlix:hydrated", handleReportUpdate);
+    window.addEventListener("focus", runHydrate);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("storage", handleReportUpdate);
     return () => {
       window.removeEventListener("attendlix:report-added", handleReportUpdate);
@@ -745,6 +817,14 @@ export default function StudentDashboard() {
       window.removeEventListener("attendlix:exam-marks-updated", handleReportUpdate);
       window.removeEventListener("attendlix:homework-updated", handleReportUpdate);
       window.removeEventListener("attendlix:attendance-updated", handleReportUpdate);
+      window.removeEventListener("attendlix:students-updated", handleReportUpdate);
+      window.removeEventListener("attendlix:classes-updated", handleReportUpdate);
+      window.removeEventListener("attendlix:timetable-updated", handleReportUpdate);
+      window.removeEventListener("attendlix:school-updated", handleReportUpdate);
+      window.removeEventListener("attendlix:messages-updated", handleReportUpdate);
+      window.removeEventListener("attendlix:hydrated", handleReportUpdate);
+      window.removeEventListener("focus", runHydrate);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("storage", handleReportUpdate);
     };
   }, []);
@@ -1449,14 +1529,20 @@ export default function StudentDashboard() {
                   onClick={() => {
                     setAttendanceDateMode("ALL");
                     setAttendanceCalendarDate("");
-                    setAttendanceMonthFilter(currentMonthKey);
+                    setAttendanceMonthFilter(
+                      studentOverviewSummary.usingFallbackAttendance ? "ALL" : currentMonthKey
+                    );
                     setActiveTab("attendance");
                   }}
                   className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-[#064E3B] via-[#054434] to-[#047857] text-white shadow-lg shadow-emerald-950/10 hover:-translate-y-0.5 hover:shadow-xl transition-all text-start cursor-pointer flex flex-col justify-between group"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-200/90 truncate">
-                      {isRtl
+                      {studentOverviewSummary.usingFallbackAttendance
+                        ? isRtl
+                          ? "مجموعی حاضری"
+                          : "Overall Attendance"
+                        : isRtl
                         ? `حاضری (${studentOverviewSummary.monthLabel})`
                         : studentOverviewSummary.monthLabel}
                     </span>
@@ -3057,7 +3143,7 @@ export default function StudentDashboard() {
                 <button
                   type="button"
                   onClick={() => setActiveTab("attendance")}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition-colors shadow-2xs"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition-colors shadow-2xs"
                 >
                   <CalendarCheck className="w-3.5 h-3.5 text-emerald-700" />
                   <span>{isRtl ? "مکمل حاضری ریکارڈ دیکھیں" : "View Attendance Log"}</span>
@@ -3071,7 +3157,7 @@ export default function StudentDashboard() {
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                 {/* Quick Filters */}
                 <div className="flex items-center flex-wrap gap-2">
-                  <span className="text-xs font-semibold text-slate-500 mr-1 flex items-center gap-1">
+                  <span className="text-xs font-semibold text-slate-500 me-1 flex items-center gap-1">
                     <Filter className="w-3.5 h-3.5 text-emerald-600" />
                     <span>{isRtl ? "فلٹر:" : "Filter:"}</span>
                   </span>
@@ -3080,10 +3166,11 @@ export default function StudentDashboard() {
                     type="button"
                     onClick={() => {
                       setHomeworkDateFilter("ALL");
+                      setHomeworkSubjectFilter("ALL");
                       setCustomCalendarDate("");
                     }}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 ${
-                      homeworkDateFilter === "ALL" && !customCalendarDate
+                    className={`px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+                      homeworkDateFilter === "ALL" && homeworkSubjectFilter === "ALL" && !customCalendarDate
                         ? "bg-emerald-800 text-white shadow-2xs"
                         : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                     }`}
@@ -3091,7 +3178,7 @@ export default function StudentDashboard() {
                     <span>{isRtl ? "تمام تاریخیں" : "Show All"}</span>
                     <span
                       className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                        homeworkDateFilter === "ALL" && !customCalendarDate
+                        homeworkDateFilter === "ALL" && homeworkSubjectFilter === "ALL" && !customCalendarDate
                           ? "bg-emerald-900/60 text-white"
                           : "bg-white text-slate-700 border border-slate-200"
                       }`}
@@ -3106,7 +3193,7 @@ export default function StudentDashboard() {
                       setHomeworkDateFilter("TODAY");
                       setCustomCalendarDate("");
                     }}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                    className={`px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
                       homeworkDateFilter === "TODAY" && !customCalendarDate
                         ? "bg-emerald-800 text-white shadow-2xs"
                         : "bg-slate-100 text-slate-700 hover:bg-slate-200"
@@ -3130,7 +3217,7 @@ export default function StudentDashboard() {
                       setHomeworkDateFilter("YESTERDAY");
                       setCustomCalendarDate("");
                     }}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                    className={`px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
                       homeworkDateFilter === "YESTERDAY" && !customCalendarDate
                         ? "bg-emerald-800 text-white shadow-2xs"
                         : "bg-slate-100 text-slate-700 hover:bg-slate-200"
@@ -3149,41 +3236,51 @@ export default function StudentDashboard() {
                   </button>
                 </div>
 
-                {/* Dropdown & Native Calendar Picker */}
+                {/* Subject Filter, Date Dropdown & Native Calendar Picker */}
                 <div className="flex items-center flex-wrap sm:flex-nowrap gap-2">
-                  <div className="relative min-w-[170px]">
+                  <div className="relative flex-1 sm:flex-initial min-w-[140px]">
                     <select
-                      value={
-                        homeworkDateFilter === "ALL" ||
-                        homeworkDateFilter === "TODAY" ||
-                        homeworkDateFilter === "YESTERDAY" ||
-                        homeworkDateFilter === "CUSTOM"
-                          ? homeworkDateFilter
-                          : homeworkDateFilter
-                      }
+                      value={homeworkSubjectFilter}
+                      onChange={(e) => setHomeworkSubjectFilter(e.target.value)}
+                      aria-label={isRtl ? "مضمون فلٹر" : "Filter homework by subject"}
+                      className="w-full ps-3 pe-8 py-2 min-h-[44px] text-xs rounded-xl border border-slate-200 bg-slate-50 text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500 appearance-none cursor-pointer"
+                    >
+                      <option value="ALL">{isRtl ? "تمام مضامین" : "All Subjects"}</option>
+                      {availableHomeworkSubjects.map((subj) => (
+                        <option key={subj} value={subj}>
+                          {subj}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute end-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+
+                  <div className="relative flex-1 sm:flex-initial min-w-[160px]">
+                    <select
+                      value={homeworkDateFilter}
                       onChange={(e) => {
                         const val = e.target.value;
                         setHomeworkDateFilter(val);
                         setCustomCalendarDate("");
                       }}
-                      className="w-full pl-3 pr-8 py-1.5 text-xs rounded-xl border border-slate-200 bg-slate-50 text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500 appearance-none cursor-pointer"
+                      className="w-full ps-3 pe-8 py-2 min-h-[44px] text-xs rounded-xl border border-slate-200 bg-slate-50 text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500 appearance-none cursor-pointer"
                     >
-                      <option value="ALL">{isRtl ? "تمام تاریخیں (All Dates)" : "📅 All Dates"}</option>
-                      <option value="TODAY">{isRtl ? `آج (${todayDateStr})` : `📅 Today (${todayDateStr})`}</option>
-                      <option value="YESTERDAY">{isRtl ? `گزشتہ کل (${yesterdayDateStr})` : `📅 Yesterday (${yesterdayDateStr})`}</option>
+                      <option value="ALL">{isRtl ? "تمام تاریخیں (All Dates)" : "All Dates"}</option>
+                      <option value="TODAY">{isRtl ? `آج (${todayDateStr})` : `Today (${todayDateStr})`}</option>
+                      <option value="YESTERDAY">{isRtl ? `گزشتہ کل (${yesterdayDateStr})` : `Yesterday (${yesterdayDateStr})`}</option>
                       {distinctHomeworkDates
                         .filter((d) => d !== todayDateStr && d !== yesterdayDateStr)
                         .map((d) => (
                           <option key={d} value={d}>
-                            📅 {formatHomeworkDate(d)}
+                            {formatHomeworkDate(d)}
                           </option>
                         ))}
                     </select>
-                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute end-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
 
                   {/* Native Calendar Picker Input */}
-                  <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1">
+                  <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 min-h-[44px]">
                     <Calendar className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
                     <input
                       type="date"
@@ -3195,7 +3292,7 @@ export default function StudentDashboard() {
                           setHomeworkDateFilter("CUSTOM");
                         }
                       }}
-                      className="text-xs bg-transparent text-slate-700 font-medium focus:outline-none cursor-pointer"
+                      className="text-xs bg-transparent text-slate-700 font-medium focus:outline-none cursor-pointer min-h-[36px]"
                       title={isRtl ? "کیلنڈر سے تاریخ منتخب کریں" : "Pick specific date from calendar"}
                     />
                     {customCalendarDate && (
@@ -3205,7 +3302,7 @@ export default function StudentDashboard() {
                           setCustomCalendarDate("");
                           setHomeworkDateFilter("ALL");
                         }}
-                        className="text-slate-400 hover:text-slate-600 text-[11px] font-bold px-1"
+                        className="text-slate-400 hover:text-slate-600 text-xs font-bold min-w-[36px] min-h-[36px] flex items-center justify-center cursor-pointer"
                         title="Clear date filter"
                       >
                         ✕
@@ -3281,7 +3378,7 @@ export default function StudentDashboard() {
                         setHomeworkDateFilter("TODAY");
                         setCustomCalendarDate("");
                       }}
-                      className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition-colors"
+                      className="px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition-colors cursor-pointer"
                     >
                       {isRtl ? "آج کا ہوم ورک دیکھیں" : "Check Today's Homework"}
                     </button>
@@ -3289,16 +3386,17 @@ export default function StudentDashboard() {
                       type="button"
                       onClick={() => {
                         setHomeworkDateFilter("ALL");
+                        setHomeworkSubjectFilter("ALL");
                         setCustomCalendarDate("");
                       }}
-                      className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors"
+                      className="px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
                     >
                       {isRtl ? "تمام ہوم ورک دیکھیں" : "Show All Homework"}
                     </button>
                   </div>
                 </div>
               ) : (
-                filteredHomeworkList.map((hw) => {
+                paginatedHomeworkList.map((hw) => {
                   const isDone = completedHwIds.includes(hw.id);
                   const assignedDateFormatted = formatHomeworkDate(
                     hw.assigned_date || hw.created_at?.split("T")[0]
@@ -3318,7 +3416,7 @@ export default function StudentDashboard() {
                           <button
                             type="button"
                             onClick={() => toggleHomeworkDone(hw.id, hw.title)}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all min-h-[36px] ${
+                            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all min-h-[44px] cursor-pointer ${
                               isDone
                                 ? "bg-emerald-700 text-white shadow-2xs hover:bg-emerald-800"
                                 : "bg-slate-100 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 border border-slate-200"
@@ -3376,10 +3474,10 @@ export default function StudentDashboard() {
                           <button
                             type="button"
                             onClick={() => handleAskTeacherAboutHomework(hw)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-bold text-indigo-700 bg-indigo-50/80 hover:bg-indigo-100 border border-indigo-200/80 transition-all shadow-2xs active:scale-95 cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[44px] rounded-xl text-[11px] font-bold text-indigo-700 bg-indigo-50/80 hover:bg-indigo-100 border border-indigo-200/80 transition-all shadow-2xs active:scale-95 cursor-pointer"
                             title={isRtl ? "استاد سے اس ہوم ورک کے بارے میں پوچھیں" : "Ask teacher about this homework"}
                           >
-                            <MessageSquare className="w-3 h-3 text-indigo-600" />
+                            <MessageSquare className="w-3.5 h-3.5 text-indigo-600" />
                             <span>{isRtl ? "استاد سے پوچھیں" : "Ask Teacher"}</span>
                           </button>
                         </div>
@@ -3398,6 +3496,14 @@ export default function StudentDashboard() {
                   );
                 })
               )}
+
+              <PaginationControls
+                currentPage={homeworkPage}
+                totalItems={filteredHomeworkList.length}
+                pageSize={HOMEWORK_PAGE_SIZE}
+                onPageChange={setHomeworkPage}
+                isRtl={isRtl}
+              />
             </div>
           </div>
         )}
@@ -3555,6 +3661,7 @@ export default function StudentDashboard() {
                       { id: "MID_TERM", label: isRtl ? "ششماہی" : "Mid-Term" },
                       { id: "MONTHLY_TEST", label: t.monthlyTests || "Monthly Tests" },
                       { id: "FINAL_TERM", label: t.finalTerm || "Final Term" },
+                      { id: "OTHER", label: isRtl ? "کلاس ٹیسٹ / دیگر" : "Quizzes & Other" },
                     ].map((tab) => {
                       const count = examMarksList.filter((e) => {
                         const matchesTab = tab.id === "ALL" || getExamCategory(e) === tab.id;
@@ -3765,122 +3872,147 @@ export default function StudentDashboard() {
             </div>
 
             <div className="space-y-3">
-              {feeRecords.map((fee) => {
-                const isPaid = fee.status === "PAID";
-                const isPendingVerification = fee.status === "PENDING_VERIFICATION";
-                const isRejected = fee.status === "REJECTED";
-                return (
-                  <div
-                    key={fee.id}
-                    className={`p-4 sm:p-5 rounded-2xl bg-white border shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                      isPendingVerification
-                        ? "border-amber-200 bg-amber-50/20"
-                        : isRejected
-                        ? "border-rose-200 bg-rose-50/20"
-                        : "border-slate-200/80"
-                    }`}
-                  >
-                    <div className="space-y-1.5 min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-extrabold text-slate-900 text-base">{fee.month} {fee.year}</span>
+              {feeRecords.length === 0 ? (
+                <div className="p-8 rounded-2xl bg-white border border-slate-200/80 text-center space-y-2 shadow-2xs">
+                  <p className="text-sm font-bold text-slate-800">
+                    {isRtl ? "ابھی کوئی فیس واؤچر موجود نہیں" : "No Fee Vouchers Found"}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {isRtl
+                      ? "اسکول کی جانب سے ماہانہ واؤچر جاری ہونے پر یہاں نظر آئیں گے۔"
+                      : "Monthly vouchers will appear here once issued by the school office."}
+                  </p>
+                </div>
+              ) : (
+                paginatedFeeRecords.map((fee) => {
+                  const isPaid = fee.status === "PAID";
+                  const isPendingVerification = fee.status === "PENDING_VERIFICATION";
+                  const isRejected = fee.status === "REJECTED";
+                  return (
+                    <div
+                      key={fee.id}
+                      className={`p-4 sm:p-5 rounded-2xl bg-white border shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                        isPendingVerification
+                          ? "border-amber-200 bg-amber-50/20"
+                          : isRejected
+                          ? "border-rose-200 bg-rose-50/20"
+                          : "border-slate-200/80"
+                      }`}
+                    >
+                      <div className="space-y-1.5 min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-extrabold text-slate-900 text-base">{fee.month} {fee.year}</span>
+                          {isPaid ? (
+                            <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px] border border-emerald-200">
+                              {isRtl ? "ادائیگی تصدیق شدہ ✓" : "PAID ✓"}
+                            </span>
+                          ) : isPendingVerification ? (
+                            <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 font-bold text-[10px] border border-amber-300 inline-flex items-center gap-1">
+                              <Clock className="w-3 h-3" />
+                              <span>{isRtl ? "پرنسپل کی تصدیق زیر التواء" : "Awaiting Principal Verification"}</span>
+                            </span>
+                          ) : isRejected ? (
+                            <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold text-[10px] border border-rose-200">
+                              {isRtl ? "مسترد شدہ — دوبارہ جمع کروائیں" : "NOT APPROVED — RE-SUBMIT"}
+                            </span>
+                          ) : (
+                            <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold text-[10px] border border-rose-200">
+                              {isRtl ? "واجب الادا" : "UNPAID"}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="text-xs text-slate-500">
+                          {isRtl ? "رقم:" : "Amount:"}{" "}
+                          <strong className="text-slate-900 tabular-nums">
+                            PKR {(Number(fee.amount) || 0).toLocaleString()}
+                          </strong>
+                          {isPaid && fee.payment_method && (
+                            <span className="ms-2">
+                              • {isRtl ? "طریقہ:" : "Method:"} {fee.payment_method}{" "}
+                              {fee.transaction_id ? `(${fee.transaction_id})` : ""}
+                            </span>
+                          )}
+                          {isPendingVerification && (
+                            <div className="mt-1 text-[11px] text-amber-800 font-medium">
+                              Submitted via <strong>{fee.submitted_method || "Transfer"}</strong>
+                              {fee.submitted_reference ? ` • Ref: ${fee.submitted_reference}` : ""}
+                              {fee.submitted_note ? ` • Note: "${fee.submitted_note}"` : ""}
+                            </div>
+                          )}
+                          {isRejected && (
+                            <div className="mt-1.5 p-2 rounded-lg bg-rose-50 border border-rose-200 text-[11px] text-rose-800 font-medium">
+                              <strong>Principal Note:</strong>{" "}
+                              {fee.rejection_reason || "Payment could not be verified. Please verify details and submit again."}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedFeeForReceipt(fee)}
+                          className="w-full sm:w-auto px-3.5 py-2 min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center justify-center gap-1.5 shadow-2xs transition-all cursor-pointer"
+                          title={isPaid ? "Print / View Paid Receipt" : "Print / View Fee Challan Slip"}
+                        >
+                          <Printer className="w-4 h-4 text-slate-600" />
+                          <span>{isPaid ? (isRtl ? "رسید پرنٹ کریں" : "Print Receipt") : (isRtl ? "سلپ پرنٹ کریں" : "Print Slip")}</span>
+                        </button>
+
                         {isPaid ? (
-                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px] border border-emerald-200">
-                            {isRtl ? "ادائیگی تصدیق شدہ ✓" : "PAID ✓"}
+                          <span className="text-xs text-emerald-700 font-semibold flex items-center gap-1 px-2 py-1">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>{isRtl ? "وصول شدہ" : "Payment Settled"}</span>
                           </span>
                         ) : isPendingVerification ? (
-                          <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 font-bold text-[10px] border border-amber-300 inline-flex items-center gap-1">
-                            <Clock className="w-3 h-3" />
-                            <span>{isRtl ? "پرنسپل کی تصدیق زیر التواء" : "Awaiting Principal Verification"}</span>
-                          </span>
-                        ) : isRejected ? (
-                          <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold text-[10px] border border-rose-200">
-                            {isRtl ? "مسترد شدہ — دوبارہ جمع کروائیں" : "NOT APPROVED — RE-SUBMIT"}
-                          </span>
+                          <button
+                            type="button"
+                            disabled
+                            className="w-full sm:w-auto px-4 py-2 min-h-[44px] rounded-xl bg-amber-50 text-amber-800 border border-amber-200 font-bold text-xs flex items-center justify-center gap-1.5 opacity-90 cursor-not-allowed"
+                          >
+                            <Clock className="w-4 h-4" />
+                            <span>{isRtl ? "منظوری کا انتظار" : "Pending Approval"}</span>
+                          </button>
                         ) : (
-                          <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold text-[10px] border border-rose-200">
-                            {isRtl ? "واجب الادا" : "UNPAID"}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="text-xs text-slate-500">
-                        Amount: <strong className="text-slate-900">PKR {(fee.amount || 4500).toLocaleString()}</strong>
-                        {isPaid && fee.payment_method && (
-                          <span className="ml-2">
-                            • Method: {fee.payment_method} {fee.transaction_id ? `(${fee.transaction_id})` : ""}
-                          </span>
-                        )}
-                        {isPendingVerification && (
-                          <div className="mt-1 text-[11px] text-amber-800 font-medium">
-                            Submitted via <strong>{fee.submitted_method || "Transfer"}</strong>
-                            {fee.submitted_reference ? ` • Ref: ${fee.submitted_reference}` : ""}
-                            {fee.submitted_note ? ` • Note: "${fee.submitted_note}"` : ""}
-                          </div>
-                        )}
-                        {isRejected && (
-                          <div className="mt-1.5 p-2 rounded-lg bg-rose-50 border border-rose-200 text-[11px] text-rose-800 font-medium">
-                            <strong>Principal Note:</strong>{" "}
-                            {fee.rejection_reason || "Payment could not be verified. Please verify details and submit again."}
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPaymentModalError(null);
+                              setPaymentModal({
+                                record: fee,
+                                method: fee.submitted_method || "JAZZCASH",
+                                txnId: fee.submitted_reference || "",
+                                note: "",
+                              });
+                            }}
+                            className="w-full sm:w-auto px-4 py-2 min-h-[44px] rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                          >
+                            <CreditCard className="w-4 h-4" />
+                            <span>
+                              {isRejected
+                                ? isRtl
+                                  ? "دوبارہ جمع کروائیں"
+                                  : "Re-Submit Payment"
+                                : isRtl
+                                ? "ادائیگی جمع کروائیں / ادا کر دی"
+                                : "Submit Payment / I Have Paid"}
+                            </span>
+                          </button>
                         )}
                       </div>
                     </div>
+                  );
+                })
+              )}
 
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedFeeForReceipt(fee)}
-                        className="w-full sm:w-auto px-3.5 py-2 min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center justify-center gap-1.5 shadow-2xs transition-all cursor-pointer"
-                        title={isPaid ? "Print / View Paid Receipt" : "Print / View Fee Challan Slip"}
-                      >
-                        <Printer className="w-4 h-4 text-slate-600" />
-                        <span>{isPaid ? "Print Receipt" : "Print Slip"}</span>
-                      </button>
-
-                      {isPaid ? (
-                        <span className="text-xs text-emerald-700 font-semibold flex items-center gap-1 px-2 py-1">
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>{isRtl ? "وصول شدہ" : "Payment Settled"}</span>
-                        </span>
-                      ) : isPendingVerification ? (
-                        <button
-                          type="button"
-                          disabled
-                          className="w-full sm:w-auto px-4 py-2 min-h-[44px] rounded-xl bg-amber-50 text-amber-800 border border-amber-200 font-bold text-xs flex items-center justify-center gap-1.5 opacity-90 cursor-not-allowed"
-                        >
-                          <Clock className="w-4 h-4" />
-                          <span>{isRtl ? "منظوری کا انتظار" : "Pending Approval"}</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPaymentModalError(null);
-                            setPaymentModal({
-                              record: fee,
-                              method: fee.submitted_method || "JAZZCASH",
-                              txnId: fee.submitted_reference || "",
-                              note: "",
-                            });
-                          }}
-                          className="w-full sm:w-auto px-4 py-2 min-h-[44px] rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-                        >
-                          <CreditCard className="w-4 h-4" />
-                          <span>
-                            {isRejected
-                              ? isRtl
-                                ? "دوبارہ جمع کروائیں"
-                                : "Re-Submit Payment"
-                              : isRtl
-                              ? "ادائیگی جمع کروائیں / ادا کر دی"
-                              : "Submit Payment / I Have Paid"}
-                          </span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+              <PaginationControls
+                currentPage={feesPage}
+                totalItems={feeRecords.length}
+                pageSize={FEES_PAGE_SIZE}
+                onPageChange={setFeesPage}
+                isRtl={isRtl}
+              />
             </div>
           </div>
         )}
@@ -3895,14 +4027,35 @@ export default function StudentDashboard() {
               className={`p-3.5 rounded-2xl border text-xs flex items-center justify-between ${
                 quietHours.isActive
                   ? "bg-purple-50 border-purple-200 text-purple-900"
-                  : "bg-slate-50 border-slate-200 text-slate-700"
+                  : "bg-emerald-50/70 border-emerald-200 text-emerald-900"
               }`}
             >
               <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-purple-600 flex-shrink-0" />
+                <Clock
+                  className={`w-4 h-4 flex-shrink-0 ${
+                    quietHours.isActive ? "text-purple-600" : "text-emerald-700"
+                  }`}
+                />
                 <span>
-                  <strong>Quiet Hours Active ({quietHours.hoursText}):</strong> Messages sent now will be
-                  queued and delivered to the teacher at 8:00 AM next morning.
+                  {quietHours.isActive ? (
+                    <>
+                      <strong>
+                        {isRtl
+                          ? `خاموش اوقات فعال ہیں (${quietHours.hoursText}):`
+                          : `Quiet Hours Active (${quietHours.hoursText}):`}
+                      </strong>{" "}
+                      {isRtl
+                        ? "اب بھیجے گئے پیغامات اگلی صبح اسکول کے اوقات میں استاد کو موصول ہوں گے۔"
+                        : "Messages sent now will be queued for morning school delivery."}
+                    </>
+                  ) : (
+                    <>
+                      <strong>{isRtl ? "استاد رابطہ کے اوقات:" : "Active School Messaging Hours:"}</strong>{" "}
+                      {isRtl
+                        ? `آپ براہِ راست پیغام بھیج سکتے ہیں (خاموش اوقات: ${quietHours.hoursText})۔`
+                        : `Messages are delivered live to your class teacher (Quiet hours: ${quietHours.hoursText}).`}
+                    </>
+                  )}
                 </span>
               </div>
             </div>
@@ -3911,43 +4064,63 @@ export default function StudentDashboard() {
             <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs flex flex-col justify-between min-h-[400px]">
               <div className="p-3.5 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
                 <div>
-                  <h4 className="font-bold text-slate-900 text-sm">Class Teacher Thread</h4>
-                  <p className="text-[11px] text-slate-400">Direct 1-on-1 messaging for academic queries</p>
+                  <h4 className="font-bold text-slate-900 text-sm">
+                    {isRtl ? "کلاس ٹیچر چیٹ" : "Class Teacher Thread"}
+                  </h4>
+                  <p className="text-[11px] text-slate-400">
+                    {isRtl
+                      ? "تعلیمی سوالات کے لیے براہِ راست 1-on-1 رابطہ"
+                      : "Direct 1-on-1 messaging for academic queries"}
+                  </p>
                 </div>
               </div>
 
               {/* Messages Body */}
               <div className="flex-1 p-4 space-y-3 overflow-y-auto max-h-[300px]">
-                {chatMessages.map((msg) => {
-                  const isParent = msg.sender_role === "PARENT";
-                  const isLeaveNote = msg.content.includes("[LEAVE / ABSENCE NOTE]");
-                  return (
-                    <div key={msg.id} className={`flex flex-col ${isParent ? "items-end" : "items-start"}`}>
-                      <div
-                        className={`max-w-[85%] p-3.5 rounded-2xl text-xs space-y-1 ${
-                          isLeaveNote
-                            ? "bg-amber-50 border border-amber-200 text-amber-950 rounded-br-none shadow-2xs"
-                            : isParent
-                            ? "bg-[#0B3B2E] text-white rounded-br-none"
-                            : "bg-slate-100 text-slate-900 rounded-bl-none"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2 text-[10px] font-bold opacity-80 mb-1">
-                          <span>{isParent ? (isRtl ? "آپ (والدین)" : "You (Parent)") : (isRtl ? "کلاس ٹیچر" : "Class Teacher")}</span>
-                          {isLeaveNote && (
-                            <span className="px-1.5 py-0.2 rounded bg-amber-200 text-amber-900 font-extrabold text-[9px] uppercase tracking-wide">
-                              {isRtl ? "رخصت کا نوٹ" : "Leave Note"}
-                            </span>
-                          )}
+                {chatMessages.length === 0 ? (
+                  <div className="h-full min-h-[180px] flex flex-col items-center justify-center text-center text-xs text-slate-400 space-y-1.5">
+                    <MessageSquare className="w-6 h-6 text-slate-300" />
+                    <p className="font-semibold text-slate-500">
+                      {isRtl ? "ابھی کوئی پیغام موجود نہیں" : "No messages yet"}
+                    </p>
+                    <p>
+                      {isRtl
+                        ? "کلاس ٹیچر کو پیغام یا سوال نیچے سے بھیجیں۔"
+                        : "Start a conversation with your class teacher below."}
+                    </p>
+                  </div>
+                ) : (
+                  chatMessages.map((msg) => {
+                    const isParent = msg.sender_role === "PARENT";
+                    const isLeaveNote = msg.content.includes("[LEAVE / ABSENCE NOTE]");
+                    return (
+                      <div key={msg.id} className={`flex flex-col ${isParent ? "items-end" : "items-start"}`}>
+                        <div
+                          className={`max-w-[85%] p-3.5 rounded-2xl text-xs space-y-1 ${
+                            isLeaveNote
+                              ? "bg-amber-50 border border-amber-200 text-amber-950 rounded-ee-none shadow-2xs"
+                              : isParent
+                              ? "bg-[#0B3B2E] text-white rounded-ee-none"
+                              : "bg-slate-100 text-slate-900 rounded-es-none"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[10px] font-bold opacity-80 mb-1">
+                            <span>{isParent ? (isRtl ? "آپ (والدین)" : "You (Parent)") : (isRtl ? "کلاس ٹیچر" : "Class Teacher")}</span>
+                            {isLeaveNote && (
+                              <span className="px-1.5 py-0.2 rounded bg-amber-200 text-amber-900 font-extrabold text-[9px] uppercase tracking-wide">
+                                {isRtl ? "رخصت کا نوٹ" : "Leave Note"}
+                              </span>
+                            )}
+                          </div>
+                          <p className="leading-relaxed whitespace-pre-line font-sans">{msg.content}</p>
                         </div>
-                        <p className="leading-relaxed whitespace-pre-line font-sans">{msg.content}</p>
+                        <span className="text-[9px] text-slate-400 mt-0.5 px-1">
+                          {new Date(msg.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                        </span>
                       </div>
-                      <span className="text-[9px] text-slate-400 mt-0.5 px-1">
-                        {new Date(msg.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                      </span>
-                    </div>
-                  );
-                })}
+                    );
+                  })
+                )}
               </div>
 
               {/* Input Form with Context Badge */}
@@ -3968,7 +4141,7 @@ export default function StudentDashboard() {
                         setChatContextBadge(null);
                         setNewMessageText("");
                       }}
-                      className="text-indigo-400 hover:text-indigo-700 text-xs font-bold px-1 cursor-pointer"
+                      className="text-indigo-400 hover:text-indigo-700 text-xs font-bold min-w-[36px] min-h-[36px] flex items-center justify-center cursor-pointer"
                       title="Clear context"
                     >
                       ✕
@@ -4319,7 +4492,8 @@ export default function StudentDashboard() {
               <button
                 type="button"
                 onClick={() => setPaymentModal(null)}
-                className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-base font-semibold cursor-pointer"
+                className="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-base font-semibold cursor-pointer"
+                aria-label="Close"
               >
                 ✕
               </button>
@@ -4410,119 +4584,134 @@ export default function StudentDashboard() {
                     <span className="text-emerald-700 font-semibold">School Desk</span>
                   </div>
 
-                  {paymentModal.method === "JAZZCASH" && (
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-slate-500">Service:</span>
-                        <strong className="text-slate-900 font-bold">JazzCash Mobile Wallet</strong>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-slate-500">Account Title:</span>
-                        <strong className="text-slate-900">{schoolData?.jazzcash_title || schoolData?.name || "School Official"}</strong>
-                      </div>
-                      <div className="flex items-center justify-between pt-1 border-t border-slate-200">
-                        <div>
-                          <span className="text-slate-500 text-[11px] block">Mobile / Till Number:</span>
-                          <strong className="text-slate-900 font-mono text-sm tracking-wider">
-                            {schoolData?.jazzcash_number || schoolData?.phone || "0300-4567890"}
-                          </strong>
+                  {paymentModal.method === "JAZZCASH" && (() => {
+                    const jazzNumber = schoolData?.jazzcash_number || schoolData?.phone || "";
+                    return (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-500">Service:</span>
+                          <strong className="text-slate-900 font-bold">JazzCash Mobile Wallet</strong>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(schoolData?.jazzcash_number || schoolData?.phone || "03004567890", "jazzcash")}
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold text-[11px] shadow-2xs flex items-center gap-1 transition-all"
-                        >
-                          {copiedText === "jazzcash" ? (
-                            <>
-                              <Check className="w-3 h-3 text-emerald-600" />
-                              <span className="text-emerald-700">Copied!</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3 h-3 text-slate-500" />
-                              <span>Copy</span>
-                            </>
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-500">Account Title:</span>
+                          <strong className="text-slate-900">{schoolData?.jazzcash_title || schoolData?.name || "School Official"}</strong>
+                        </div>
+                        <div className="flex items-center justify-between pt-1 border-t border-slate-200 gap-2">
+                          <div className="min-w-0">
+                            <span className="text-slate-500 text-[11px] block">Mobile / Till Number:</span>
+                            <strong className="text-slate-900 font-mono text-sm tracking-wider break-all">
+                              {jazzNumber || "Contact school counter"}
+                            </strong>
+                          </div>
+                          {jazzNumber && (
+                            <button
+                              type="button"
+                              onClick={() => handleCopy(jazzNumber, "jazzcash")}
+                              className="px-3 py-2 min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold text-xs shadow-2xs flex items-center gap-1 transition-all flex-shrink-0 cursor-pointer"
+                            >
+                              {copiedText === "jazzcash" ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                  <span className="text-emerald-700">Copied!</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3.5 h-3.5 text-slate-500" />
+                                  <span>Copy</span>
+                                </>
+                              )}
+                            </button>
                           )}
-                        </button>
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    );
+                  })()}
 
-                  {paymentModal.method === "EASYPAISA" && (
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-slate-500">Service:</span>
-                        <strong className="text-slate-900 font-bold">Easypaisa Mobile Wallet</strong>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-slate-500">Account Title:</span>
-                        <strong className="text-slate-900">{schoolData?.easypaisa_title || schoolData?.name || "School Official"}</strong>
-                      </div>
-                      <div className="flex items-center justify-between pt-1 border-t border-slate-200">
-                        <div>
-                          <span className="text-slate-500 text-[11px] block">Mobile / Till Number:</span>
-                          <strong className="text-slate-900 font-mono text-sm tracking-wider">
-                            {schoolData?.easypaisa_number || schoolData?.phone || "0300-4567890"}
-                          </strong>
+                  {paymentModal.method === "EASYPAISA" && (() => {
+                    const easypaisaNumber = schoolData?.easypaisa_number || schoolData?.phone || "";
+                    return (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-500">Service:</span>
+                          <strong className="text-slate-900 font-bold">Easypaisa Mobile Wallet</strong>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(schoolData?.easypaisa_number || schoolData?.phone || "03004567890", "easypaisa")}
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold text-[11px] shadow-2xs flex items-center gap-1 transition-all"
-                        >
-                          {copiedText === "easypaisa" ? (
-                            <>
-                              <Check className="w-3 h-3 text-emerald-600" />
-                              <span className="text-emerald-700">Copied!</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3 h-3 text-slate-500" />
-                              <span>Copy</span>
-                            </>
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-500">Account Title:</span>
+                          <strong className="text-slate-900">{schoolData?.easypaisa_title || schoolData?.name || "School Official"}</strong>
+                        </div>
+                        <div className="flex items-center justify-between pt-1 border-t border-slate-200 gap-2">
+                          <div className="min-w-0">
+                            <span className="text-slate-500 text-[11px] block">Mobile / Till Number:</span>
+                            <strong className="text-slate-900 font-mono text-sm tracking-wider break-all">
+                              {easypaisaNumber || "Contact school counter"}
+                            </strong>
+                          </div>
+                          {easypaisaNumber && (
+                            <button
+                              type="button"
+                              onClick={() => handleCopy(easypaisaNumber, "easypaisa")}
+                              className="px-3 py-2 min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold text-xs shadow-2xs flex items-center gap-1 transition-all flex-shrink-0 cursor-pointer"
+                            >
+                              {copiedText === "easypaisa" ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                  <span className="text-emerald-700">Copied!</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3.5 h-3.5 text-slate-500" />
+                                  <span>Copy</span>
+                                </>
+                              )}
+                            </button>
                           )}
-                        </button>
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    );
+                  })()}
 
-                  {paymentModal.method === "BANK_TRANSFER" && (
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-slate-500">Bank Name:</span>
-                        <strong className="text-slate-900 font-bold">{schoolData?.bank_name || "Meezan Bank Limited"}</strong>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-slate-500">Account Title:</span>
-                        <strong className="text-slate-900">{schoolData?.bank_account_title || schoolData?.name || "School System"}</strong>
-                      </div>
-                      <div className="flex items-center justify-between pt-1 border-t border-slate-200">
-                        <div>
-                          <span className="text-slate-500 text-[11px] block">Account / IBAN:</span>
-                          <strong className="text-slate-900 font-mono text-xs tracking-wider break-all">
-                            {schoolData?.bank_account_number || "PK64MEZN0001020304050607"}
-                          </strong>
+                  {paymentModal.method === "BANK_TRANSFER" && (() => {
+                    const bankAcc = schoolData?.bank_account_number || "";
+                    return (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-500">Bank Name:</span>
+                          <strong className="text-slate-900 font-bold">{schoolData?.bank_name || "School Designated Bank"}</strong>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(schoolData?.bank_account_number || "PK64MEZN0001020304050607", "bank")}
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold text-[11px] shadow-2xs flex items-center gap-1 transition-all ml-2 flex-shrink-0"
-                        >
-                          {copiedText === "bank" ? (
-                            <>
-                              <Check className="w-3 h-3 text-emerald-600" />
-                              <span className="text-emerald-700">Copied!</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3 h-3 text-slate-500" />
-                              <span>Copy</span>
-                            </>
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-500">Account Title:</span>
+                          <strong className="text-slate-900">{schoolData?.bank_account_title || schoolData?.name || "School System"}</strong>
+                        </div>
+                        <div className="flex items-center justify-between pt-1 border-t border-slate-200 gap-2">
+                          <div className="min-w-0">
+                            <span className="text-slate-500 text-[11px] block">Account / IBAN:</span>
+                            <strong className="text-slate-900 font-mono text-xs tracking-wider break-all">
+                              {bankAcc || "Contact school counter for IBAN"}
+                            </strong>
+                          </div>
+                          {bankAcc && (
+                            <button
+                              type="button"
+                              onClick={() => handleCopy(bankAcc, "bank")}
+                              className="px-3 py-2 min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold text-xs shadow-2xs flex items-center gap-1 transition-all ms-2 flex-shrink-0 cursor-pointer"
+                            >
+                              {copiedText === "bank" ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                  <span className="text-emerald-700">Copied!</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3.5 h-3.5 text-slate-500" />
+                                  <span>Copy</span>
+                                </>
+                              )}
+                            </button>
                           )}
-                        </button>
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    );
+                  })()}
                 </div>
               ) : (
                 <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs">
@@ -4581,7 +4770,7 @@ export default function StudentDashboard() {
       {/* Leave / Absence Note Modal */}
       {showLeaveModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-2xl p-5 sm:p-6 space-y-4 animate-scaleUp">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-white rounded-3xl border border-slate-200 shadow-2xl p-5 sm:p-6 space-y-4 animate-scaleUp">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-800 flex items-center justify-center font-bold">
@@ -4599,7 +4788,8 @@ export default function StudentDashboard() {
               <button
                 type="button"
                 onClick={() => setShowLeaveModal(false)}
-                className="w-8 h-8 flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-sm font-semibold transition-colors cursor-pointer"
+                className="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 text-sm font-semibold transition-colors cursor-pointer"
+                aria-label="Close"
               >
                 ✕
               </button>
@@ -4608,14 +4798,14 @@ export default function StudentDashboard() {
             <form onSubmit={handleSendLeaveNote} className="space-y-4 text-xs">
               {/* Date Selection */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
+                <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between gap-2">
                   <span>{isRtl ? "رخصت کی تاریخ *" : "Absence / Leave Date *"}</span>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setLeaveDate(new Date().toISOString().split("T")[0])}
-                      className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
-                        leaveDate === new Date().toISOString().split("T")[0]
+                      onClick={() => setLeaveDate(getTodayDateStr())}
+                      className={`px-3 py-1.5 min-h-[36px] rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                        leaveDate === getTodayDateStr()
                           ? "bg-emerald-800 text-white border-emerald-800"
                           : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
                       }`}
@@ -4624,9 +4814,9 @@ export default function StudentDashboard() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setLeaveDate(new Date(Date.now() + 86400000).toISOString().split("T")[0])}
-                      className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
-                        leaveDate === new Date(Date.now() + 86400000).toISOString().split("T")[0]
+                      onClick={() => setLeaveDate(getPastDateStr(-1))}
+                      className={`px-3 py-1.5 min-h-[36px] rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                        leaveDate === getPastDateStr(-1)
                           ? "bg-emerald-800 text-white border-emerald-800"
                           : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
                       }`}
@@ -4662,7 +4852,7 @@ export default function StudentDashboard() {
                         key={r.id}
                         type="button"
                         onClick={() => setLeaveReason(r.id as any)}
-                        className={`p-2.5 rounded-xl text-left flex items-center gap-2 border font-semibold text-xs transition-all cursor-pointer ${
+                        className={`p-2.5 min-h-[44px] rounded-xl text-start flex items-center gap-2 border font-semibold text-xs transition-all cursor-pointer ${
                           isSelected
                             ? "bg-emerald-50 border-emerald-500 text-emerald-900 shadow-2xs"
                             : "bg-slate-50/60 border-slate-200 text-slate-700 hover:bg-slate-100"

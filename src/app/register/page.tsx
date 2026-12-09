@@ -15,6 +15,7 @@ import {
   Check,
   Key,
   MessageSquare,
+  X,
 } from "lucide-react";
 import { registerSchool, generatePrincipalId, generateStrongPassword } from "@/lib/store";
 import { LanguageToggle, useLanguage } from "@/context/LanguageContext";
@@ -22,7 +23,7 @@ import { normalizePakistaniPhone } from "@/lib/whatsapp";
 
 export default function RegisterPage() {
   const router = useRouter();
-  const { t } = useLanguage();
+  const { isRtl } = useLanguage();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -77,11 +78,18 @@ export default function RegisterPage() {
     }));
   };
 
-  const copyToClipboard = (text: string, field: string) => {
-    if (navigator?.clipboard) {
-      navigator.clipboard.writeText(text);
-      setCopiedField(field);
-      setTimeout(() => setCopiedField(null), 2000);
+  const portalLoginUrl =
+    typeof window !== "undefined" ? `${window.location.origin}/login` : "https://attendlix.vercel.app/login";
+
+  const copyToClipboard = async (text: string, field: string) => {
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        setCopiedField(field);
+        setTimeout(() => setCopiedField(null), 2000);
+      }
+    } catch {
+      // Clipboard blocked on insecure context
     }
   };
 
@@ -93,7 +101,7 @@ School Name: ${summaryData.schoolName} (ID: ${summaryData.schoolId})
 Principal: ${summaryData.principalName}
 Login Identifier: ${summaryData.principalId}
 Temporary Password: ${summaryData.password}
-Login URL: https://attendlix.vercel.app/login`;
+Login URL: ${portalLoginUrl}`;
     copyToClipboard(summary, "all");
   };
 
@@ -106,7 +114,7 @@ Your Attendlix School Management Portal has been provisioned:
 🏫 School: ${summaryData.schoolName}
 👤 Principal Login ID: ${summaryData.principalId}
 🔑 Temporary Password: ${summaryData.password}
-🌐 Login URL: https://attendlix.vercel.app/login
+🌐 Login URL: ${portalLoginUrl}
 
 You can log in and begin managing classes, admissions, attendance, and fee collection right away.`;
     return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
@@ -143,10 +151,10 @@ You can log in and begin managing classes, admissions, attendance, and fee colle
   };
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] flex flex-col justify-center py-6 sm:py-12 px-3 sm:px-6 lg:px-8 font-sans selection:bg-emerald-100 selection:text-emerald-900">
+    <div className="min-h-screen bg-[#FAFAFA] overflow-x-hidden flex flex-col justify-center py-6 sm:py-12 px-3 sm:px-6 lg:px-8 font-sans selection:bg-emerald-100 selection:text-emerald-900">
       {/* Top Header */}
-      <div className="w-full max-w-xl mx-auto flex items-center justify-between pb-3">
-        <Link href="/" className="inline-flex items-center gap-2 group">
+      <div className="w-full max-w-xl mx-auto flex items-center justify-between gap-2 pb-3">
+        <Link href="/" className="inline-flex items-center gap-2 group min-h-[44px]">
           <div className="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center text-white shadow-2xs">
             <GraduationCap className="w-5 h-5" />
           </div>
@@ -159,10 +167,12 @@ You can log in and begin managing classes, admissions, attendance, and fee colle
 
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center space-y-2 pt-1">
         <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-          Register Your School Tenant
+          {isRtl ? "اپنا اسکول رجسٹر کریں" : "Register Your School Tenant"}
         </h2>
         <p className="text-xs sm:text-sm text-slate-500">
-          Dedicated, isolated database environment for your school in Pakistan.
+          {isRtl
+            ? "پاکستان میں آپ کے اسکول کے لیے محفوظ اور الگ ڈیٹا بیس ماحول۔"
+            : "Dedicated, isolated database environment for your school in Pakistan."}
         </p>
       </div>
 
@@ -263,13 +273,13 @@ You can log in and begin managing classes, admissions, attendance, and fee colle
 
               {/* Auto-Generated Principal Login ID & Password Box */}
               <div className="sm:col-span-2 p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/60 space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-bold text-emerald-950 text-xs flex items-center gap-1.5">
-                    <Key className="w-3.5 h-3.5 text-emerald-700" />
-                    <span>Auto-Generated Principal Login Credentials</span>
+                    <Key className="w-3.5 h-3.5 text-emerald-700 flex-shrink-0" />
+                    <span>{isRtl ? "خودکار پرنسپل لاگ ان تفصیلات" : "Auto-Generated Principal Login Credentials"}</span>
                   </span>
                   <span className="text-[10px] text-emerald-700 bg-emerald-100/90 px-2 py-0.5 rounded-full font-semibold">
-                    Instant Access
+                    {isRtl ? "فوری رسائی" : "Instant Access"}
                   </span>
                 </div>
 
@@ -277,7 +287,7 @@ You can log in and begin managing classes, admissions, attendance, and fee colle
                   {/* Principal Login ID */}
                   <div>
                     <label className="block text-[11px] font-semibold text-emerald-900 mb-1">
-                      Principal Login ID
+                      {isRtl ? "پرنسپل لاگ ان ID" : "Principal Login ID"}
                     </label>
                     <div className="flex gap-1.5">
                       <input
@@ -285,13 +295,13 @@ You can log in and begin managing classes, admissions, attendance, and fee colle
                         required
                         value={principalId}
                         onChange={(e) => setPrincipalId(e.target.value)}
-                        className="w-full px-3 py-2 text-xs font-mono font-bold rounded-xl border border-emerald-300 bg-white text-emerald-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        className="w-full min-h-[44px] px-3 py-2 text-xs font-mono font-bold rounded-xl border border-emerald-300 bg-white text-emerald-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
                       <button
                         type="button"
                         onClick={regenerateId}
                         title="Regenerate Login ID"
-                        className="px-2.5 rounded-xl border border-emerald-300 bg-white hover:bg-emerald-100 text-emerald-700 flex items-center justify-center transition-colors"
+                        className="min-h-[44px] min-w-[44px] px-2.5 rounded-xl border border-emerald-300 bg-white hover:bg-emerald-100 text-emerald-700 flex items-center justify-center transition-colors cursor-pointer"
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
                       </button>
@@ -301,7 +311,7 @@ You can log in and begin managing classes, admissions, attendance, and fee colle
                   {/* Principal Password */}
                   <div>
                     <label className="block text-[11px] font-semibold text-emerald-900 mb-1">
-                      Set Principal Password
+                      {isRtl ? "پرنسپل پاس ورڈ" : "Set Principal Password"}
                     </label>
                     <div className="flex gap-1.5">
                       <input
@@ -309,13 +319,13 @@ You can log in and begin managing classes, admissions, attendance, and fee colle
                         required
                         value={formData.password}
                         onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                        className="w-full px-3 py-2 text-xs font-mono font-bold rounded-xl border border-emerald-300 bg-white text-emerald-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        className="w-full min-h-[44px] px-3 py-2 text-xs font-mono font-bold rounded-xl border border-emerald-300 bg-white text-emerald-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
                       <button
                         type="button"
                         onClick={regeneratePassword}
                         title="Regenerate Strong Password"
-                        className="px-2.5 rounded-xl border border-emerald-300 bg-white hover:bg-emerald-100 text-emerald-700 flex items-center justify-center transition-colors"
+                        className="min-h-[44px] min-w-[44px] px-2.5 rounded-xl border border-emerald-300 bg-white hover:bg-emerald-100 text-emerald-700 flex items-center justify-center transition-colors cursor-pointer"
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
                       </button>
@@ -324,7 +334,9 @@ You can log in and begin managing classes, admissions, attendance, and fee colle
                 </div>
 
                 <p className="text-[10px] text-emerald-800">
-                  Tip: A full credentials summary with 1-click Copy and WhatsApp sharing will be displayed upon registration.
+                  {isRtl
+                    ? "نوٹ: رجسٹریشن کے بعد لاگ ان تفصیلات کاپی اور واٹس ایپ کرنے کا آپشن ملے گا۔"
+                    : "Tip: A full credentials summary with 1-click Copy and WhatsApp sharing will be displayed upon registration."}
                 </p>
               </div>
             </div>
@@ -332,26 +344,36 @@ You can log in and begin managing classes, admissions, attendance, and fee colle
             {/* Feature pill highlights */}
             <div className="pt-1 pb-1 space-y-1.5 text-xs text-slate-500">
               <div className="flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Automatically sets up your isolated school tenant (Row-Level Security)</span>
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                <span>
+                  {isRtl
+                    ? "آپ کے اسکول کے لیے مکمل الگ اور محفوظ ڈیٹا بیس خود بخود تیار ہوتا ہے"
+                    : "Automatically sets up your isolated school tenant (Row-Level Security)"}
+                </span>
               </div>
               <div className="flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Grants complete Principal & Super Admin access</span>
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                <span>
+                  {isRtl
+                    ? "فوری طور پر مکمل پرنسپل پورٹل تک رسائی ملتی ہے"
+                    : "Grants complete Principal dashboard access immediately"}
+                </span>
               </div>
             </div>
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full mt-2 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50 min-h-[44px]"
+              className="w-full mt-2 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50 min-h-[44px] cursor-pointer"
             >
               {loading ? (
-                <span>Creating School Tenant...</span>
+                <span>{isRtl ? "اسکول اکاؤنٹ بنایا جا رہا ہے..." : "Creating School Tenant..."}</span>
               ) : (
                 <>
-                  <span>Create School Tenant & Generate Credentials</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <span>
+                    {isRtl ? "اسکول رجسٹر کریں اور لاگ ان بنائیں" : "Create School Tenant & Generate Credentials"}
+                  </span>
+                  <ArrowRight className="w-4 h-4 rtl:rotate-180" />
                 </>
               )}
             </button>
@@ -359,9 +381,12 @@ You can log in and begin managing classes, admissions, attendance, and fee colle
 
           {/* Switch to login */}
           <div className="mt-6 pt-6 border-t border-slate-200/80 text-center text-xs text-slate-600">
-            Already registered your school?{" "}
-            <Link href="/login" className="font-semibold text-emerald-600 hover:text-emerald-700 underline">
-              Login to Unified Portal
+            {isRtl ? "پہلے سے رجسٹرڈ ہیں؟" : "Already registered your school?"}{" "}
+            <Link
+              href="/login"
+              className="inline-flex items-center min-h-[44px] px-1 font-semibold text-emerald-600 hover:text-emerald-700 underline"
+            >
+              {isRtl ? "پورٹل لاگ ان پر جائیں" : "Login to Unified Portal"}
             </Link>
           </div>
         </div>
@@ -372,92 +397,123 @@ You can log in and begin managing classes, admissions, attendance, and fee colle
       {/* ========================================================================= */}
       {showSummaryModal && summaryData && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto m-2 p-5 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-2xl space-y-4 animate-scaleUp">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-6 bg-white rounded-2xl border border-slate-200 shadow-2xl space-y-4 animate-scaleUp">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold flex-shrink-0">
                   <Sparkles className="w-5 h-5 text-emerald-600" />
                 </div>
-                <div>
-                  <h3 className="font-bold text-slate-900 text-base">Registration Complete!</h3>
-                  <p className="text-xs text-slate-500">Your school tenant and credentials have been created</p>
+                <div className="min-w-0">
+                  <h3 className="font-bold text-slate-900 text-base">
+                    {isRtl ? "رجسٹریشن مکمل ہو گئی!" : "Registration Complete!"}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    {isRtl
+                      ? "آپ کا اسکول پورٹل اور لاگ ان تفصیلات تیار ہیں"
+                      : "Your school tenant and credentials have been created"}
+                  </p>
                 </div>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSummaryModal(false);
+                  router.push("/dashboard/principal");
+                }}
+                aria-label={isRtl ? "بند کریں" : "Close modal"}
+                className="min-h-[44px] min-w-[44px] rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center flex-shrink-0 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
 
             <div className="p-3.5 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-1">
               <div className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
-                <Check className="w-4 h-4 text-emerald-600" />
-                <span>Tenant Provisioned: {summaryData.schoolName}</span>
+                <Check className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                <span>
+                  {isRtl ? "اسکول:" : "Tenant Provisioned:"} {summaryData.schoolName}
+                </span>
               </div>
               <p className="text-[11px] text-emerald-800">
-                Please copy or save your login credentials below before proceeding to your dashboard.
+                {isRtl
+                  ? "براہ کرم ڈیش بورڈ پر جانے سے پہلے نیچے دی گئی لاگ ان تفصیلات محفوظ کر لیں۔"
+                  : "Please copy or save your login credentials below before proceeding to your dashboard."}
               </p>
             </div>
 
-            <div className="bg-slate-50 rounded-xl border border-slate-200 p-4 space-y-3 font-mono text-xs">
+            <div className="bg-slate-50 rounded-xl border border-slate-200 p-3.5 sm:p-4 space-y-3 font-mono text-xs">
               {/* School Tenant */}
-              <div className="flex items-center justify-between py-1 border-b border-slate-200/60 font-sans">
-                <span className="text-slate-500 text-xs">School Tenant</span>
-                <span className="font-bold text-slate-800 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 py-1 border-b border-slate-200/60 font-sans">
+                <span className="text-slate-500 text-xs">{isRtl ? "اسکول" : "School Tenant"}</span>
+                <span className="font-bold text-slate-800 text-xs break-words">
                   {summaryData.schoolName}{" "}
                   <span className="text-slate-400 font-mono text-[10px]">({summaryData.schoolId})</span>
                 </span>
               </div>
 
               {/* Principal Name */}
-              <div className="flex items-center justify-between py-1 border-b border-slate-200/60 font-sans">
-                <span className="text-slate-500 text-xs">Principal Name</span>
-                <span className="font-bold text-slate-800 text-xs">{summaryData.principalName}</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 py-1 border-b border-slate-200/60 font-sans">
+                <span className="text-slate-500 text-xs">{isRtl ? "پرنسپل" : "Principal Name"}</span>
+                <span className="font-bold text-slate-800 text-xs break-words">{summaryData.principalName}</span>
               </div>
 
               {/* Principal Login ID */}
-              <div className="flex items-center justify-between py-1.5 border-b border-slate-200/60">
-                <div>
-                  <div className="text-[10px] text-slate-500 uppercase tracking-wider font-sans">Principal Login ID</div>
-                  <div className="font-bold text-sm text-emerald-700">{summaryData.principalId}</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => copyToClipboard(summaryData.principalId, "id")}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-sans text-xs flex items-center gap-1 shadow-2xs transition-colors"
-                >
-                  {copiedField === "id" ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-500" />}
-                  <span>{copiedField === "id" ? "Copied" : "Copy ID"}</span>
-                </button>
-              </div>
-
-              {/* Temporary Password */}
-              <div className="flex items-center justify-between py-1.5 border-b border-slate-200/60">
-                <div>
-                  <div className="text-[10px] text-slate-500 uppercase tracking-wider font-sans">Password</div>
-                  <div className="font-bold text-sm text-slate-900 tracking-wide">{summaryData.password}</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => copyToClipboard(summaryData.password, "pass")}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-sans text-xs flex items-center gap-1 shadow-2xs transition-colors"
-                >
-                  {copiedField === "pass" ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-500" />}
-                  <span>{copiedField === "pass" ? "Copied" : "Copy Password"}</span>
-                </button>
-              </div>
-
-              {/* Login Portal URL */}
-              <div className="flex items-center justify-between py-1.5 font-sans">
-                <div>
-                  <div className="text-[10px] text-slate-500 uppercase tracking-wider">Login Portal URL</div>
-                  <div className="text-xs text-blue-600 font-semibold truncate max-w-[190px] sm:max-w-[280px]">
-                    https://attendlix.vercel.app/login
+              <div className="flex flex-wrap items-center justify-between gap-2 py-1.5 border-b border-slate-200/60">
+                <div className="min-w-0">
+                  <div className="text-[10px] text-slate-500 uppercase tracking-wider font-sans">
+                    {isRtl ? "پرنسپل لاگ ان ID" : "Principal Login ID"}
+                  </div>
+                  <div className="font-bold text-sm text-emerald-700 break-all" dir="ltr">
+                    {summaryData.principalId}
                   </div>
                 </div>
                 <button
                   type="button"
-                  onClick={() => copyToClipboard("https://attendlix.vercel.app/login", "link")}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs flex items-center gap-1 shadow-2xs transition-colors"
+                  onClick={() => copyToClipboard(summaryData.principalId, "id")}
+                  className="px-3 py-2 min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-sans text-xs flex items-center gap-1 shadow-2xs transition-colors flex-shrink-0 cursor-pointer"
+                >
+                  {copiedField === "id" ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-500" />}
+                  <span>{copiedField === "id" ? (isRtl ? "کاپی ہو گیا" : "Copied") : (isRtl ? "ID کاپی" : "Copy ID")}</span>
+                </button>
+              </div>
+
+              {/* Temporary Password */}
+              <div className="flex flex-wrap items-center justify-between gap-2 py-1.5 border-b border-slate-200/60">
+                <div className="min-w-0">
+                  <div className="text-[10px] text-slate-500 uppercase tracking-wider font-sans">
+                    {isRtl ? "پاس ورڈ" : "Password"}
+                  </div>
+                  <div className="font-bold text-sm text-slate-900 tracking-wide break-all" dir="ltr">
+                    {summaryData.password}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => copyToClipboard(summaryData.password, "pass")}
+                  className="px-3 py-2 min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-sans text-xs flex items-center gap-1 shadow-2xs transition-colors flex-shrink-0 cursor-pointer"
+                >
+                  {copiedField === "pass" ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-500" />}
+                  <span>{copiedField === "pass" ? (isRtl ? "کاپی ہو گیا" : "Copied") : (isRtl ? "پاس ورڈ کاپی" : "Copy Password")}</span>
+                </button>
+              </div>
+
+              {/* Login Portal URL */}
+              <div className="flex flex-wrap items-center justify-between gap-2 py-1.5 font-sans">
+                <div className="min-w-0 flex-1">
+                  <div className="text-[10px] text-slate-500 uppercase tracking-wider">
+                    {isRtl ? "لاگ ان لنک" : "Login Portal URL"}
+                  </div>
+                  <div className="text-xs text-blue-600 font-semibold truncate" dir="ltr">
+                    {portalLoginUrl}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => copyToClipboard(portalLoginUrl, "link")}
+                  className="px-3 py-2 min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs flex items-center gap-1 shadow-2xs transition-colors flex-shrink-0 cursor-pointer"
                 >
                   {copiedField === "link" ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-500" />}
-                  <span>{copiedField === "link" ? "Copied" : "Copy Link"}</span>
+                  <span>{copiedField === "link" ? (isRtl ? "کاپی ہو گیا" : "Copied") : (isRtl ? "لنک کاپی" : "Copy Link")}</span>
                 </button>
               </div>
             </div>
@@ -467,10 +523,18 @@ You can log in and begin managing classes, admissions, attendance, and fee colle
               <button
                 type="button"
                 onClick={copyAllCredentials}
-                className="flex-1 py-2.5 px-3 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center justify-center gap-1.5 min-h-[44px] transition-colors"
+                className="flex-1 py-2.5 px-3 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center justify-center gap-1.5 min-h-[44px] transition-colors cursor-pointer"
               >
                 {copiedField === "all" ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4 text-slate-500" />}
-                <span>{copiedField === "all" ? "Credentials Block Copied!" : "Copy Full Summary"}</span>
+                <span>
+                  {copiedField === "all"
+                    ? isRtl
+                      ? "تفصیلات کاپی ہو گئیں!"
+                      : "Credentials Block Copied!"
+                    : isRtl
+                    ? "تمام تفصیلات کاپی کریں"
+                    : "Copy Full Summary"}
+                </span>
               </button>
 
               <a
@@ -480,7 +544,7 @@ You can log in and begin managing classes, admissions, attendance, and fee colle
                 className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs min-h-[44px] transition-all"
               >
                 <MessageSquare className="w-4 h-4" />
-                <span>Save to WhatsApp</span>
+                <span>{isRtl ? "واٹس ایپ پر محفوظ کریں" : "Save to WhatsApp"}</span>
               </a>
             </div>
 
@@ -488,10 +552,10 @@ You can log in and begin managing classes, admissions, attendance, and fee colle
               <button
                 type="button"
                 onClick={() => router.push("/dashboard/principal")}
-                className="w-full py-3 rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 min-h-[44px]"
+                className="w-full py-3 rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 min-h-[44px] cursor-pointer"
               >
-                <span>Proceed to Principal Dashboard</span>
-                <ArrowRight className="w-4 h-4" />
+                <span>{isRtl ? "پرنسپل ڈیش بورڈ پر جائیں" : "Proceed to Principal Dashboard"}</span>
+                <ArrowRight className="w-4 h-4 rtl:rotate-180" />
               </button>
             </div>
           </div>

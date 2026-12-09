@@ -84,6 +84,7 @@ import {
   markAllItemsAsRead,
   getTodayDateStr,
   getPastDateStr,
+  hydrateSchoolFromSupabase,
   DAYS_ORDER,
   logout,
 } from "@/lib/store";
@@ -173,6 +174,7 @@ export default function TeacherDashboard() {
 
   // Tab 2: Homework State
   const [homeworkList, setHomeworkList] = useState<Homework[]>([]);
+  const [homeworkPage, setHomeworkPage] = useState<number>(1);
   const [showHwForm, setShowHwForm] = useState(false);
   const [hwFormData, setHwFormData] = useState({
     subject: "Mathematics",
@@ -188,12 +190,14 @@ export default function TeacherDashboard() {
   const [marksInputMap, setMarksInputMap] = useState<Record<string, number>>({});
   const [marksSavedNotice, setMarksSavedNotice] = useState<string | null>(null);
   const [filterLowScoringOnly, setFilterLowScoringOnly] = useState<boolean>(false);
+  const [examsPage, setExamsPage] = useState<number>(1);
 
   // Tab 4: Messages State
   const [selectedStudentForChat, setSelectedStudentForChat] = useState<Student | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [newMessageText, setNewMessageText] = useState("");
   const [quietHoursInfo, setQuietHoursInfo] = useState({ isActive: false, hoursText: "8:00 PM – 7:00 AM" });
+  const [chatStudentsPage, setChatStudentsPage] = useState<number>(1);
 
   // Staff Check-In / Check-Out State
   const [todayStaffRecord, setTodayStaffRecord] = useState<StaffAttendanceRecord | null>(null);
@@ -233,12 +237,25 @@ export default function TeacherDashboard() {
       setSelectedClassId(classes[0].id);
     }
 
-    // Check online status
+    // Check online status & hydrate cross-portal data
     if (typeof window !== "undefined") {
       setIsOnline(navigator.onLine);
+      if (navigator.onLine && getOfflineAttendanceQueue(user.school_id).length > 0) {
+        syncOfflineAttendanceQueue(user.school_id).then((res) => {
+          setOfflineQueueCount(getOfflineAttendanceQueue(user.school_id).length);
+          if (res.syncedBatches > 0) {
+            setSyncStatusMessage(`✓ Synced ${res.totalRecords} offline attendance records to cloud!`);
+            setTimeout(() => setSyncStatusMessage(null), 5000);
+          }
+        });
+      }
+
       const handleOnline = () => {
         setIsOnline(true);
         handleAutoSync();
+        hydrateSchoolFromSupabase(user.school_id).then((changed) => {
+          if (changed) handleFullPortalRefresh();
+        });
       };
       const handleOffline = () => setIsOnline(false);
 
@@ -264,38 +281,81 @@ export default function TeacherDashboard() {
         setTeacherSchedule(getTeacherTimetable(user.school_id, user.id));
         handleOverviewBump();
       };
+      const handleSchoolUpdate = () => {
+        setSchoolData(getSchool(user.school_id));
+        setQuietHoursInfo(isQuietHoursActive(user.school_id));
+      };
+      const handleStaffAttUpdate = () => {
+        setTodayStaffRecord(getStaffTodayRecord(user.school_id, user.id));
+        setTeacherStaffHistory(getStaffAttendanceHistory(user.school_id, user.id));
+      };
       const handleStudentsUpdate = () => {
-        setClassesList(getClasses(user.school_id));
-        setSelectedClassId((prevClassId) => {
-          if (prevClassId) {
-            const activeOnly = getStudents(user.school_id, true).filter(
-              (s) => s.class_id === prevClassId
-            );
-            setClassStudents(activeOnly);
-          }
-          return prevClassId;
-        });
+        const nextClasses = getClasses(user.school_id);
+        setClassesList(nextClasses);
+        setSelectedClassId((prev) =>
+          prev && nextClasses.some((c) => c.id === prev) ? prev : nextClasses[0]?.id || ""
+        );
         handleOverviewBump();
       };
-      const handleStorageSync = () => {
+      const handleFullPortalRefresh = () => {
+        handleSchoolUpdate();
         handleAnnUpdate();
         handleReadReceiptsUpdate();
+        handlePeriodsUpdate();
         handleSubjectsUpdate();
+        handleStaffAttUpdate();
         handleStudentsUpdate();
-        handleOverviewBump();
+        setSelectedClassId((clsId) => {
+          if (clsId) {
+            setHomeworkList(getHomeworkList(user.school_id, clsId));
+          }
+          return clsId;
+        });
+        setSelectedStudentForChat((st) => {
+          if (st) {
+            setChatMessages(getStudentMessages(user.school_id, st.id));
+          }
+          return st;
+        });
       };
+
+      const handleFocus = () => {
+        hydrateSchoolFromSupabase(user.school_id).then((changed) => {
+          if (changed) handleFullPortalRefresh();
+        });
+      };
+      const handleVisibility = () => {
+        if (document.visibilityState === "visible") {
+          hydrateSchoolFromSupabase(user.school_id).then((changed) => {
+            if (changed) handleFullPortalRefresh();
+          });
+        }
+      };
+
+      hydrateSchoolFromSupabase(user.school_id).then((changed) => {
+        if (changed) handleFullPortalRefresh();
+      });
+
       window.addEventListener("attendlix:announcements-updated", handleAnnUpdate);
       window.addEventListener("attendlix:read-receipts-updated", handleReadReceiptsUpdate);
       window.addEventListener("attendlix:periods-updated", handlePeriodsUpdate);
       window.addEventListener("attendlix:subjects-updated", handleSubjectsUpdate);
+      window.addEventListener("attendlix:timetable-updated", handlePeriodsUpdate);
+      window.addEventListener("attendlix:classes-updated", handleStudentsUpdate);
       window.addEventListener("attendlix:students-updated", handleStudentsUpdate);
+      window.addEventListener("attendlix:school-updated", handleSchoolUpdate);
+      window.addEventListener("attendlix:staff-attendance-updated", handleStaffAttUpdate);
       window.addEventListener("attendlix:attendance-updated", handleOverviewBump);
-      window.addEventListener("attendlix:homework-updated", handleOverviewBump);
+      window.addEventListener("attendlix:homework-updated", handleFullPortalRefresh);
+      window.addEventListener("attendlix:messages-updated", handleFullPortalRefresh);
       window.addEventListener("attendlix:exam-marks-updated", handleOverviewBump);
       window.addEventListener("attendlix:report-added", handleOverviewBump);
-      window.addEventListener("storage", handleStorageSync);
+      window.addEventListener("attendlix:hydrated", handleFullPortalRefresh);
+      window.addEventListener("storage", handleFullPortalRefresh);
+      window.addEventListener("focus", handleFocus);
+      document.addEventListener("visibilitychange", handleVisibility);
 
-      setQuietHoursInfo(isQuietHoursActive());
+      setQuietHoursInfo(isQuietHoursActive(user.school_id));
       updateQueueCount();
 
       return () => {
@@ -305,52 +365,57 @@ export default function TeacherDashboard() {
         window.removeEventListener("attendlix:read-receipts-updated", handleReadReceiptsUpdate);
         window.removeEventListener("attendlix:periods-updated", handlePeriodsUpdate);
         window.removeEventListener("attendlix:subjects-updated", handleSubjectsUpdate);
+        window.removeEventListener("attendlix:timetable-updated", handlePeriodsUpdate);
+        window.removeEventListener("attendlix:classes-updated", handleStudentsUpdate);
         window.removeEventListener("attendlix:students-updated", handleStudentsUpdate);
+        window.removeEventListener("attendlix:school-updated", handleSchoolUpdate);
+        window.removeEventListener("attendlix:staff-attendance-updated", handleStaffAttUpdate);
         window.removeEventListener("attendlix:attendance-updated", handleOverviewBump);
-        window.removeEventListener("attendlix:homework-updated", handleOverviewBump);
+        window.removeEventListener("attendlix:homework-updated", handleFullPortalRefresh);
+        window.removeEventListener("attendlix:messages-updated", handleFullPortalRefresh);
         window.removeEventListener("attendlix:exam-marks-updated", handleOverviewBump);
         window.removeEventListener("attendlix:report-added", handleOverviewBump);
-        window.removeEventListener("storage", handleStorageSync);
+        window.removeEventListener("attendlix:hydrated", handleFullPortalRefresh);
+        window.removeEventListener("storage", handleFullPortalRefresh);
+        window.removeEventListener("focus", handleFocus);
+        document.removeEventListener("visibilitychange", handleVisibility);
       };
     }
   }, []);
 
-  // Update students when selected class changes
+  // Update students, homework, and default chat student when selected class changes
   useEffect(() => {
     if (!selectedClassId || !currentUser) return;
     const allStudents = getStudents(currentUser.school_id, true);
     const filtered = allStudents.filter((s) => s.class_id === selectedClassId);
     setClassStudents(filtered);
+    setHomeworkPage(1);
+    setExamsPage(1);
+    setChatStudentsPage(1);
 
-    // Initialize Attendance & Remarks maps with existing or default all to PRESENT
+    const hw = getHomeworkList(currentUser.school_id, selectedClassId);
+    setHomeworkList(hw);
+
+    setSelectedStudentForChat((prev) => {
+      if (prev && filtered.some((s) => s.id === prev.id)) return prev;
+      return filtered[0] || null;
+    });
+  }, [selectedClassId, currentUser, classesList]);
+
+  // Update Roll-Call attendance map when class or selectedDate changes
+  useEffect(() => {
+    if (!selectedClassId || !currentUser) return;
+    setNotifiedAbsentIds([]);
     const existingDetails = getDailyAttendanceDetails(currentUser.school_id, selectedClassId, selectedDate);
     const map: Record<string, AttendanceStatus> = {};
     const rMap: Record<string, string> = {};
-    filtered.forEach((st) => {
+    classStudents.forEach((st) => {
       map[st.id] = existingDetails[st.id]?.status || "PRESENT";
       rMap[st.id] = existingDetails[st.id]?.remarks || "";
     });
     setAttendanceMap(map);
     setRemarksMap(rMap);
-
-    // Load Homework
-    const hw = getHomeworkList(currentUser.school_id, selectedClassId);
-    setHomeworkList(hw);
-
-    // Load Exam marks
-    const existingMarks = getExamMarks(currentUser.school_id, selectedClassId, examName, examSubject);
-    const marksMap: Record<string, number> = {};
-    filtered.forEach((st) => {
-      const found = existingMarks.find((m) => m.student_id === st.id);
-      marksMap[st.id] = found ? found.obtained_marks : 40; // Default sensible score
-    });
-    setMarksInputMap(marksMap);
-
-    // Set default chat student
-    if (filtered.length > 0) {
-      setSelectedStudentForChat(filtered[0]);
-    }
-  }, [selectedClassId, selectedDate, currentUser]);
+  }, [selectedClassId, selectedDate, currentUser, classStudents]);
 
   // Prioritize subjects assigned to the selected class / teacher, while keeping all configured subjects selectable
   const teacherSubjectOptions = useMemo(() => {
@@ -411,17 +476,19 @@ export default function TeacherDashboard() {
     }
   }, [teacherSubjectOptions]);
 
-  // Refresh marks input map whenever class, exam name, or subject changes
+  // Refresh marks input map whenever class, exam name, subject, or total marks changes
   useEffect(() => {
     if (!selectedClassId || !currentUser || !examSubject) return;
     const existingMarks = getExamMarks(currentUser.school_id, selectedClassId, examName, examSubject);
+    const defaultMark = Math.min(40, Math.max(0, examTotalMarks));
     const marksMap: Record<string, number> = {};
     classStudents.forEach((st) => {
       const found = existingMarks.find((m) => m.student_id === st.id);
-      marksMap[st.id] = found ? found.obtained_marks : 40;
+      marksMap[st.id] = found ? Math.min(examTotalMarks, found.obtained_marks) : defaultMark;
     });
     setMarksInputMap(marksMap);
-  }, [selectedClassId, examName, examSubject, currentUser, classStudents]);
+    setExamsPage(1);
+  }, [selectedClassId, examName, examSubject, examTotalMarks, currentUser, classStudents]);
 
   // Load chat messages when selected chat student changes
   useEffect(() => {
@@ -431,12 +498,14 @@ export default function TeacherDashboard() {
   }, [selectedStudentForChat, currentUser]);
 
   const updateQueueCount = () => {
-    const queue = getOfflineAttendanceQueue();
+    const u = currentUser || getCurrentUser();
+    const queue = getOfflineAttendanceQueue(u?.school_id);
     setOfflineQueueCount(queue.length);
   };
 
   const handleAutoSync = async () => {
-    const result = await syncOfflineAttendanceQueue();
+    const u = currentUser || getCurrentUser();
+    const result = await syncOfflineAttendanceQueue(u?.school_id);
     updateQueueCount();
     if (result.syncedBatches > 0) {
       setSyncStatusMessage(`✓ Synced ${result.totalRecords} attendance records to cloud!`);
@@ -505,7 +574,9 @@ export default function TeacherDashboard() {
       );
     } else {
       setAttendanceSavedNotice(
-        `✓ Attendance Saved! ${result.savedCount - result.absentCount} Present, ${result.absentCount} Absent. Automated WhatsApp alert triggered for absent parents.`
+        `✓ Attendance Saved & Synced! ${result.savedCount - result.absentCount} Present, ${result.absentCount} Absent.${
+          result.absentCount > 0 ? " Use Notify Absentees below to message parents." : ""
+        }`
       );
     }
     setTimeout(() => setAttendanceSavedNotice(null), 6000);
@@ -523,8 +594,11 @@ export default function TeacherDashboard() {
       ? `السلام علیکم، ${st.name} (رول نمبر #${st.roll_no}) کو آج (${selectedDate}) اسکول میں غیر حاضر نشان زد کیا گیا ہے۔ اگر کوئی عذر یا بیماری ہے تو براہ کرم خیریت سے آگاہ فرمائیں یا رخصت کا نوٹ ارسال کریں۔`
       : `Assalam-o-Alaikum, ${st.name} (Roll #${st.roll_no}) was marked absent today (${selectedDate}) at ${schoolData?.name || "School"}. Please confirm if everything is alright or submit a leave note via portal.`;
 
-    sendTeacherMessage(currentUser.school_id, st.id, st.name, message, "TEACHER");
-    setNotifiedAbsentIds((prev) => [...prev, st.id]);
+    sendTeacherMessage(currentUser.school_id, st.id, st.name, message, "TEACHER", currentUser.id);
+    setNotifiedAbsentIds((prev) => (prev.includes(st.id) ? prev : [...prev, st.id]));
+    if (selectedStudentForChat?.id === st.id) {
+      setChatMessages(getStudentMessages(currentUser.school_id, st.id));
+    }
 
     notify({
       title: "Parent Notified via Chat",
@@ -545,12 +619,15 @@ export default function TeacherDashboard() {
         const message = isRtl
           ? `السلام علیکم، ${st.name} (رول نمبر #${st.roll_no}) کو آج (${selectedDate}) اسکول میں غیر حاضر نشان زد کیا گیا ہے۔ براہ کرم خیریت سے آگاہ فرمائیں۔`
           : `Assalam-o-Alaikum, ${st.name} (Roll #${st.roll_no}) was marked absent today (${selectedDate}) at ${schoolData?.name || "School"}. Please confirm if everything is alright or submit a leave note.`;
-        sendTeacherMessage(currentUser.school_id, st.id, st.name, message, "TEACHER");
+        sendTeacherMessage(currentUser.school_id, st.id, st.name, message, "TEACHER", currentUser.id);
         count++;
       }
     });
 
-    setNotifiedAbsentIds((prev) => [...prev, ...absentStudents.map((s) => s.id)]);
+    if (selectedStudentForChat) {
+      setChatMessages(getStudentMessages(currentUser.school_id, selectedStudentForChat.id));
+    }
+    setNotifiedAbsentIds((prev) => Array.from(new Set([...prev, ...absentStudents.map((s) => s.id)])));
     notify({
       title: `Follow-Up Sent to ${count} Absent Parents`,
       title_ur: `تمام غیر حاضر والدین کو الرٹ ارسال کر دیا گیا`,
@@ -567,12 +644,13 @@ export default function TeacherDashboard() {
     e.preventDefault();
     if (!currentUser || !selectedClassId) return;
 
-    const todayStr = new Date().toISOString().split("T")[0];
+    const todayStr = getTodayDateStr();
     addHomework(currentUser.school_id, selectedClassId, {
       ...hwFormData,
       assigned_date: todayStr,
       due_date: todayStr,
       teacher_id: currentUser.id,
+      teacher_name: currentUser.name,
     });
 
     notify({
@@ -587,13 +665,23 @@ export default function TeacherDashboard() {
 
     const updated = getHomeworkList(currentUser.school_id, selectedClassId);
     setHomeworkList(updated);
+    setHomeworkPage(1);
     setShowHwForm(false);
+    const defaultSubject =
+      teacherSubjectOptions.prioritized[0]?.name ||
+      teacherSubjectOptions.remaining[0]?.name ||
+      schoolSubjects[0]?.name ||
+      "";
     setHwFormData({
-      subject: "Mathematics",
+      subject: defaultSubject,
       title: "",
       description: "",
     });
-    setHwSuccessNotice("✓ Homework posted successfully! Parents notified via portal.");
+    setHwSuccessNotice(
+      isRtl
+        ? "✓ ہوم ورک کامیابی سے جاری ہو گیا! والدین کو اطلاع مل گئی ہے۔"
+        : "✓ Homework posted successfully! Parents notified via portal."
+    );
     setTimeout(() => setHwSuccessNotice(null), 5000);
   };
 
@@ -640,12 +728,13 @@ export default function TeacherDashboard() {
     if (classStudents.length === 0 || examTotalMarks <= 0) {
       return { avgPct: 0, highestScore: 0, lowScoringCount: 0 };
     }
+    const defaultMark = Math.min(40, Math.max(0, examTotalMarks));
     let totalMarksObtained = 0;
     let highest = 0;
     let lowCount = 0;
 
     classStudents.forEach((st) => {
-      const val = marksInputMap[st.id] ?? 40;
+      const val = Math.min(examTotalMarks, Math.max(0, marksInputMap[st.id] ?? defaultMark));
       totalMarksObtained += val;
       if (val > highest) highest = val;
       const pct = (val / examTotalMarks) * 100;
@@ -657,22 +746,52 @@ export default function TeacherDashboard() {
   }, [classStudents, marksInputMap, examTotalMarks]);
 
   const displayedExamStudents = useMemo(() => {
+    const defaultMark = Math.min(40, Math.max(0, examTotalMarks));
     if (!filterLowScoringOnly) return classStudents;
     return classStudents.filter((st) => {
-      const val = marksInputMap[st.id] ?? 40;
+      const val = Math.min(examTotalMarks, Math.max(0, marksInputMap[st.id] ?? defaultMark));
       const pct = examTotalMarks > 0 ? (val / examTotalMarks) * 100 : 0;
       return pct < 40;
     });
   }, [classStudents, filterLowScoringOnly, marksInputMap, examTotalMarks]);
 
-  // Leave Request Detection for all students in class
+  const effectiveHomeworkPage = Math.min(
+    homeworkPage,
+    Math.max(1, Math.ceil(homeworkList.length / ATTENDANCE_PAGE_SIZE))
+  );
+  const paginatedHomeworkList = useMemo(() => {
+    const start = (effectiveHomeworkPage - 1) * ATTENDANCE_PAGE_SIZE;
+    return homeworkList.slice(start, start + ATTENDANCE_PAGE_SIZE);
+  }, [homeworkList, effectiveHomeworkPage]);
+
+  const effectiveExamsPage = Math.min(
+    examsPage,
+    Math.max(1, Math.ceil(displayedExamStudents.length / ATTENDANCE_PAGE_SIZE))
+  );
+  const paginatedExamStudents = useMemo(() => {
+    const start = (effectiveExamsPage - 1) * ATTENDANCE_PAGE_SIZE;
+    return displayedExamStudents.slice(start, start + ATTENDANCE_PAGE_SIZE);
+  }, [displayedExamStudents, effectiveExamsPage]);
+
+  const effectiveChatStudentsPage = Math.min(
+    chatStudentsPage,
+    Math.max(1, Math.ceil(classStudents.length / ATTENDANCE_PAGE_SIZE))
+  );
+  const paginatedChatStudents = useMemo(() => {
+    const start = (effectiveChatStudentsPage - 1) * ATTENDANCE_PAGE_SIZE;
+    return classStudents.slice(start, start + ATTENDANCE_PAGE_SIZE);
+  }, [classStudents, effectiveChatStudentsPage]);
+
+  // Leave Request Detection for all students in class (preserve newest first)
   const studentLeaveMap = useMemo(() => {
     if (!currentUser) return {};
-    const allMsgs = getAllTeacherMessages(currentUser.school_id);
+    const allMsgs = getAllTeacherMessages(currentUser.school_id).sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
     const map: Record<string, { date: string; noteText: string }> = {};
 
     allMsgs.forEach((m) => {
-      if (m.sender_role === "PARENT" && m.content.includes("[LEAVE / ABSENCE NOTE]")) {
+      if (m.sender_role === "PARENT" && m.content.includes("[LEAVE / ABSENCE NOTE]") && !map[m.student_id]) {
         const dateMatch = m.content.match(/Date:\s*([^\n\r]+)/i);
         const leaveDate = dateMatch ? dateMatch[1].trim() : "Recent";
         map[m.student_id] = {
@@ -683,7 +802,7 @@ export default function TeacherDashboard() {
     });
 
     return map;
-  }, [currentUser, chatMessages]);
+  }, [currentUser, chatMessages, selectedClassId, overviewDataVersion]);
 
   const handleQuickReply = (replyText: string) => {
     setNewMessageText(replyText);
@@ -1465,13 +1584,13 @@ export default function TeacherDashboard() {
   ];
 
   const headerExtra = (
-    <div className="flex items-center gap-1.5 sm:gap-2">
+    <div className="flex items-center gap-1 sm:gap-2 min-w-0">
       {/* Offline / Online Network Indicator */}
       <button
         type="button"
         onClick={() => setIsOnline(!isOnline)}
         title="Click to toggle simulated offline mode"
-        className={`px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border transition-all min-h-[36px] ${
+        className={`px-2 sm:px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold flex items-center gap-1 border transition-all min-h-[44px] cursor-pointer flex-shrink-0 ${
           isOnline
             ? "bg-emerald-50 text-emerald-700 border-emerald-200"
             : "bg-amber-100 text-amber-800 border-amber-300 animate-pulse"
@@ -1480,12 +1599,12 @@ export default function TeacherDashboard() {
         {isOnline ? (
           <>
             <Wifi className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
-            <span className="hidden xs:inline">Online</span>
+            <span className="hidden sm:inline">{isRtl ? "آن لائن" : "Online"}</span>
           </>
         ) : (
           <>
             <WifiOff className="w-3.5 h-3.5 text-amber-700 flex-shrink-0" />
-            <span>Offline</span>
+            <span className="hidden xs:inline">{isRtl ? "آف لائن" : "Offline"}</span>
           </>
         )}
       </button>
@@ -1495,11 +1614,11 @@ export default function TeacherDashboard() {
         <button
           type="button"
           onClick={handleAutoSync}
-          className="px-2.5 sm:px-3 py-1.5 rounded-full bg-slate-900 text-white text-xs font-semibold flex items-center gap-1.5 shadow-2xs hover:bg-slate-800 transition-all flex-shrink-0 min-h-[36px]"
+          className="px-2.5 sm:px-3 py-1.5 rounded-full bg-slate-900 text-white text-[11px] sm:text-xs font-semibold flex items-center gap-1 shadow-2xs hover:bg-slate-800 transition-all flex-shrink-0 min-h-[44px] cursor-pointer"
           title="Sync offline attendance records to cloud"
         >
           <RefreshCw className="w-3.5 h-3.5 text-emerald-400" />
-          <span>Sync ({offlineQueueCount})</span>
+          <span>{isRtl ? `سنک (${offlineQueueCount})` : `Sync (${offlineQueueCount})`}</span>
         </button>
       )}
     </div>
@@ -2985,8 +3104,9 @@ export default function TeacherDashboard() {
                   <div className="sticky bottom-3 z-30 pt-1">
                     <button
                       type="button"
+                      disabled={classStudents.length === 0}
                       onClick={handleSaveAttendance}
-                      className="w-full py-3.5 min-h-[48px] rounded-xl bg-[#064E3B] hover:bg-[#053D2E] text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full py-3.5 min-h-[48px] rounded-xl bg-[#064E3B] hover:bg-[#053D2E] disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <Check className="w-4 h-4 text-emerald-300 flex-shrink-0" />
                       <span>
@@ -3831,25 +3951,38 @@ export default function TeacherDashboard() {
               </div>
             )}
 
-            {/* List of Recent Homework */}
+            {/* List of Recent Homework (10 per Page) */}
             <div className="space-y-3">
-              {homeworkList.map((hw) => (
-                <div key={hw.id} className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="px-2 py-0.5 rounded font-bold text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 flex-shrink-0">
-                        {hw.subject}
-                      </span>
-                      <h4 className="font-bold text-slate-900 text-sm truncate">{hw.title}</h4>
-                    </div>
-                    <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded flex items-center gap-1 flex-shrink-0">
-                      <Calendar className="w-3 h-3 text-emerald-600" />
-                      Assigned: {hw.assigned_date || hw.created_at?.split("T")[0] || "Today"}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">{hw.description}</p>
+              {homeworkList.length === 0 ? (
+                <div className="p-8 rounded-2xl bg-white border border-slate-200 text-center text-xs text-slate-500">
+                  {isRtl ? "اس کلاس کے لیے ابھی تک کوئی ہوم ورک پوسٹ نہیں کیا گیا۔" : "No homework assignments posted for this class yet."}
                 </div>
-              ))}
+              ) : (
+                paginatedHomeworkList.map((hw) => (
+                  <div key={hw.id} className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="px-2 py-0.5 rounded font-bold text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 flex-shrink-0">
+                          {hw.subject}
+                        </span>
+                        <h4 className="font-bold text-slate-900 text-sm truncate">{hw.title}</h4>
+                      </div>
+                      <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded flex items-center gap-1 flex-shrink-0">
+                        <Calendar className="w-3 h-3 text-emerald-600" />
+                        {isRtl ? "تاریخ:" : "Assigned:"} {hw.assigned_date || hw.created_at?.split("T")[0] || "Today"}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600 leading-relaxed">{hw.description}</p>
+                  </div>
+                ))
+              )}
+              <PaginationControls
+                currentPage={effectiveHomeworkPage}
+                totalItems={homeworkList.length}
+                pageSize={ATTENDANCE_PAGE_SIZE}
+                onPageChange={setHomeworkPage}
+                isRtl={isRtl}
+              />
             </div>
           </div>
         )}
@@ -3896,8 +4029,8 @@ export default function TeacherDashboard() {
                     className="w-full px-3 py-2.5 min-h-[44px] rounded-xl border border-slate-300 bg-white cursor-pointer"
                   >
                     <option value="Monthly Test (October)">Monthly Test (October)</option>
-                    <option value="Mid-Term Examination">Mid-Term Examination</option>
-                    <option value="Final Examination">Final Examination</option>
+                    <option value="Mid-Term Examination 2026">Mid-Term Examination 2026</option>
+                    <option value="Final Term Mock Assessment">Final Term Mock Assessment</option>
                     <option value="Class Quiz">Class Quiz</option>
                   </select>
                 </div>
@@ -4025,29 +4158,30 @@ export default function TeacherDashboard() {
               </div>
             )}
 
-            {/* Students Marks Input Table */}
+            {/* Students Marks Input Table (10 per Page) */}
             <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs divide-y divide-slate-100">
               {displayedExamStudents.length === 0 ? (
                 <div className="p-8 text-center text-xs text-slate-500">
                   {filterLowScoringOnly
                     ? (isRtl ? "کوئی طالب علم 40 فیصد سے کم نہیں ہے۔ بہترین کارکردگی!" : "No students scored below 40%. Great job! Click 'Reset Filter' to view full class.")
-                    : "No students in this class."}
+                    : (isRtl ? "اس کلاس میں کوئی طالب علم نہیں ہے۔" : "No students in this class.")}
                 </div>
               ) : (
-                displayedExamStudents.map((st) => {
-                const val = marksInputMap[st.id] ?? 40;
+                paginatedExamStudents.map((st) => {
+                const defaultMark = Math.min(40, Math.max(0, examTotalMarks));
+                const val = Math.min(examTotalMarks, Math.max(0, marksInputMap[st.id] ?? defaultMark));
                 const pct = examTotalMarks > 0 ? Math.round((val / examTotalMarks) * 100) : 0;
                 return (
-                  <div key={st.id} className="p-3 sm:p-4 flex items-center justify-between gap-3">
+                  <div key={st.id} className="p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
                     <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                       {st.avatar_url ? (
                         <img
                           src={st.avatar_url}
                           alt={st.name}
-                          className="w-7 h-7 rounded-full object-cover border border-slate-200 flex-shrink-0"
+                          className="w-8 h-8 rounded-full object-cover border border-slate-200 flex-shrink-0"
                         />
                       ) : (
-                        <div className="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center font-bold text-xs text-slate-600 flex-shrink-0">
+                        <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center font-bold text-xs text-slate-600 flex-shrink-0">
                           {st.roll_no}
                         </div>
                       )}
@@ -4058,25 +4192,28 @@ export default function TeacherDashboard() {
                             setProfileModalInitialTab("overview");
                             setSelectedStudentForProfile(st);
                           }}
-                          className="font-bold text-slate-900 text-xs sm:text-sm truncate text-left cursor-pointer hover:text-emerald-700 hover:underline transition-colors block"
+                          className="font-bold text-slate-900 text-xs sm:text-sm truncate text-start cursor-pointer hover:text-emerald-700 hover:underline transition-colors block max-w-full"
                           title="View Student Profile"
                         >
                           {st.name}
                         </button>
                         <div className="text-[10px] text-slate-400 truncate">ID: {st.student_id}</div>
                       </div>
-                      <div className="flex items-center gap-1.5 flex-shrink-0">
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 flex-shrink-0">
+                      <div className="flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => {
                             setProfileModalInitialTab("overview");
                             setSelectedStudentForProfile(st);
                           }}
-                          className="px-2 py-1 rounded-lg border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 text-[11px] font-semibold flex items-center gap-1 transition-all flex-shrink-0 shadow-2xs"
+                          className="px-2.5 py-1.5 min-h-[44px] sm:min-h-[36px] rounded-lg border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 text-[11px] font-semibold flex items-center gap-1 transition-all shadow-2xs cursor-pointer"
                           title="View Student Profile"
                         >
                           <Eye className="w-3.5 h-3.5" />
-                          <span className="hidden sm:inline">Profile</span>
+                          <span>{isRtl ? "پروفائل" : "Profile"}</span>
                         </button>
                         <button
                           type="button"
@@ -4084,11 +4221,11 @@ export default function TeacherDashboard() {
                             setProfileModalInitialTab("reports");
                             setSelectedStudentForProfile(st);
                           }}
-                          className="px-2 py-1 rounded-lg border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-700 text-[11px] font-semibold flex items-center gap-1 transition-all flex-shrink-0 shadow-2xs"
+                          className="px-2.5 py-1.5 min-h-[44px] sm:min-h-[36px] rounded-lg border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-700 text-[11px] font-semibold flex items-center gap-1 transition-all shadow-2xs cursor-pointer"
                           title="Add / View Teacher Remarks & Report"
                         >
                           <FileText className="w-3.5 h-3.5 text-indigo-600" />
-                          <span className="hidden sm:inline">Report</span>
+                          <span>{isRtl ? "رپورٹ" : "Report"}</span>
                         </button>
                         {pct < 40 && (
                           <button
@@ -4097,7 +4234,7 @@ export default function TeacherDashboard() {
                               setProfileModalInitialTab("reports");
                               setSelectedStudentForProfile(st);
                             }}
-                            className="px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold flex items-center gap-1 transition-all flex-shrink-0 shadow-2xs"
+                            className="px-2 py-1.5 min-h-[44px] sm:min-h-[36px] rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold flex items-center gap-1 transition-all shadow-2xs cursor-pointer"
                             title="Needs practice: add teacher remarks"
                           >
                             <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
@@ -4105,39 +4242,49 @@ export default function TeacherDashboard() {
                           </button>
                         )}
                       </div>
-                    </div>
 
-                    <div className="flex items-center gap-2 flex-shrink-0">
-                      <div className="flex items-center gap-1">
-                        <input
-                          type="number"
-                          min="0"
-                          max={examTotalMarks}
-                          value={val}
-                          onChange={(e) =>
-                            setMarksInputMap({ ...marksInputMap, [st.id]: Number(e.target.value) })
-                          }
-                          className="w-16 px-2.5 py-2 min-h-[40px] rounded-xl border border-slate-300 text-sm font-bold text-right focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                        />
-                        <span className="text-xs text-slate-400">/ {examTotalMarks}</span>
+                      <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            min={0}
+                            max={examTotalMarks}
+                            value={val}
+                            onChange={(e) => {
+                              const raw = Number(e.target.value);
+                              const clamped = isNaN(raw) ? 0 : Math.min(examTotalMarks, Math.max(0, raw));
+                              setMarksInputMap({ ...marksInputMap, [st.id]: clamped });
+                            }}
+                            className="w-16 px-2.5 py-2 min-h-[44px] rounded-xl border border-slate-300 text-sm font-bold text-end focus:outline-none focus:ring-2 focus:ring-emerald-500 tabular-nums"
+                          />
+                          <span className="text-xs text-slate-400 tabular-nums">/ {examTotalMarks}</span>
+                        </div>
+
+                        <span
+                          className={`px-2 py-1 rounded text-[10px] font-bold tabular-nums ${
+                            pct >= 80
+                              ? "bg-emerald-50 text-emerald-700"
+                              : pct >= 50
+                              ? "bg-blue-50 text-blue-700"
+                              : "bg-rose-50 text-rose-700"
+                          }`}
+                        >
+                          {pct}%
+                        </span>
                       </div>
-
-                      <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          pct >= 80
-                            ? "bg-emerald-50 text-emerald-700"
-                            : pct >= 50
-                            ? "bg-blue-50 text-blue-700"
-                            : "bg-rose-50 text-rose-700"
-                        }`}
-                      >
-                        {pct}%
-                      </span>
                     </div>
                   </div>
                 );
               }))}
             </div>
+
+            <PaginationControls
+              currentPage={effectiveExamsPage}
+              totalItems={displayedExamStudents.length}
+              pageSize={ATTENDANCE_PAGE_SIZE}
+              onPageChange={setExamsPage}
+              isRtl={isRtl}
+            />
           </div>
         )}
 
@@ -4155,14 +4302,31 @@ export default function TeacherDashboard() {
               }`}
             >
               <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-purple-600 flex-shrink-0" />
-                <span>
-                  <strong>Quiet Hours Active ({quietHoursInfo.hoursText}):</strong> Parents are informed that
-                  after-hours replies will be delivered at 8:00 AM next morning.
-                </span>
+                <Clock className={`w-4 h-4 flex-shrink-0 ${quietHoursInfo.isActive ? "text-purple-600" : "text-slate-500"}`} />
+                {quietHoursInfo.isActive ? (
+                  <span>
+                    <strong>
+                      {isRtl ? `خاموش اوقات فعال ہیں (${quietHoursInfo.hoursText}):` : `Quiet Hours Active (${quietHoursInfo.hoursText}):`}
+                    </strong>{" "}
+                    {isRtl
+                      ? "والدین کو اطلاع دی جاتی ہے کہ رات کے جوابات اگلی صبح موصول ہوں گے۔"
+                      : "After-hours notifications are muted for parents until morning."}
+                  </span>
+                ) : (
+                  <span>
+                    <strong>{isRtl ? "معیاری اوقات کار:" : "Direct Messaging Active:"}</strong>{" "}
+                    {isRtl
+                      ? `والدین کے خاموش اوقات ${quietHoursInfo.hoursText} کے دوران لاگو ہوتے ہیں۔`
+                      : `Quiet Hours schedule applies during ${quietHoursInfo.hoursText}.`}
+                  </span>
+                )}
               </div>
-              <span className="px-2 py-0.5 rounded bg-purple-200 text-purple-800 text-[10px] font-bold uppercase whitespace-nowrap self-start sm:self-auto">
-                Protected Hours
+              <span
+                className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase whitespace-nowrap self-start sm:self-auto ${
+                  quietHoursInfo.isActive ? "bg-purple-200 text-purple-800" : "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                }`}
+              >
+                {quietHoursInfo.isActive ? (isRtl ? "محفوظ اوقات" : "Quiet Hours On") : (isRtl ? "لائیو چیٹ" : "Live Delivery")}
               </span>
             </div>
 
@@ -4192,53 +4356,64 @@ export default function TeacherDashboard() {
                 </select>
               </div>
 
-              {/* Desktop Student Thread Selector (>= 768px) */}
-              <div className="hidden md:block border-r border-slate-100 p-3 space-y-2 bg-slate-50/50">
-                <div className="text-[11px] font-bold uppercase text-slate-400 px-2">
-                  {isRtl ? "طلبہ کے ساتھ پیغامات" : "Student Conversations"}
-                </div>
-                <div className="space-y-1">
-                  {classStudents.map((st) => {
-                    const active = selectedStudentForChat?.id === st.id;
-                    const leave = studentLeaveMap[st.id];
-                    return (
-                      <button
-                        key={st.id}
-                        onClick={() => setSelectedStudentForChat(st)}
-                        className={`w-full p-2.5 rounded-xl text-left text-xs transition-all flex items-center justify-between ${
-                          active
-                            ? "bg-white border border-slate-200 font-bold text-slate-900 shadow-2xs"
-                            : "hover:bg-slate-100 text-slate-600"
-                        }`}
-                      >
-                        <div className="min-w-0 flex-1 pr-2">
-                          <div className="flex items-center gap-1.5 truncate">
-                            <span className="truncate">{st.name}</span>
-                            {leave && (
-                              <span className="px-1.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 font-bold text-[9px] flex items-center gap-0.5 flex-shrink-0">
-                                📋 {leave.date}
-                              </span>
-                            )}
+              {/* Desktop Student Thread Selector (>= 768px, 10 per Page) */}
+              <div className="hidden md:flex md:flex-col justify-between border-e border-slate-100 p-3 space-y-2 bg-slate-50/50">
+                <div className="space-y-2">
+                  <div className="text-[11px] font-bold uppercase text-slate-400 px-2">
+                    {isRtl ? "طلبہ کے ساتھ پیغامات" : "Student Conversations"}
+                  </div>
+                  <div className="space-y-1">
+                    {paginatedChatStudents.map((st) => {
+                      const active = selectedStudentForChat?.id === st.id;
+                      const leave = studentLeaveMap[st.id];
+                      return (
+                        <button
+                          key={st.id}
+                          onClick={() => setSelectedStudentForChat(st)}
+                          className={`w-full p-2.5 min-h-[44px] rounded-xl text-start text-xs transition-all flex items-center justify-between cursor-pointer ${
+                            active
+                              ? "bg-white border border-slate-200 font-bold text-slate-900 shadow-2xs"
+                              : "hover:bg-slate-100 text-slate-600"
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1 pe-2">
+                            <div className="flex items-center gap-1.5 truncate">
+                              <span className="truncate">{st.name}</span>
+                              {leave && (
+                                <span className="px-1.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 font-bold text-[9px] flex items-center gap-0.5 flex-shrink-0">
+                                  📋 {leave.date}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10px] text-slate-400 font-normal truncate" dir="ltr">
+                              Parent: {st.parent_whatsapp}
+                            </div>
                           </div>
-                          <div className="text-[10px] text-slate-400 font-normal truncate">
-                            Parent: {st.parent_whatsapp}
-                          </div>
-                        </div>
-                        <ChevronRight className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                      </button>
-                    );
-                  })}
+                          <ChevronRight className="w-3.5 h-3.5 text-slate-400 flex-shrink-0 rtl:rotate-180" />
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
+                {classStudents.length > ATTENDANCE_PAGE_SIZE && (
+                  <PaginationControls
+                    currentPage={effectiveChatStudentsPage}
+                    totalItems={classStudents.length}
+                    pageSize={ATTENDANCE_PAGE_SIZE}
+                    onPageChange={setChatStudentsPage}
+                    isRtl={isRtl}
+                  />
+                )}
               </div>
 
               {/* Chat Thread View */}
               <div className="md:col-span-2 flex flex-col justify-between p-3 sm:p-4 bg-white min-h-[360px]">
                 {/* Active Header */}
-                <div className="border-b border-slate-100 pb-3 flex items-center justify-between gap-2">
+                <div className="border-b border-slate-100 pb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <h3 className="font-bold text-slate-900 text-sm truncate">
-                        {selectedStudentForChat ? selectedStudentForChat.name : "Select Student"} (Parent Thread)
+                        {selectedStudentForChat ? selectedStudentForChat.name : "Select Student"} ({isRtl ? "والدین چیٹ" : "Parent Thread"})
                       </h3>
                       {selectedStudentForChat && studentLeaveMap[selectedStudentForChat.id] && (
                         <span className="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-200 text-amber-900 font-bold text-[10px] flex items-center gap-1 flex-shrink-0">
@@ -4246,17 +4421,33 @@ export default function TeacherDashboard() {
                         </span>
                       )}
                     </div>
-                    <p className="text-[11px] text-slate-400 truncate">
+                    <p className="text-[11px] text-slate-400 truncate" dir="ltr">
                       WhatsApp: {selectedStudentForChat?.parent_whatsapp} • 1-on-1 thread
                     </p>
                   </div>
+
+                  {selectedStudentForChat && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileModalInitialTab("overview");
+                        setSelectedStudentForProfile(selectedStudentForChat);
+                      }}
+                      className="px-3 py-1.5 min-h-[44px] sm:min-h-[36px] rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 text-slate-700 hover:text-emerald-800 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>{isRtl ? "پروفائل" : "View Profile"}</span>
+                    </button>
+                  )}
                 </div>
 
                 {/* Messages Body */}
                 <div className="flex-1 py-4 space-y-3 overflow-y-auto max-h-[300px]">
                   {chatMessages.length === 0 ? (
                     <div className="text-center text-xs text-slate-400 py-8">
-                      No previous messages in this student thread. Type below to send a message to the parent.
+                      {isRtl
+                        ? "اس طالب علم کے ساتھ ابھی کوئی پیغام موجود نہیں۔ والدین کو پیغام بھیجنے کے لیے نیچے لکھیں۔"
+                        : "No previous messages in this student thread. Type below to send a message to the parent."}
                     </div>
                   ) : (
                     chatMessages.map((msg) => {
@@ -4269,10 +4460,10 @@ export default function TeacherDashboard() {
                           <div
                             className={`max-w-[85%] p-3.5 rounded-2xl text-xs space-y-1 ${
                               isTeacher
-                                ? "bg-slate-900 text-white rounded-br-none"
+                                ? "bg-slate-900 text-white rounded-br-none rtl:rounded-br-2xl rtl:rounded-bl-none"
                                 : msg.content.includes("[LEAVE / ABSENCE NOTE]")
-                                ? "bg-amber-50 border border-amber-200 text-amber-950 rounded-bl-none shadow-2xs"
-                                : "bg-slate-100 text-slate-900 rounded-bl-none"
+                                ? "bg-amber-50 border border-amber-200 text-amber-950 rounded-bl-none rtl:rounded-bl-2xl rtl:rounded-br-none shadow-2xs"
+                                : "bg-slate-100 text-slate-900 rounded-bl-none rtl:rounded-bl-2xl rtl:rounded-br-none"
                             }`}
                           >
                             <div className="flex items-center justify-between gap-2 text-[10px] font-bold opacity-70 mb-1">

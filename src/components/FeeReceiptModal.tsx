@@ -66,10 +66,10 @@ export function FeeReceiptModal({
         </div>
 
         {/* Copy Badge Header */}
-        <div className="flex items-center justify-between border-b border-slate-200 pb-2.5 print:pb-1.5">
-          <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5 print:pb-1.5">
+          <div className="flex items-center gap-1.5 min-w-0">
             <span
-              className={`px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider ${
+              className={`px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider break-words ${
                 isSchoolCopy
                   ? "bg-slate-100 text-slate-700 border border-slate-300"
                   : "bg-emerald-50 text-emerald-800 border border-emerald-300"
@@ -85,25 +85,25 @@ export function FeeReceiptModal({
 
         {/* School Header Branding */}
         <div className="flex items-start justify-between gap-3 pt-0.5">
-          <div className="space-y-0.5">
+          <div className="space-y-0.5 min-w-0">
             <h3 className="font-extrabold text-slate-900 text-sm sm:text-base tracking-tight leading-tight">
               {school?.name || "Attendlix Partner School"}
             </h3>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
               <span className="flex items-center gap-1">
-                <MapPin className="w-3 h-3 text-slate-400" />
+                <MapPin className="w-3 h-3 text-slate-400 flex-shrink-0" />
                 {school?.city || "Pakistan"} {school?.address ? `• ${school.address}` : ""}
               </span>
               {school?.phone && (
-                <span className="flex items-center gap-1 font-mono">
-                  <Phone className="w-3 h-3 text-slate-400" />
+                <span className="flex items-center gap-1 font-mono" dir="ltr">
+                  <Phone className="w-3 h-3 text-slate-400 flex-shrink-0" />
                   {school.phone}
                 </span>
               )}
             </div>
           </div>
 
-          <div className="text-right shrink-0">
+          <div className="text-end shrink-0">
             <div
               className={`inline-block px-2.5 py-1 rounded-lg border font-extrabold text-center uppercase tracking-wide text-[10px] ${
                 isPaid
@@ -146,12 +146,12 @@ export function FeeReceiptModal({
         </div>
 
         {/* Fee Line Items Table */}
-        <div className="border border-slate-200 rounded-lg overflow-hidden">
-          <table className="w-full text-left text-[11px]">
+        <div className="border border-slate-200 rounded-lg overflow-x-auto">
+          <table className="w-full text-start text-[11px]">
             <thead className="bg-slate-100 text-slate-600 font-bold border-b border-slate-200">
               <tr>
                 <th className="py-1.5 px-3">Description / تفصیل</th>
-                <th className="py-1.5 px-3 text-right">Amount (PKR)</th>
+                <th className="py-1.5 px-3 text-end">Amount (PKR)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -159,14 +159,14 @@ export function FeeReceiptModal({
                 <td className="py-1.5 px-3 font-medium text-slate-700">
                   Tuition Fee ({record.month} {record.year})
                 </td>
-                <td className="py-1.5 px-3 text-right font-mono font-semibold text-slate-800">
+                <td className="py-1.5 px-3 text-end font-mono font-semibold text-slate-800 whitespace-nowrap">
                   Rs. {formattedAmount}
                 </td>
               </tr>
               {!isPaid && school?.late_fee_amount && (
                 <tr className="text-slate-500">
                   <td className="py-1.5 px-3">Late Surcharge (After Due Date)</td>
-                  <td className="py-1.5 px-3 text-right font-mono">
+                  <td className="py-1.5 px-3 text-end font-mono whitespace-nowrap">
                     Rs. {(school.late_fee_amount || 0).toLocaleString()}
                   </td>
                 </tr>
@@ -177,7 +177,7 @@ export function FeeReceiptModal({
                 <td className="py-2 px-3 text-slate-900 text-xs">
                   Net Payable Amount / کل قابل ادا رقم:
                 </td>
-                <td className="py-2 px-3 text-right text-emerald-800 font-extrabold text-sm sm:text-base font-mono">
+                <td className="py-2 px-3 text-end text-emerald-800 font-extrabold text-sm sm:text-base font-mono whitespace-nowrap">
                   PKR {formattedAmount}
                 </td>
               </tr>
@@ -213,7 +213,7 @@ export function FeeReceiptModal({
               </div>
             </div>
             {record.transaction_id && (
-              <div className="text-right text-[10px] font-mono bg-white px-2.5 py-1 rounded border border-emerald-200 text-emerald-900 font-bold shrink-0">
+              <div className="text-end text-[10px] font-mono bg-white px-2.5 py-1 rounded border border-emerald-200 text-emerald-900 font-bold shrink-0">
                 TID: {record.transaction_id}
               </div>
             )}
@@ -256,8 +256,8 @@ export function FeeReceiptModal({
 
               <div className="space-y-0.5">
                 <span className="font-bold text-slate-700">JazzCash / Easypaisa:</span>
-                <div className="text-slate-600 font-mono">
-                  {school?.jazzcash_number || school?.easypaisa_number || school?.phone || "0300-1234567"}
+                <div className="text-slate-600 font-mono" dir="ltr">
+                  {school?.jazzcash_number || school?.easypaisa_number || school?.phone || "Contact school counter"}
                 </div>
                 <div className="text-[9px] text-slate-500">
                   Title: {school?.jazzcash_title || school?.easypaisa_title || school?.name}
@@ -300,70 +300,97 @@ export function FeeReceiptModal({
     >
       <div className="relative w-full max-w-3xl bg-slate-50 rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh] print:max-h-none print:shadow-none print:border-none print:w-full print:bg-white print:rounded-none">
         {/* Modal Top Header (Hidden on Print) */}
-        <div className="p-4 sm:px-6 bg-white border-b border-slate-200 flex items-center justify-between gap-3 shrink-0 print:hidden">
-          <div className="flex items-center gap-2">
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
-              <Printer className="w-5 h-5" />
+        <div className="p-3.5 sm:px-6 bg-white border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0 print:hidden">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center flex-shrink-0">
+                <Printer className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="font-extrabold text-slate-900 text-sm sm:text-base leading-tight truncate">
+                  {isPaid
+                    ? isRtl
+                      ? "فیس رسید پرنٹ کریں"
+                      : "Print Fee Receipt"
+                    : isRtl
+                    ? "فیس چالان پرنٹ کریں"
+                    : "Print Fee Challan / Slip"}
+                </h2>
+                <p className="text-xs text-slate-500 truncate">
+                  {isPaid
+                    ? isRtl
+                      ? "ریکارڈ کے لیے سرکاری ادائیگی رسید"
+                      : "Official payment slip for records & tax"
+                    : isRtl
+                    ? "اسکول اور والدین کی کاپی"
+                    : "Dual-copy bank & parent fee voucher"}
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 className="font-extrabold text-slate-900 text-sm sm:text-base leading-tight">
-                {isPaid ? "Print Fee Receipt" : "Print Fee Challan / Slip"}
-              </h2>
-              <p className="text-xs text-slate-500">
-                {isPaid ? "Official payment slip for records & tax" : "Dual-copy bank & parent fee voucher"}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {/* View filter for mobile convenience */}
-            <div className="hidden sm:flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-xs">
-              <button
-                type="button"
-                onClick={() => setActiveSlipView("BOTH")}
-                className={`px-2.5 py-1 rounded-md font-semibold transition-all ${
-                  activeSlipView === "BOTH" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600"
-                }`}
-              >
-                Both Copies
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveSlipView("STUDENT")}
-                className={`px-2.5 py-1 rounded-md font-semibold transition-all ${
-                  activeSlipView === "STUDENT" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600"
-                }`}
-              >
-                Student Copy
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveSlipView("SCHOOL")}
-                className={`px-2.5 py-1 rounded-md font-semibold transition-all ${
-                  activeSlipView === "SCHOOL" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600"
-                }`}
-              >
-                School Copy
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={handlePrint}
-              className="px-3.5 py-2 rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-bold text-xs shadow-sm flex items-center gap-1.5 transition-all cursor-pointer min-h-[40px]"
-            >
-              <Printer className="w-4 h-4" />
-              <span>Print / Save PDF</span>
-            </button>
 
             <button
               type="button"
               onClick={onClose}
-              className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-all cursor-pointer"
-              title="Close modal"
+              className="sm:hidden min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-all cursor-pointer flex-shrink-0"
+              title={isRtl ? "بند کریں" : "Close modal"}
+              aria-label="Close modal"
             >
               <X className="w-4 h-4" />
             </button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2">
+            {/* View filter for mobile & desktop convenience */}
+            <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs overflow-x-auto max-w-full">
+              <button
+                type="button"
+                onClick={() => setActiveSlipView("BOTH")}
+                className={`px-2.5 py-1.5 min-h-[36px] rounded-lg font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                  activeSlipView === "BOTH" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600"
+                }`}
+              >
+                {isRtl ? "دونوں کاپیاں" : "Both"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveSlipView("STUDENT")}
+                className={`px-2.5 py-1.5 min-h-[36px] rounded-lg font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                  activeSlipView === "STUDENT" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600"
+                }`}
+              >
+                {isRtl ? "طالب علم" : "Student"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveSlipView("SCHOOL")}
+                className={`px-2.5 py-1.5 min-h-[36px] rounded-lg font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                  activeSlipView === "SCHOOL" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600"
+                }`}
+              >
+                {isRtl ? "اسکول" : "School"}
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handlePrint}
+                className="px-3.5 py-2 rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white font-bold text-xs shadow-sm flex items-center gap-1.5 transition-all cursor-pointer min-h-[44px]"
+              >
+                <Printer className="w-4 h-4" />
+                <span>{isRtl ? "پرنٹ / PDF محفوظ کریں" : "Print / Save PDF"}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onClose}
+                className="hidden sm:flex min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-slate-800 items-center justify-center transition-all cursor-pointer"
+                title={isRtl ? "بند کریں" : "Close modal"}
+                aria-label="Close modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
 
@@ -392,24 +419,28 @@ export function FeeReceiptModal({
         {/* Modal Bottom Actions Bar (Hidden on Print) */}
         <div className="p-3 sm:px-6 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0 print:hidden">
           <div className="text-[11px] text-slate-500">
-            Tip: In Chrome / Android print preview, choose <strong>Save as PDF</strong> or select your local printer.
+            {isRtl ? (
+              <span>مشورہ: موبائل پر پرنٹ پریویو میں <strong>Save as PDF</strong> منتخب کریں۔</span>
+            ) : (
+              <span>Tip: In Chrome / Android print preview, choose <strong>Save as PDF</strong> or select your local printer.</span>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 min-h-[40px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+              className="px-4 py-2 min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
             >
-              Close
+              {isRtl ? "بند کریں" : "Close"}
             </button>
             <button
               type="button"
               onClick={handlePrint}
-              className="px-4 py-2 min-h-[40px] rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white text-xs font-bold shadow-sm flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 min-h-[44px] rounded-xl bg-[#0B3B2E] hover:bg-[#082C22] text-white text-xs font-bold shadow-sm flex items-center gap-1.5 cursor-pointer"
             >
               <Printer className="w-4 h-4" />
-              <span>Print Slip</span>
+              <span>{isRtl ? "سلپ پرنٹ کریں" : "Print Slip"}</span>
             </button>
           </div>
         </div>
