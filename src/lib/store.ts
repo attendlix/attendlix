@@ -325,14 +325,14 @@ const SEED_USERS: User[] = [
   },
 ];
 
-// Seed Classes
+// Seed Classes (student counts aligned with active enrolled SEED_STUDENTS)
 const SEED_CLASSES: SchoolClass[] = [
-  { id: "cls-01", school_id: SEED_SCHOOL_ID, name: "Grade 8", section: "A", student_count: 36, class_teacher_name: "Ms. Sadia Tariq", created_at: new Date().toISOString() },
-  { id: "cls-02", school_id: SEED_SCHOOL_ID, name: "Grade 8", section: "B", student_count: 34, class_teacher_name: "Sir Kamran", created_at: new Date().toISOString() },
-  { id: "cls-03", school_id: SEED_SCHOOL_ID, name: "Grade 9 (Science)", section: "A", student_count: 40, class_teacher_name: "Ms. Nida", created_at: new Date().toISOString() },
-  { id: "cls-04", school_id: SEED_SCHOOL_ID, name: "Matric Part 2", section: "Green", student_count: 38, class_teacher_name: "Sir Bilal", created_at: new Date().toISOString() },
-  { id: "cls-05", school_id: SEED_SCHOOL_ID, name: "Grade 1", section: "A", student_count: 28, class_teacher_name: "Ms. Zainab Qureshi", created_at: new Date().toISOString() },
-  { id: "cls-06", school_id: SEED_SCHOOL_ID, name: "Grade 5", section: "A", student_count: 32, class_teacher_name: "Sir Usman Ghani", created_at: new Date().toISOString() },
+  { id: "cls-01", school_id: SEED_SCHOOL_ID, name: "Grade 8", section: "A", student_count: 6, class_teacher_name: "Ms. Sadia Tariq", created_at: new Date().toISOString() },
+  { id: "cls-02", school_id: SEED_SCHOOL_ID, name: "Grade 8", section: "B", student_count: 5, class_teacher_name: "Sir Kamran", created_at: new Date().toISOString() },
+  { id: "cls-03", school_id: SEED_SCHOOL_ID, name: "Grade 9 (Science)", section: "A", student_count: 5, class_teacher_name: "Ms. Nida", created_at: new Date().toISOString() },
+  { id: "cls-04", school_id: SEED_SCHOOL_ID, name: "Matric Part 2", section: "Green", student_count: 4, class_teacher_name: "Sir Bilal", created_at: new Date().toISOString() },
+  { id: "cls-05", school_id: SEED_SCHOOL_ID, name: "Grade 1", section: "A", student_count: 4, class_teacher_name: "Ms. Zainab Qureshi", created_at: new Date().toISOString() },
+  { id: "cls-06", school_id: SEED_SCHOOL_ID, name: "Grade 5", section: "A", student_count: 4, class_teacher_name: "Sir Usman Ghani", created_at: new Date().toISOString() },
 ];
 
 // Seed Students (28 Realistic Pakistani Students across 6 Classes)
@@ -2591,8 +2591,6 @@ export function getOverviewStats(school_id?: string) {
   if (allAtt.length > 0) {
     const presentLike = allAtt.filter((a) => a.status === "PRESENT" || a.status === "LATE").length;
     attendanceTodayPercent = Math.round((presentLike / allAtt.length) * 1000) / 10;
-  } else if (currentSchoolId === SEED_SCHOOL_ID && totalStudents > 0) {
-    attendanceTodayPercent = 96.2;
   }
 
   const now = new Date();
@@ -3929,7 +3927,21 @@ export const SEED_ATTENDANCE: AttendanceRecord[] = [
   { id: "att-cls05-today-22", school_id: SEED_SCHOOL_ID, class_id: "cls-05", student_id: "std-22", student_name: "Anaya Imran", roll_no: "02", date: getTodayDateStr(), status: "PRESENT", remarks: "On time (08:08 AM)", marked_by: "Ms. Zainab Qureshi", synced_at: new Date().toISOString() },
   { id: "att-cls05-today-23", school_id: SEED_SCHOOL_ID, class_id: "cls-05", student_id: "std-23", student_name: "Musa Bilal", roll_no: "03", date: getTodayDateStr(), status: "ABSENT", remarks: "No advance notice received", marked_by: "Ms. Zainab Qureshi", synced_at: new Date().toISOString() },
   { id: "att-cls05-today-24", school_id: SEED_SCHOOL_ID, class_id: "cls-05", student_id: "std-24", student_name: "Meerab Shah", roll_no: "04", date: getTodayDateStr(), status: "PRESENT", remarks: "On time (08:05 AM)", marked_by: "Ms. Zainab Qureshi", synced_at: new Date().toISOString() },
-  // Note: cls-04 (Matric Part 2) & cls-06 (Grade 5 - A) intentionally have NO records today to test Principal Pending Roll-Calls alert!
+  // Note: cls-04 (Matric Part 2) & cls-06 (Grade 5 - A) intentionally have NO records today for Principal Pending Roll-Calls!
+  // Coherent recent school-day history (daysAgo 1,2,3,5,6; skipping 4 so one day shows "No record" state)
+  ...[1, 2, 3, 5, 6].flatMap((daysAgo) => {
+    const dStr = getPastDateStr(daysAgo);
+    return [
+      { id: `att-hist-01-d${daysAgo}`, school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-01", student_name: "Hamza Naveed", roll_no: "01", date: dStr, status: "PRESENT" as const, remarks: "On time (08:04 AM)", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
+      { id: `att-hist-02-d${daysAgo}`, school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-02", student_name: "Ayesha Noor", roll_no: "02", date: dStr, status: "PRESENT" as const, remarks: "On time (08:06 AM)", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
+      { id: `att-hist-03-d${daysAgo}`, school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-03", student_name: "Bilal Zubair", roll_no: "03", date: dStr, status: daysAgo === 2 ? ("ABSENT" as const) : ("PRESENT" as const), remarks: daysAgo === 2 ? "Absent" : "On time", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
+      { id: `att-hist-07-d${daysAgo}`, school_id: SEED_SCHOOL_ID, class_id: "cls-02", student_id: "std-07", student_name: "Saad Farooq", roll_no: "01", date: dStr, status: "PRESENT" as const, remarks: "On time (08:05 AM)", marked_by: "Sir Kamran", synced_at: new Date().toISOString() },
+      { id: `att-hist-08-d${daysAgo}`, school_id: SEED_SCHOOL_ID, class_id: "cls-02", student_id: "std-08", student_name: "Zoya Rehman", roll_no: "02", date: dStr, status: daysAgo === 3 ? ("LATE" as const) : ("PRESENT" as const), remarks: "Morning roll-call", marked_by: "Sir Kamran", synced_at: new Date().toISOString() },
+      { id: `att-hist-12-d${daysAgo}`, school_id: SEED_SCHOOL_ID, class_id: "cls-03", student_id: "std-12", student_name: "Zainab Fatima", roll_no: "01", date: dStr, status: "PRESENT" as const, remarks: "On time (08:02 AM)", marked_by: "Ms. Nida", synced_at: new Date().toISOString() },
+      { id: `att-hist-13-d${daysAgo}`, school_id: SEED_SCHOOL_ID, class_id: "cls-03", student_id: "std-13", student_name: "Ali Raza", roll_no: "02", date: dStr, status: daysAgo === 5 ? ("ABSENT" as const) : ("PRESENT" as const), remarks: "Morning roll-call", marked_by: "Ms. Nida", synced_at: new Date().toISOString() },
+      { id: `att-hist-21-d${daysAgo}`, school_id: SEED_SCHOOL_ID, class_id: "cls-05", student_id: "std-21", student_name: "Rayan Ahmed", roll_no: "01", date: dStr, status: "PRESENT" as const, remarks: "On time (08:07 AM)", marked_by: "Ms. Zainab Qureshi", synced_at: new Date().toISOString() },
+    ];
+  }),
 ];
 
 // Seed Homework
@@ -5195,12 +5207,101 @@ const SEED_FEE_RECORDS: FeeRecord[] = [
     class_name: "Grade 8",
     section: "A",
     parent_whatsapp: "0300-1122334",
-    month: "December",
-    year: 2026,
+    month: new Intl.DateTimeFormat("en-US", { month: "long" }).format(new Date()),
+    year: new Date().getFullYear(),
     amount: 4500,
     status: "UNPAID",
     created_at: new Date().toISOString(),
   },
+  {
+    id: "fee-hist-oct-03",
+    school_id: SEED_SCHOOL_ID,
+    student_id: "std-03",
+    student_name: "Bilal Zubair",
+    roll_no: "03",
+    class_id: "cls-01",
+    class_name: "Grade 8",
+    section: "A",
+    parent_whatsapp: "0345-5544332",
+    month: "October",
+    year: new Date().getFullYear(),
+    amount: 5000,
+    status: "UNPAID",
+    created_at: getPastDateStr(62),
+  },
+  // Coherent Current-Month Fee Vouchers across all remaining 27 active SEED_STUDENTS so Today & Fees reconcile 100%
+  ...SEED_STUDENTS.filter((s) => s.id !== "std-01").map((st, idx): FeeRecord => {
+    const activeMonth = new Intl.DateTimeFormat("en-US", { month: "long" }).format(new Date());
+    const activeYear = new Date().getFullYear();
+    const methods: ("EASYPAISA" | "JAZZCASH" | "BANK_TRANSFER" | "CASH")[] = [
+      "EASYPAISA",
+      "JAZZCASH",
+      "BANK_TRANSFER",
+      "CASH",
+    ];
+    if (st.id === "std-05" || st.id === "std-14") {
+      return {
+        id: `fee-cur-${st.id}`,
+        school_id: SEED_SCHOOL_ID,
+        student_id: st.id,
+        student_name: st.name,
+        roll_no: st.roll_no,
+        class_id: st.class_id,
+        class_name: st.class_name,
+        section: st.section,
+        parent_whatsapp: st.parent_whatsapp,
+        month: activeMonth,
+        year: activeYear,
+        amount: st.monthly_fee ?? 4500,
+        status: "PENDING_VERIFICATION",
+        submitted_method: st.id === "std-05" ? "JAZZCASH" : "EASYPAISA",
+        submitted_reference: st.id === "std-05" ? "JC-9920144" : "EP-7741298",
+        submitted_note: "Receipt uploaded via parent portal",
+        submitted_at: new Date().toISOString(),
+        created_at: new Date().toISOString(),
+      };
+    }
+    const isUnpaid = ["std-03", "std-08", "std-12", "std-19", "std-21", "std-26"].includes(st.id);
+    if (isUnpaid) {
+      return {
+        id: `fee-cur-${st.id}`,
+        school_id: SEED_SCHOOL_ID,
+        student_id: st.id,
+        student_name: st.name,
+        roll_no: st.roll_no,
+        class_id: st.class_id,
+        class_name: st.class_name,
+        section: st.section,
+        parent_whatsapp: st.parent_whatsapp,
+        month: activeMonth,
+        year: activeYear,
+        amount: st.monthly_fee ?? 4500,
+        status: "UNPAID",
+        created_at: new Date().toISOString(),
+      };
+    }
+    const method = methods[idx % methods.length];
+    const paidToday = idx < 3;
+    return {
+      id: `fee-cur-${st.id}`,
+      school_id: SEED_SCHOOL_ID,
+      student_id: st.id,
+      student_name: st.name,
+      roll_no: st.roll_no,
+      class_id: st.class_id,
+      class_name: st.class_name,
+      section: st.section,
+      parent_whatsapp: st.parent_whatsapp,
+      month: activeMonth,
+      year: activeYear,
+      amount: st.monthly_fee ?? 4500,
+      status: "PAID",
+      payment_method: method,
+      transaction_id: method === "CASH" ? undefined : `${method.slice(0, 2)}-${410000 + idx * 137}`,
+      paid_at: paidToday ? new Date().toISOString() : getPastDateStr((idx % 5) + 1),
+      created_at: new Date().toISOString(),
+    };
+  }),
 ];
 
 function dispatchFeesUpdated() {

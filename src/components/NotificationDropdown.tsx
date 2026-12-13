@@ -55,25 +55,25 @@ function getCategoryIcon(category: NotificationCategory) {
     case "FEE":
       return { icon: CreditCard, color: "text-emerald-700 bg-emerald-100 border-emerald-300" };
     case "HOMEWORK":
-      return { icon: BookOpen, color: "text-amber-600 bg-amber-50 border-amber-200" };
+      return { icon: BookOpen, color: "text-amber-700 bg-amber-50 border-amber-200" };
     case "EXAM":
-      return { icon: Award, color: "text-purple-600 bg-purple-50 border-purple-200" };
+      return { icon: Award, color: "text-emerald-800 bg-emerald-50 border-emerald-200" };
     case "STAFF":
-      return { icon: UserCheck, color: "text-blue-600 bg-blue-50 border-blue-200" };
+      return { icon: UserCheck, color: "text-emerald-700 bg-emerald-50 border-emerald-200" };
     case "ADMISSION":
-      return { icon: UserPlus, color: "text-indigo-600 bg-indigo-50 border-indigo-200" };
+      return { icon: UserPlus, color: "text-emerald-700 bg-emerald-50 border-emerald-200" };
     case "ANNOUNCEMENT":
-      return { icon: MessageSquare, color: "text-sky-600 bg-sky-50 border-sky-200" };
+      return { icon: MessageSquare, color: "text-amber-700 bg-amber-50 border-amber-200" };
     case "CHAT":
-      return { icon: MessageCircle, color: "text-teal-600 bg-teal-50 border-teal-200" };
+      return { icon: MessageCircle, color: "text-emerald-700 bg-emerald-50 border-emerald-200" };
     case "TIMETABLE":
-      return { icon: Clock, color: "text-amber-700 bg-amber-100 border-amber-300" };
+      return { icon: Clock, color: "text-amber-700 bg-amber-100 border-amber-200" };
     case "ACCOUNT":
-      return { icon: KeyRound, color: "text-cyan-700 bg-cyan-50 border-cyan-200" };
+      return { icon: KeyRound, color: "text-emerald-800 bg-emerald-50 border-emerald-200" };
     case "TENANT":
-      return { icon: Building2, color: "text-emerald-800 bg-emerald-100 border-emerald-300" };
+      return { icon: Building2, color: "text-emerald-800 bg-emerald-100 border-emerald-200" };
     case "REPORT":
-      return { icon: BookOpen, color: "text-indigo-600 bg-indigo-50 border-indigo-200" };
+      return { icon: BookOpen, color: "text-emerald-700 bg-emerald-50 border-emerald-200" };
     case "SYSTEM":
     default:
       return { icon: ShieldCheck, color: "text-slate-600 bg-slate-100 border-slate-200" };
@@ -197,8 +197,8 @@ export default function NotificationDropdown({ onClose }: NotificationDropdownPr
           onClick={() => setActiveFilter("ALL")}
           className={`px-3.5 py-2 rounded-full text-xs font-bold min-h-[44px] transition-all cursor-pointer ${
             activeFilter === "ALL"
-              ? "bg-slate-900 text-white shadow-2xs"
-              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+              ? "bg-emerald-600 text-white shadow-sm"
+              : "bg-emerald-50/70 text-[#052E2B] hover:bg-emerald-100"
           }`}
         >
           {isRtl ? "تمام" : "All"} ({notifications.length})
@@ -208,8 +208,8 @@ export default function NotificationDropdown({ onClose }: NotificationDropdownPr
           onClick={() => setActiveFilter("UNREAD")}
           className={`px-3.5 py-2 rounded-full text-xs font-bold min-h-[44px] transition-all cursor-pointer ${
             activeFilter === "UNREAD"
-              ? "bg-emerald-600 text-white shadow-2xs"
-              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+              ? "bg-emerald-600 text-white shadow-sm"
+              : "bg-emerald-50/70 text-[#052E2B] hover:bg-emerald-100"
           }`}
         >
           {isRtl ? "غیر پڑھے ہوئے" : "Unread"} ({unreadCount})

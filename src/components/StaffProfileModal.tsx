@@ -37,6 +37,7 @@ import {
   getTodayDateStr,
 } from "@/lib/store";
 import { normalizePakistaniPhone } from "@/lib/whatsapp";
+import { getInitials } from "@/components/principal/ui";
 
 const MONTH_NAMES = [
   "January",
@@ -167,9 +168,9 @@ export default function StaffProfileModal({
 
   return (
     <div className="fixed inset-0 z-[55] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overscroll-contain">
-      <div className="w-full max-w-2xl max-h-[90vh] overflow-hidden bg-white rounded-2xl border border-slate-200 shadow-2xl flex flex-col animate-scaleUp">
-        {/* Modal Top Header with Emerald Gradient Banner */}
-        <div className="relative bg-gradient-to-r from-[#0B3B2E] via-[#0D4838] to-[#082C22] p-5 sm:p-6 text-white flex-shrink-0">
+      <div className="w-full max-w-2xl max-h-[90vh] overflow-hidden bg-white rounded-3xl border border-emerald-100 shadow-2xl flex flex-col animate-scaleUp">
+        {/* Modal Top Header with Deep Emerald Gradient Banner */}
+        <div className="relative bg-gradient-to-r from-[#052E2B] via-[#063A35] to-[#084C43] p-5 sm:p-6 text-white flex-shrink-0">
           <button
             type="button"
             onClick={onClose}
@@ -190,7 +191,7 @@ export default function StaffProfileModal({
                 />
               ) : (
                 <div className="w-16 h-16 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 flex items-center justify-center text-2xl font-extrabold text-emerald-300 shadow-md">
-                  {staff.name.slice(0, 2).toUpperCase()}
+                  {getInitials(staff.name)}
                 </div>
               )}
               <span
@@ -206,7 +207,7 @@ export default function StaffProfileModal({
                 <span
                   className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase ${
                     staff.role === "TEACHER"
-                      ? "bg-blue-400/20 text-blue-200 border border-blue-400/30"
+                      ? "bg-emerald-400/20 text-emerald-100 border border-emerald-400/30"
                       : "bg-amber-400/20 text-amber-200 border border-amber-400/30"
                   }`}
                 >
@@ -366,7 +367,7 @@ export default function StaffProfileModal({
                   {distinctSubjects.map((subj) => (
                     <span
                       key={subj}
-                      className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold"
+                      className="px-2.5 py-0.5 rounded-full bg-[#ECFDF5] text-[#059669] border border-emerald-200 text-xs font-bold"
                     >
                       {subj}
                     </span>

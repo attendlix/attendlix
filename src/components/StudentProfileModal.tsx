@@ -159,21 +159,21 @@ export default function StudentProfileModal({
           label: "Academic Progress",
           labelUr: "تعلیمی کارکردگی",
           icon: BookOpen,
-          color: "text-blue-700 bg-blue-50 border-blue-200",
+          color: "text-[#052E2B] bg-[#ECFDF5] border-emerald-200",
         };
       case "PARTICIPATION":
         return {
           label: "Class Participation",
           labelUr: "کلاس میں شرکت",
           icon: Users,
-          color: "text-emerald-700 bg-emerald-50 border-emerald-200",
+          color: "text-[#059669] bg-[#ECFDF5] border-emerald-200",
         };
       case "BEHAVIOUR":
         return {
           label: "Discipline & Behaviour",
           labelUr: "نظم و ضبط و اخلاق",
           icon: Shield,
-          color: "text-purple-700 bg-purple-50 border-purple-200",
+          color: "text-amber-800 bg-amber-50 border-amber-200",
         };
       case "GENERAL":
       default:
@@ -181,7 +181,7 @@ export default function StudentProfileModal({
           label: "General Note",
           labelUr: "عمومی نوٹ",
           icon: FileText,
-          color: "text-slate-700 bg-slate-50 border-slate-200",
+          color: "text-[#5B6B66] bg-[#F6FAF8] border-emerald-100",
         };
     }
   };
@@ -190,15 +190,15 @@ export default function StudentProfileModal({
   const getRatingMeta = (rating?: StudentReportRating) => {
     switch (rating) {
       case "EXCELLENT":
-        return { label: "Excellent", labelUr: "شاندار", color: "bg-emerald-50 text-emerald-700 border-emerald-300" };
+        return { label: "Excellent", labelUr: "شاندار", color: "bg-[#ECFDF5] text-[#059669] border-emerald-300" };
       case "GOOD":
-        return { label: "Good", labelUr: "بہتر", color: "bg-blue-50 text-blue-700 border-blue-300" };
+        return { label: "Good", labelUr: "بہتر", color: "bg-emerald-50 text-[#052E2B] border-emerald-200" };
       case "NEEDS_ATTENTION":
-        return { label: "Needs Attention", labelUr: "توجہ طلب", color: "bg-amber-50 text-amber-700 border-amber-300" };
+        return { label: "Needs Attention", labelUr: "توجہ طلب", color: "bg-amber-50 text-amber-800 border-amber-300" };
       case "NEEDS_PRACTICE":
-        return { label: "Needs Practice", labelUr: "مشق درکار", color: "bg-purple-50 text-purple-700 border-purple-300" };
+        return { label: "Needs Practice", labelUr: "مشق درکار", color: "bg-amber-50 text-amber-800 border-amber-200" };
       default:
-        return { label: "Note", labelUr: "نوٹ", color: "bg-slate-50 text-slate-700 border-slate-300" };
+        return { label: "Note", labelUr: "نوٹ", color: "bg-[#F6FAF8] text-[#5B6B66] border-emerald-200" };
     }
   };
 
@@ -215,16 +215,18 @@ export default function StudentProfileModal({
       student.id
     );
 
-    // Calculate attendance summary
+    // Calculate attendance summary (strictly factual — never fake 96% when 0 days recorded)
     const totalDaysRecorded = attendance.length;
-    const presentDays = attendance.filter((r) => r.status === "PRESENT").length;
+    const presentDays = attendance.filter(
+      (r) => r.status === "PRESENT" || r.status === "LATE"
+    ).length;
     const absentDays = attendance.filter((r) => r.status === "ABSENT").length;
     const leaveDays = attendance.filter((r) => r.status === "LEAVE").length;
 
     const attendancePercent =
       totalDaysRecorded > 0
         ? Math.round((presentDays / totalDaysRecorded) * 100)
-        : 96;
+        : 0;
 
     // Calculate exam average
     const totalExamMarksPossible = marks.reduce((acc, m) => acc + (m.total_marks || 100), 0);
@@ -232,8 +234,6 @@ export default function StudentProfileModal({
     const examAveragePercent =
       totalExamMarksPossible > 0
         ? Math.round((totalExamMarksObtained / totalExamMarksPossible) * 100)
-        : marks.length > 0
-        ? 88
         : 0;
 
     // Latest fee status
@@ -245,9 +245,9 @@ export default function StudentProfileModal({
       attendanceRecords: attendance,
       stats: {
         attendancePercent,
-        presentDays: totalDaysRecorded > 0 ? presentDays : 24,
-        absentDays: totalDaysRecorded > 0 ? absentDays : 1,
-        leaveDays: totalDaysRecorded > 0 ? leaveDays : 0,
+        presentDays,
+        absentDays,
+        leaveDays,
         examAveragePercent,
         latestFee,
       },
@@ -265,11 +265,9 @@ export default function StudentProfileModal({
 
   return (
     <div className="fixed inset-0 z-[55] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-fadeIn overscroll-contain">
-      <div className="w-full max-w-2xl max-h-[90vh] overflow-hidden bg-white rounded-2xl border border-slate-200 shadow-2xl flex flex-col animate-scaleUp">
-        {/* ========================================================================= */}
-        {/* 1. TOP HEADER BANNER (FOREST EMERALD GRADIENT) */}
-        {/* ========================================================================= */}
-        <div className="relative bg-gradient-to-r from-[#0B3B2E] via-[#0D4838] to-[#082C22] p-5 sm:p-6 text-white flex-shrink-0">
+      <div className="w-full max-w-2xl max-h-[90vh] overflow-hidden bg-white rounded-3xl border border-emerald-100 shadow-2xl flex flex-col animate-scaleUp">
+        {/* Top Header Banner */}
+        <div className="relative bg-gradient-to-r from-[#052E2B] via-[#063A35] to-[#084C43] p-5 sm:p-6 text-white flex-shrink-0">
           <button
             type="button"
             onClick={onClose}
@@ -330,8 +328,8 @@ export default function StudentProfileModal({
                 </span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 text-xs text-emerald-100/80">
-                <div className="flex items-center gap-1.5 font-mono bg-black/20 px-2.5 py-1 rounded-lg border border-white/10">
+              <div className="flex flex-wrap items-center gap-3 text-xs text-emerald-100/85">
+                <div className="flex items-center gap-1.5 tabular-nums bg-white/10 px-3 py-1 rounded-full border border-white/15">
                   <span className="text-emerald-300/70 text-[10px] uppercase font-bold">Student ID:</span>
                   <span className="font-bold text-white">{student.student_id}</span>
                   <button
@@ -546,31 +544,49 @@ export default function StudentProfileModal({
                 </div>
 
                 {/* Card 2: Academic Performance Snapshot */}
-                <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-2xs space-y-2">
-                  <div className="flex items-center justify-between text-slate-500">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                      <Award className="w-4 h-4 text-indigo-600" />
+                <div className="p-4 rounded-2xl bg-white border border-emerald-100 shadow-2xs space-y-2">
+                  <div className="flex items-center justify-between text-[#5B6B66]">
+                    <span className="text-xs font-bold uppercase tracking-wider text-[#5B6B66] flex items-center gap-1.5">
+                      <Award className="w-4 h-4 text-[#059669]" />
                       <span>Academic Standing</span>
                     </span>
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#ECFDF5] text-[#059669] border border-emerald-200 tabular-nums">
                       {examMarks.length} Exam Records
                     </span>
                   </div>
                   <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-extrabold text-indigo-700 tracking-tight">
-                      {stats?.examAveragePercent || 88}%
+                    <span className="text-2xl font-extrabold text-[#052E2B] tracking-tight tabular-nums">
+                      {stats?.examAveragePercent ?? 0}%
                     </span>
-                    <span className="text-xs text-slate-500">Average Score</span>
+                    <span className="text-xs text-[#5B6B66]">Average Score</span>
                   </div>
-                  <div className="flex items-center justify-between pt-1 text-xs text-slate-600 border-t border-slate-100">
+                  <div className="flex items-center justify-between pt-1 text-xs text-[#5B6B66] border-t border-emerald-50">
                     <span>Monthly & Mid-Term Tests</span>
-                    <span className="font-semibold text-emerald-700">Good Standing</span>
+                    <span
+                      className={`font-semibold ${
+                        examMarks.length === 0
+                          ? "text-[#5B6B66]"
+                          : (stats?.examAveragePercent ?? 0) >= 75
+                          ? "text-[#059669]"
+                          : (stats?.examAveragePercent ?? 0) >= 50
+                          ? "text-[#052E2B]"
+                          : "text-amber-700"
+                      }`}
+                    >
+                      {examMarks.length === 0
+                        ? "No exam records"
+                        : (stats?.examAveragePercent ?? 0) >= 75
+                        ? "Good Standing"
+                        : (stats?.examAveragePercent ?? 0) >= 50
+                        ? "Satisfactory"
+                        : "Needs Attention"}
+                    </span>
                   </div>
                 </div>
               </div>
 
               {/* Latest Teacher Remarks Preview Strip */}
-              <div className="p-4 rounded-xl bg-gradient-to-r from-emerald-50/60 to-indigo-50/60 border border-emerald-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="p-4 rounded-2xl bg-[#ECFDF5]/60 border border-emerald-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-1 min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <FileText className="w-4 h-4 text-emerald-700" />
