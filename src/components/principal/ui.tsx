@@ -344,42 +344,44 @@ export function ToastBanner({
   return (
     <AnimatePresence>
       {toast && (
-        <motion.div
-          key={toast.id}
-          initial={prefersReduced ? { opacity: 1 } : { opacity: 0, y: 20, scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.96 }}
-          transition={{ duration: 0.22, ease: EMERALD_EASE }}
-          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[60] max-w-[calc(100vw-2rem)]"
-        >
-          <div className="flex items-center gap-3 px-4 py-2.5 min-h-[44px] rounded-full bg-[#052E2B] text-white shadow-xl border border-emerald-700/60 text-xs sm:text-sm font-medium">
-            <span className="w-6 h-6 rounded-full bg-[#10B981]/20 text-[#10B981] flex items-center justify-center flex-shrink-0">
-              <Check className="w-3.5 h-3.5" />
-            </span>
-            <span className="truncate">{toast.message}</span>
-            {toast.onUndo && (
+        <div className="fixed bottom-20 md:bottom-6 inset-x-3 z-[60] flex justify-center pointer-events-none">
+          <motion.div
+            key={toast.id}
+            initial={prefersReduced ? { opacity: 1 } : { opacity: 0, y: 20, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.96 }}
+            transition={{ duration: 0.22, ease: EMERALD_EASE }}
+            className="pointer-events-auto max-w-full"
+          >
+            <div className="flex items-center gap-2.5 px-3.5 sm:px-4 py-2.5 min-h-[44px] rounded-full bg-[#052E2B] text-white shadow-xl border border-emerald-700/60 text-xs sm:text-sm font-medium max-w-full">
+              <span className="w-6 h-6 rounded-full bg-[#10B981]/20 text-[#10B981] flex items-center justify-center flex-shrink-0">
+                <Check className="w-3.5 h-3.5" />
+              </span>
+              <span className="truncate min-w-0">{toast.message}</span>
+              {toast.onUndo && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    toast.onUndo?.();
+                    onDismiss();
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-1 min-h-[34px] rounded-full bg-[#10B981] hover:bg-[#059669] text-white text-xs font-bold transition-colors cursor-pointer flex-shrink-0"
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                  <span>{toast.undoLabel || "Undo"}</span>
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => {
-                  toast.onUndo?.();
-                  onDismiss();
-                }}
-                className="inline-flex items-center gap-1 px-3 py-1 min-h-[34px] rounded-full bg-[#10B981] hover:bg-[#059669] text-white text-xs font-bold transition-colors cursor-pointer flex-shrink-0"
+                onClick={onDismiss}
+                aria-label="Dismiss notification"
+                className="p-1 text-emerald-200/70 hover:text-white cursor-pointer flex-shrink-0"
               >
-                <Undo2 className="w-3.5 h-3.5" />
-                <span>{toast.undoLabel || "Undo"}</span>
+                <X className="w-4 h-4" />
               </button>
-            )}
-            <button
-              type="button"
-              onClick={onDismiss}
-              aria-label="Dismiss notification"
-              className="p-1 text-emerald-200/70 hover:text-white cursor-pointer flex-shrink-0"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </motion.div>
+            </div>
+          </motion.div>
+        </div>
       )}
     </AnimatePresence>
   );

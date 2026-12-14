@@ -82,9 +82,13 @@ function getCategoryIcon(category: NotificationCategory) {
 
 interface NotificationDropdownProps {
   onClose?: () => void;
+  onSelectNotification?: (notif: AppNotification) => void;
 }
 
-export default function NotificationDropdown({ onClose }: NotificationDropdownProps) {
+export default function NotificationDropdown({
+  onClose,
+  onSelectNotification,
+}: NotificationDropdownProps) {
   const { isRtl } = useLanguage();
   const {
     notifications,
@@ -250,11 +254,21 @@ export default function NotificationDropdown({ onClose }: NotificationDropdownPr
                 onClick={(e) => {
                   e.stopPropagation();
                   if (!notif.read) markRead(notif.id);
+                  if (onSelectNotification) {
+                    onSelectNotification(notif);
+                    setIsBellOpen(false);
+                    onClose?.();
+                  }
                 }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
                     if (!notif.read) markRead(notif.id);
+                    if (onSelectNotification) {
+                      onSelectNotification(notif);
+                      setIsBellOpen(false);
+                      onClose?.();
+                    }
                   }
                 }}
                 className={`p-3 sm:p-3.5 flex items-start gap-3 cursor-pointer transition-colors relative hover:bg-slate-50/80 min-h-[48px] touch-manipulation active:bg-slate-100 focus:outline-none focus:bg-slate-50 ${
