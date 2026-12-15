@@ -498,6 +498,7 @@ export function getUnreadTeacherChatThreads(
   const byStudent = new Map<string, ChatMessage[]>();
   allMsgs.forEach((m) => {
     if (!studentMap.has(m.student_id)) return;
+    if (m.content.includes("[LEAVE / ABSENCE NOTE]")) return;
     const arr = byStudent.get(m.student_id) || [];
     arr.push(m);
     byStudent.set(m.student_id, arr);

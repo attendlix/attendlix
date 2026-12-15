@@ -776,7 +776,7 @@ const SEED_ANNOUNCEMENTS: Announcement[] = [
     id: "ann-01",
     school_id: SEED_SCHOOL_ID,
     title: "Winter Timings Notification",
-    content: "Mohtaram Parents & Staff, School timings from Monday will be 8:30 AM to 1:45 PM due to cold weather.",
+    content: "Mohtaram Parents & Staff, Winter campus timings remain 08:00 AM to 02:00 PM (Assembly 07:45 AM – 08:00 AM). Students are advised to wear warm school sweaters.",
     audience: "ALL",
     priority: "NORMAL",
     whatsapp_fallback_sent: true,
@@ -820,41 +820,59 @@ const SEED_ANNOUNCEMENTS: Announcement[] = [
 
 // Seed Timetables
 const SEED_TIMETABLES: TimetableSlot[] = [
-  // Monday - cls-01 (Grade 8 - A)
+  // Monday - cls-01 (Grade 8 - A) — 08:00 AM to 02:00 PM matching school timings
   { id: "tt-01", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-01", teacher_name: "Ms. Sadia Tariq", day_of_week: "MON", start_time: "08:00", end_time: "08:45", subject: "Mathematics" },
   { id: "tt-02", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-03", teacher_name: "Ms. Nida", day_of_week: "MON", start_time: "08:45", end_time: "09:30", subject: "English" },
   { id: "tt-03", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-02", teacher_name: "Sir Kamran", day_of_week: "MON", start_time: "09:30", end_time: "10:15", subject: "General Science" },
   { id: "tt-04", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-01", teacher_name: "Ms. Sadia Tariq", day_of_week: "MON", start_time: "10:45", end_time: "11:30", subject: "Urdu" },
   { id: "tt-05", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-02", teacher_name: "Sir Kamran", day_of_week: "MON", start_time: "11:30", end_time: "12:15", subject: "Islamiyat" },
+  { id: "tt-05b", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-02", teacher_name: "Sir Kamran", day_of_week: "MON", start_time: "12:15", end_time: "13:00", subject: "Computer Science" },
+  { id: "tt-05c", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-03", teacher_name: "Ms. Nida", day_of_week: "MON", start_time: "13:00", end_time: "14:00", subject: "Pak Studies" },
 
   // Tuesday - cls-01
   { id: "tt-06", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-03", teacher_name: "Ms. Nida", day_of_week: "TUE", start_time: "08:00", end_time: "08:45", subject: "English" },
   { id: "tt-07", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-01", teacher_name: "Ms. Sadia Tariq", day_of_week: "TUE", start_time: "08:45", end_time: "09:30", subject: "Mathematics" },
   { id: "tt-08", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-02", teacher_name: "Sir Kamran", day_of_week: "TUE", start_time: "09:30", end_time: "10:15", subject: "Computer Science" },
   { id: "tt-09", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-01", teacher_name: "Ms. Sadia Tariq", day_of_week: "TUE", start_time: "10:45", end_time: "11:30", subject: "Urdu" },
+  { id: "tt-09b", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-02", teacher_name: "Sir Kamran", day_of_week: "TUE", start_time: "11:30", end_time: "12:15", subject: "General Science" },
+  { id: "tt-09c", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-02", teacher_name: "Sir Kamran", day_of_week: "TUE", start_time: "12:15", end_time: "13:00", subject: "Islamiyat" },
+  { id: "tt-09d", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-03", teacher_name: "Ms. Nida", day_of_week: "TUE", start_time: "13:00", end_time: "14:00", subject: "Library / Reading" },
 
   // Wednesday - cls-01
   { id: "tt-10", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-01", teacher_name: "Ms. Sadia Tariq", day_of_week: "WED", start_time: "08:00", end_time: "08:45", subject: "Mathematics" },
   { id: "tt-11", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-02", teacher_name: "Sir Kamran", day_of_week: "WED", start_time: "08:45", end_time: "09:30", subject: "General Science" },
   { id: "tt-12", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-03", teacher_name: "Ms. Nida", day_of_week: "WED", start_time: "09:30", end_time: "10:15", subject: "English" },
   { id: "tt-13", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-03", teacher_name: "Ms. Nida", day_of_week: "WED", start_time: "10:45", end_time: "11:30", subject: "Pak Studies" },
+  { id: "tt-13b", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-01", teacher_name: "Ms. Sadia Tariq", day_of_week: "WED", start_time: "11:30", end_time: "12:15", subject: "Urdu" },
+  { id: "tt-13c", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-02", teacher_name: "Sir Kamran", day_of_week: "WED", start_time: "12:15", end_time: "13:00", subject: "Computer Science" },
+  { id: "tt-13d", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-02", teacher_name: "Sir Kamran", day_of_week: "WED", start_time: "13:00", end_time: "14:00", subject: "Islamiyat" },
 
   // Thursday - cls-01
   { id: "tt-14", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-02", teacher_name: "Sir Kamran", day_of_week: "THU", start_time: "08:00", end_time: "08:45", subject: "General Science" },
   { id: "tt-15", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-01", teacher_name: "Ms. Sadia Tariq", day_of_week: "THU", start_time: "08:45", end_time: "09:30", subject: "Mathematics" },
   { id: "tt-16", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-01", teacher_name: "Ms. Sadia Tariq", day_of_week: "THU", start_time: "09:30", end_time: "10:15", subject: "Urdu" },
   { id: "tt-17", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-03", teacher_name: "Ms. Nida", day_of_week: "THU", start_time: "10:45", end_time: "11:30", subject: "English" },
+  { id: "tt-17b", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-02", teacher_name: "Sir Kamran", day_of_week: "THU", start_time: "11:30", end_time: "12:15", subject: "Computer Science" },
+  { id: "tt-17c", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-03", teacher_name: "Ms. Nida", day_of_week: "THU", start_time: "12:15", end_time: "13:00", subject: "Pak Studies" },
+  { id: "tt-17d", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-02", teacher_name: "Sir Kamran", day_of_week: "THU", start_time: "13:00", end_time: "14:00", subject: "Islamiyat" },
 
   // Friday - cls-01
   { id: "tt-18", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-01", teacher_name: "Ms. Sadia Tariq", day_of_week: "FRI", start_time: "08:00", end_time: "08:45", subject: "Mathematics" },
   { id: "tt-19", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-03", teacher_name: "Ms. Nida", day_of_week: "FRI", start_time: "08:45", end_time: "09:30", subject: "English" },
   { id: "tt-20", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-02", teacher_name: "Sir Kamran", day_of_week: "FRI", start_time: "09:30", end_time: "10:15", subject: "Islamiyat" },
   { id: "tt-21", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-01", teacher_name: "Ms. Sadia Tariq", day_of_week: "FRI", start_time: "10:45", end_time: "11:30", subject: "Urdu" },
+  { id: "tt-21b", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-02", teacher_name: "Sir Kamran", day_of_week: "FRI", start_time: "11:30", end_time: "12:15", subject: "General Science" },
+  { id: "tt-21c", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-03", teacher_name: "Ms. Nida", day_of_week: "FRI", start_time: "12:15", end_time: "13:00", subject: "Pak Studies" },
+  { id: "tt-21d", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-03", teacher_name: "Ms. Nida", day_of_week: "FRI", start_time: "13:00", end_time: "14:00", subject: "Library / Reading" },
 
   // Saturday - cls-01
   { id: "tt-22", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-02", teacher_name: "Sir Kamran", day_of_week: "SAT", start_time: "08:00", end_time: "08:45", subject: "Computer Science" },
   { id: "tt-23", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-01", teacher_name: "Ms. Sadia Tariq", day_of_week: "SAT", start_time: "08:45", end_time: "09:30", subject: "Mathematics" },
   { id: "tt-24", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-03", teacher_name: "Ms. Nida", day_of_week: "SAT", start_time: "09:30", end_time: "10:15", subject: "Library / Reading" },
+  { id: "tt-24b", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-01", teacher_name: "Ms. Sadia Tariq", day_of_week: "SAT", start_time: "10:45", end_time: "11:30", subject: "Urdu" },
+  { id: "tt-24c", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-02", teacher_name: "Sir Kamran", day_of_week: "SAT", start_time: "11:30", end_time: "12:15", subject: "General Science" },
+  { id: "tt-24d", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-03", teacher_name: "Ms. Nida", day_of_week: "SAT", start_time: "12:15", end_time: "13:00", subject: "English" },
+  { id: "tt-24e", school_id: SEED_SCHOOL_ID, class_id: "cls-01", class_name: "Grade 8", section: "A", teacher_id: "usr-teacher-02", teacher_name: "Sir Kamran", day_of_week: "SAT", start_time: "13:00", end_time: "14:00", subject: "Islamiyat" },
 
   // cls-02 (Grade 8 - B)
   { id: "tt-25", school_id: SEED_SCHOOL_ID, class_id: "cls-02", class_name: "Grade 8", section: "B", teacher_id: "usr-teacher-02", teacher_name: "Sir Kamran", day_of_week: "MON", start_time: "08:00", end_time: "08:45", subject: "General Science" },
@@ -898,6 +916,24 @@ export function getTodayDateStr(): string {
 export function getPastDateStr(daysAgo: number): string {
   const d = new Date();
   d.setDate(d.getDate() - daysAgo);
+  return formatLocalYyyyMmDd(d);
+}
+
+export function getTomorrowDateStr(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return formatLocalYyyyMmDd(d);
+}
+
+export function getPastSchoolDayStr(schoolDaysAgo: number): string {
+  const d = new Date();
+  let remaining = Math.max(0, schoolDaysAgo);
+  while (remaining > 0) {
+    d.setDate(d.getDate() - 1);
+    if (d.getDay() !== 0) {
+      remaining -= 1;
+    }
+  }
   return formatLocalYyyyMmDd(d);
 }
 
@@ -1608,8 +1644,8 @@ const SEED_NOTIFICATIONS: AppNotification[] = [
     target_role: "PRINCIPAL",
     title: "Tuition Fee Received",
     title_ur: "ٹیوشن فیس موصول ہوئی",
-    message: "PKR 4,500 received for Muhammad Ahmed (Roll #01) via JazzCash.",
-    message_ur: "محمد احمد (رول #01) کی 4,500 روپے فیس جاز کیش کے ذریعے وصول ہوئی۔",
+    message: "PKR 4,500 received for Hamza Naveed (Roll #01) via Easypaisa.",
+    message_ur: "حمزہ نوید (رول #01) کی 4,500 روپے فیس ایزی پیسہ کے ذریعے وصول ہوئی۔",
     type: "SUCCESS",
     category: "FEE",
     read: false,
@@ -1675,8 +1711,8 @@ const SEED_NOTIFICATIONS: AppNotification[] = [
     target_role: "STUDENT_PARENT",
     title: "Today's Attendance Marked",
     title_ur: "آج کی حاضری درج",
-    message: "Muhammad Ahmed was marked PRESENT at 07:50 AM with on-time arrival.",
-    message_ur: "محمد احمد کی آج کی حاضری حاضر درج کر دی گئی ہے۔",
+    message: "Hamza Naveed was marked PRESENT at 08:05 AM with on-time arrival.",
+    message_ur: "حمزہ نوید کی آج کی حاضری صبح 08:05 بجے حاضر درج کر دی گئی ہے۔",
     type: "SUCCESS",
     category: "ATTENDANCE",
     read: false,
@@ -1688,8 +1724,8 @@ const SEED_NOTIFICATIONS: AppNotification[] = [
     target_role: "STUDENT_PARENT",
     title: "New Homework Assigned",
     title_ur: "نیا ہوم ورک دیا گیا",
-    message: "Mathematics: Complete Exercise 4.2 Questions 1-5 by tomorrow.",
-    message_ur: "ریاضی: مشق 4.2 کے سوالات 1 تا 5 کل تک مکمل کریں۔",
+    message: "Mathematics: Complete Exercise 4.2 Questions 1–6 (due today).",
+    message_ur: "ریاضی: مشق 4.2 کے سوالات 1 تا 6 آج مکمل کریں۔",
     type: "INFO",
     category: "HOMEWORK",
     read: false,
@@ -1701,8 +1737,8 @@ const SEED_NOTIFICATIONS: AppNotification[] = [
     target_role: "STUDENT_PARENT",
     title: "November Fee Receipt Generated",
     title_ur: "نومبر فیس رسید تیار ہے",
-    message: "Tuition Fee of PKR 4,500 has been verified as PAID. Download receipt anytime.",
-    message_ur: "4,500 روپے فیس ادا شدہ تصدیق ہو چکی ہے۔ رسید ڈاؤنلوڈ کریں۔",
+    message: "Hamza Naveed's November Tuition Fee of PKR 4,500 has been verified as PAID.",
+    message_ur: "حمزہ نوید کی نومبر کی 4,500 روپے فیس ادا شدہ تصدیق ہو چکی ہے۔",
     type: "SUCCESS",
     category: "FEE",
     read: true,
@@ -3928,18 +3964,18 @@ export const SEED_ATTENDANCE: AttendanceRecord[] = [
   { id: "att-cls05-today-23", school_id: SEED_SCHOOL_ID, class_id: "cls-05", student_id: "std-23", student_name: "Musa Bilal", roll_no: "03", date: getTodayDateStr(), status: "ABSENT", remarks: "No advance notice received", marked_by: "Ms. Zainab Qureshi", synced_at: new Date().toISOString() },
   { id: "att-cls05-today-24", school_id: SEED_SCHOOL_ID, class_id: "cls-05", student_id: "std-24", student_name: "Meerab Shah", roll_no: "04", date: getTodayDateStr(), status: "PRESENT", remarks: "On time (08:05 AM)", marked_by: "Ms. Zainab Qureshi", synced_at: new Date().toISOString() },
   // Note: cls-04 (Matric Part 2) & cls-06 (Grade 5 - A) intentionally have NO records today for Principal Pending Roll-Calls!
-  // Coherent recent school-day history (daysAgo 1,2,3,5,6; skipping 4 so one day shows "No record" state)
-  ...[1, 2, 3, 5, 6].flatMap((daysAgo) => {
-    const dStr = getPastDateStr(daysAgo);
+  // Coherent recent Mon–Sat school-day history (skips Sundays, no missing school days)
+  ...[1, 2, 3, 4, 5, 6].flatMap((schoolDaysAgo) => {
+    const dStr = getPastSchoolDayStr(schoolDaysAgo);
     return [
-      { id: `att-hist-01-d${daysAgo}`, school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-01", student_name: "Hamza Naveed", roll_no: "01", date: dStr, status: "PRESENT" as const, remarks: "On time (08:04 AM)", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
-      { id: `att-hist-02-d${daysAgo}`, school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-02", student_name: "Ayesha Noor", roll_no: "02", date: dStr, status: "PRESENT" as const, remarks: "On time (08:06 AM)", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
-      { id: `att-hist-03-d${daysAgo}`, school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-03", student_name: "Bilal Zubair", roll_no: "03", date: dStr, status: daysAgo === 2 ? ("ABSENT" as const) : ("PRESENT" as const), remarks: daysAgo === 2 ? "Absent" : "On time", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
-      { id: `att-hist-07-d${daysAgo}`, school_id: SEED_SCHOOL_ID, class_id: "cls-02", student_id: "std-07", student_name: "Saad Farooq", roll_no: "01", date: dStr, status: "PRESENT" as const, remarks: "On time (08:05 AM)", marked_by: "Sir Kamran", synced_at: new Date().toISOString() },
-      { id: `att-hist-08-d${daysAgo}`, school_id: SEED_SCHOOL_ID, class_id: "cls-02", student_id: "std-08", student_name: "Zoya Rehman", roll_no: "02", date: dStr, status: daysAgo === 3 ? ("LATE" as const) : ("PRESENT" as const), remarks: "Morning roll-call", marked_by: "Sir Kamran", synced_at: new Date().toISOString() },
-      { id: `att-hist-12-d${daysAgo}`, school_id: SEED_SCHOOL_ID, class_id: "cls-03", student_id: "std-12", student_name: "Zainab Fatima", roll_no: "01", date: dStr, status: "PRESENT" as const, remarks: "On time (08:02 AM)", marked_by: "Ms. Nida", synced_at: new Date().toISOString() },
-      { id: `att-hist-13-d${daysAgo}`, school_id: SEED_SCHOOL_ID, class_id: "cls-03", student_id: "std-13", student_name: "Ali Raza", roll_no: "02", date: dStr, status: daysAgo === 5 ? ("ABSENT" as const) : ("PRESENT" as const), remarks: "Morning roll-call", marked_by: "Ms. Nida", synced_at: new Date().toISOString() },
-      { id: `att-hist-21-d${daysAgo}`, school_id: SEED_SCHOOL_ID, class_id: "cls-05", student_id: "std-21", student_name: "Rayan Ahmed", roll_no: "01", date: dStr, status: "PRESENT" as const, remarks: "On time (08:07 AM)", marked_by: "Ms. Zainab Qureshi", synced_at: new Date().toISOString() },
+      { id: `att-hist-01-d${schoolDaysAgo}`, school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-01", student_name: "Hamza Naveed", roll_no: "01", date: dStr, status: "PRESENT" as const, remarks: "On time (08:04 AM)", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
+      { id: `att-hist-02-d${schoolDaysAgo}`, school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-02", student_name: "Ayesha Noor", roll_no: "02", date: dStr, status: "PRESENT" as const, remarks: "On time (08:06 AM)", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
+      { id: `att-hist-03-d${schoolDaysAgo}`, school_id: SEED_SCHOOL_ID, class_id: "cls-01", student_id: "std-03", student_name: "Bilal Zubair", roll_no: "03", date: dStr, status: schoolDaysAgo === 2 ? ("ABSENT" as const) : ("PRESENT" as const), remarks: schoolDaysAgo === 2 ? "Absent" : "On time", marked_by: "Ms. Sadia Tariq", synced_at: new Date().toISOString() },
+      { id: `att-hist-07-d${schoolDaysAgo}`, school_id: SEED_SCHOOL_ID, class_id: "cls-02", student_id: "std-07", student_name: "Saad Farooq", roll_no: "01", date: dStr, status: "PRESENT" as const, remarks: "On time (08:05 AM)", marked_by: "Sir Kamran", synced_at: new Date().toISOString() },
+      { id: `att-hist-08-d${schoolDaysAgo}`, school_id: SEED_SCHOOL_ID, class_id: "cls-02", student_id: "std-08", student_name: "Zoya Rehman", roll_no: "02", date: dStr, status: schoolDaysAgo === 3 ? ("LATE" as const) : ("PRESENT" as const), remarks: "Morning roll-call", marked_by: "Sir Kamran", synced_at: new Date().toISOString() },
+      { id: `att-hist-12-d${schoolDaysAgo}`, school_id: SEED_SCHOOL_ID, class_id: "cls-03", student_id: "std-12", student_name: "Zainab Fatima", roll_no: "01", date: dStr, status: "PRESENT" as const, remarks: "On time (08:02 AM)", marked_by: "Ms. Nida", synced_at: new Date().toISOString() },
+      { id: `att-hist-13-d${schoolDaysAgo}`, school_id: SEED_SCHOOL_ID, class_id: "cls-03", student_id: "std-13", student_name: "Ali Raza", roll_no: "02", date: dStr, status: schoolDaysAgo === 5 ? ("ABSENT" as const) : ("PRESENT" as const), remarks: "Morning roll-call", marked_by: "Ms. Nida", synced_at: new Date().toISOString() },
+      { id: `att-hist-21-d${schoolDaysAgo}`, school_id: SEED_SCHOOL_ID, class_id: "cls-05", student_id: "std-21", student_name: "Rayan Ahmed", roll_no: "01", date: dStr, status: "PRESENT" as const, remarks: "On time (08:07 AM)", marked_by: "Ms. Zainab Qureshi", synced_at: new Date().toISOString() },
     ];
   }),
 ];
@@ -3965,7 +4001,7 @@ const SEED_HOMEWORK: Homework[] = [
     title: "سبق 'قائد اعظم رحمتہ اللہ علیہ' کے سوالات",
     description: "کتاب کے صفحہ نمبر 45 پر دیے گئے سوال نمبر 1 تا 4 کے جوابات تحریر کریں۔",
     assigned_date: getTodayDateStr(),
-    due_date: getTodayDateStr(),
+    due_date: getTomorrowDateStr(),
     created_at: new Date().toISOString(),
   },
   {
@@ -6299,6 +6335,16 @@ export function buildDefaultSchoolPeriods(school_id: string): SchoolPeriod[] {
       start_time: "12:15",
       end_time: "13:00",
       order: 8,
+    },
+    {
+      id: `prd-${prefix}-7`,
+      school_id,
+      label: "Period 7",
+      label_ur: "پیریڈ 7",
+      type: "TEACHING",
+      start_time: "13:00",
+      end_time: "14:00",
+      order: 9,
     },
   ];
 }

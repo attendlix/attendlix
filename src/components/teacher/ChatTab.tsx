@@ -111,18 +111,24 @@ export default function ChatTab({
     });
   }, [classStudents]);
 
-  // Load thread messages
+  // Load thread messages (excluding private [LEAVE / ABSENCE NOTE] records from chat feed)
   useEffect(() => {
     if (!selectedStudent) {
       setMessages([]);
       return;
     }
-    setMessages(getStudentMessages(user.school_id, selectedStudent.id));
+    setMessages(
+      getStudentMessages(user.school_id, selectedStudent.id).filter(
+        (m) => !m.content.includes("[LEAVE / ABSENCE NOTE]")
+      )
+    );
   }, [selectedStudent, user.school_id]);
 
-  // Latest preview per student
+  // Latest preview per student (excluding private [LEAVE / ABSENCE NOTE] records)
   const latestMsgByStudent = useMemo(() => {
-    const all = getAllTeacherMessages(user.school_id);
+    const all = getAllTeacherMessages(user.school_id).filter(
+      (m) => !m.content.includes("[LEAVE / ABSENCE NOTE]")
+    );
     const map = new Map<string, ChatMessage>();
     all.forEach((m) => {
       const existing = map.get(m.student_id);
@@ -177,7 +183,11 @@ export default function ChatTab({
     });
 
     setDraftText("");
-    setMessages(getStudentMessages(user.school_id, selectedStudent.id));
+    setMessages(
+      getStudentMessages(user.school_id, selectedStudent.id).filter(
+        (m) => !m.content.includes("[LEAVE / ABSENCE NOTE]")
+      )
+    );
     onMarkThreadRead(selectedStudent.id);
     onMessageSent();
     onShowToast(isRtl ? "پیغام بھیج دیا گیا ✓" : "Message sent ✓");
@@ -304,7 +314,6 @@ export default function ChatTab({
                     const isActive = selectedStudent?.id === st.id;
                     const unread = unreadCountMap.get(st.id) || 0;
                     const latest = latestMsgByStudent.get(st.id);
-                    const leave = studentLeaveMap[st.id];
 
                     return (
                       <button
@@ -334,11 +343,7 @@ export default function ChatTab({
                             )}
                           </div>
                           <p className="text-xs text-[#5B6B66] truncate mt-0.5">
-                            {leave
-                              ? isRtl
-                                ? `رخصت نوٹ (${leave.date})`
-                                : `Leave Note (${leave.date})`
-                              : latest
+                            {latest
                               ? latest.content.replace("[LEAVE / ABSENCE NOTE]", "").trim()
                               : `Roll #${st.roll_no} • ${st.parent_whatsapp}`}
                           </p>
