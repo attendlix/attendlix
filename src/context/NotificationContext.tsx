@@ -74,7 +74,11 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
 
   const refreshNotifications = useCallback(() => {
     if (typeof window === "undefined") return;
-    const user = activeUser || getCurrentUser();
+    const storedUser = getCurrentUser();
+    const user =
+      storedUser && activeUser && storedUser.id === activeUser.id
+        ? activeUser
+        : storedUser || activeUser;
     const list = getNotifications(user?.school_id, user?.role, user?.id);
     setNotifications(list);
   }, [activeUser]);
@@ -84,6 +88,15 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
 
     const handleUpdate = () => {
       refreshNotifications();
+    };
+
+    const handleAuthChanged = () => {
+      const nextUser = getCurrentUser();
+      setActiveUser(nextUser);
+      setIsBellOpen(false);
+      setToasts([]);
+      const list = getNotifications(nextUser?.school_id, nextUser?.role, nextUser?.id);
+      setNotifications(list);
     };
 
     const handleNewNotif = (e: any) => {
@@ -101,11 +114,13 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
 
     window.addEventListener("attendlix:notification", handleNewNotif);
     window.addEventListener("attendlix:notification-updated", handleUpdate);
+    window.addEventListener("attendlix:auth-changed", handleAuthChanged);
     window.addEventListener("storage", handleUpdate);
 
     return () => {
       window.removeEventListener("attendlix:notification", handleNewNotif);
       window.removeEventListener("attendlix:notification-updated", handleUpdate);
+      window.removeEventListener("attendlix:auth-changed", handleAuthChanged);
       window.removeEventListener("storage", handleUpdate);
     };
   }, [refreshNotifications, isRtl]);

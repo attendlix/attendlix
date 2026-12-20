@@ -274,9 +274,21 @@ export default function StudentDashboardRoute() {
 
     syncReadItemIdsFromSupabase(user.school_id, readerId, "ANNOUNCEMENT").then((merged) => {
       setReadAnnouncementIds(merged);
+      const readSet = new Set(merged);
+      const curNotices = getAnnouncementsForAudience(user.school_id, "STUDENT_PARENT");
+      if (curNotices.length > 0 && curNotices.every((a) => readSet.has(a.id))) {
+        markNotificationCategoryAsRead(user.school_id, user.role, user.id, "ANNOUNCEMENT");
+      }
     });
     syncReadItemIdsFromSupabase(user.school_id, readerId, "REMARK").then((merged) => {
       setReadRemarkIds(merged);
+      const readSet = new Set(merged);
+      if (student) {
+        const curRemarks = getStudentReports(user.school_id, student.id);
+        if (curRemarks.length > 0 && curRemarks.every((r) => readSet.has(r.id))) {
+          markNotificationCategoryAsRead(user.school_id, user.role, user.id, "REPORT");
+        }
+      }
     });
 
     const safeHydrate = () => {

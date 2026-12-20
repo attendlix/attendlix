@@ -183,7 +183,7 @@ export default function LoginPage() {
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? (isRtl ? "پاس ورڈ چھپائیں" : "Hide password") : (isRtl ? "پاس ورڈ دکھائیں" : "Show password")}
-                  className="absolute inset-y-0 end-0 px-3 flex items-center justify-center text-slate-500 hover:text-slate-800 min-h-[44px] min-w-[44px] cursor-pointer"
+                  className="absolute inset-y-0 end-0 z-10 px-3 flex items-center justify-center text-slate-500 hover:text-slate-800 min-h-[44px] min-w-[44px] cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>

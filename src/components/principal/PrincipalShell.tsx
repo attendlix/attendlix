@@ -93,8 +93,12 @@ export default function PrincipalShell({
   children,
 }: PrincipalShellProps) {
   const { lang, setLang, isRtl } = useLanguage();
-  const { unreadCount, isBellOpen, setIsBellOpen } = useNotifications();
+  const { unreadCount, isBellOpen, setIsBellOpen, setUserContext } = useNotifications();
   const prefersReduced = useReducedMotion();
+
+  useEffect(() => {
+    setUserContext(user);
+  }, [user, setUserContext]);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);

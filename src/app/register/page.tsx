@@ -180,7 +180,7 @@ You can log in and begin managing classes, admissions, attendance, and fee colle
         </p>
       </div>
 
-      <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-xl px-1 sm:px-0">
+      <div className="mt-6 w-full mx-auto max-w-xl px-1 sm:px-0">
         <div className="bg-white py-6 sm:py-8 px-4 sm:px-10 shadow-sm rounded-2xl border border-slate-200/80">
           {error && (
             <div className="mb-6 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
@@ -318,7 +318,7 @@ You can log in and begin managing classes, admissions, attendance, and fee colle
                       {isRtl ? "پرنسپل پاس ورڈ" : "Set Principal Password"}
                     </label>
                     <div className="flex gap-1.5">
-                      <div className="relative flex-1">
+                      <div className="relative flex-1 min-w-0">
                         <input
                           type={showPassword ? "text" : "password"}
                           required
@@ -330,7 +330,7 @@ You can log in and begin managing classes, admissions, attendance, and fee colle
                           type="button"
                           onClick={() => setShowPassword((prev) => !prev)}
                           aria-label={showPassword ? "Hide password" : "Show password"}
-                          className="absolute inset-y-0 end-0 px-2.5 flex items-center justify-center text-emerald-700 hover:text-emerald-950 min-h-[44px] min-w-[44px] cursor-pointer"
+                          className="absolute inset-y-0 end-0 z-10 px-2.5 flex items-center justify-center text-emerald-700 hover:text-emerald-950 min-h-[44px] min-w-[44px] cursor-pointer"
                         >
                           {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                         </button>

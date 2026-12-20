@@ -47,6 +47,15 @@ const KEY_NOTIFICATIONS = "attendlix_notifications";
 const KEY_STUDENT_REPORTS = "attendlix_student_reports";
 const KEY_DELETED_SEED_IDS = "attendlix_deleted_seed_ids";
 const KEY_READ_RECEIPTS = "attendlix_item_read_receipts";
+const KEY_P0_STORE_VERSION = "attendlix_p0_store_v1";
+const CURRENT_P0_STORE_VERSION = "2026-12-20-p0-2";
+const LEGACY_QA_JUNK_IDS = new Set([
+  "ann-i4hi6b6",
+  "msg-yfufzvm",
+  "msg-0j4zox3",
+  "msg-yvgd717",
+  "799e42c7-61da-4d7c-a09c-7df8188caadd",
+]);
 
 // Default Seed Schools
 const SEED_SCHOOL_ID = "school-beacon-001";
@@ -1887,6 +1896,62 @@ function markSeedIdsDeleted(ids: string[]): void {
 // Ensure initial seed data exists
 export function initializeStore() {
   if (typeof window === "undefined") return;
+
+  // One-time P0 migration for returning browsers with stale pre-fix localStorage
+  if (window.localStorage.getItem(KEY_P0_STORE_VERSION) !== CURRENT_P0_STORE_VERSION) {
+    markSeedIdsDeleted(Array.from(LEGACY_QA_JUNK_IDS));
+
+    if (window.localStorage.getItem(KEY_ANNOUNCEMENTS)) {
+      const curAnns = getStorage<Announcement[]>(KEY_ANNOUNCEMENTS, []);
+      setStorage(
+        KEY_ANNOUNCEMENTS,
+        curAnns.filter(
+          (a) =>
+            !LEGACY_QA_JUNK_IDS.has(a.id) &&
+            a.title?.trim().toLowerCase() !== "effe" &&
+            a.content?.trim().toLowerCase() !== "efefe"
+        )
+      );
+    }
+
+    if (window.localStorage.getItem(KEY_FEE_RECORDS)) {
+      const seedFeeMap = new Map(SEED_FEE_RECORDS.map((sf) => [sf.id, sf]));
+      const curFees = getStorage<FeeRecord[]>(KEY_FEE_RECORDS, []);
+      const cleanedFees = curFees
+        .filter(
+          (f) =>
+            !LEGACY_QA_JUNK_IDS.has(f.id) &&
+            !(f.student_id === "std-01" && f.transaction_id === "VER-670224")
+        )
+        .map((f) => seedFeeMap.get(f.id) || f);
+      seedFeeMap.forEach((sf, id) => {
+        if (!cleanedFees.some((f) => f.id === id)) cleanedFees.push(sf);
+      });
+      setStorage(KEY_FEE_RECORDS, dedupeFeeRecords(cleanedFees));
+    }
+
+    if (window.localStorage.getItem(KEY_NOTIFICATIONS)) {
+      const seedNotifMap = new Map(SEED_NOTIFICATIONS.map((sn) => [sn.id, sn]));
+      const curNotifs = getStorage<AppNotification[]>(KEY_NOTIFICATIONS, []);
+      const cutoffTs = Date.parse("2026-12-20T14:55:00Z");
+      const cleanedNotifs = curNotifs
+        .filter((n) => {
+          if (LEGACY_QA_JUNK_IDS.has(n.id)) return false;
+          if (n.id.startsWith("notif-mx") && new Date(n.created_at).getTime() < cutoffTs) {
+            return false;
+          }
+          return true;
+        })
+        .map((n) => seedNotifMap.get(n.id) || n);
+      seedNotifMap.forEach((sn, id) => {
+        if (!cleanedNotifs.some((n) => n.id === id)) cleanedNotifs.push(sn);
+      });
+      setStorage(KEY_NOTIFICATIONS, cleanedNotifs);
+    }
+
+    window.localStorage.setItem(KEY_P0_STORE_VERSION, CURRENT_P0_STORE_VERSION);
+  }
+
   const deletedIds = getDeletedSeedIds();
 
   if (!window.localStorage.getItem(KEY_SCHOOLS)) {
@@ -2091,11 +2156,13 @@ export function getCurrentUser(): User | null {
 
 export function setCurrentUser(user: User | null): void {
   setStorage(KEY_CURRENT_USER, user);
+  dispatchStoreEvent("attendlix:auth-changed", user);
 }
 
 export function logout(): void {
   if (typeof window !== "undefined") {
     window.localStorage.removeItem(KEY_CURRENT_USER);
+    dispatchStoreEvent("attendlix:auth-changed", null);
   }
 }
 
@@ -5567,10 +5634,32 @@ export function getFeeRecords(
   return records;
 }
 
+const FEE_MONTH_INDEX: Record<string, number> = {
+  january: 0,
+  february: 1,
+  march: 2,
+  april: 3,
+  may: 4,
+  june: 5,
+  july: 6,
+  august: 7,
+  september: 8,
+  october: 9,
+  november: 10,
+  december: 11,
+};
+
 export function getStudentFeeRecords(school_id: string, student_id: string): FeeRecord[] {
   initializeStore();
   const all = getFeeRecords(school_id);
-  return all.filter((r) => r.student_id === student_id);
+  return all
+    .filter((r) => r.student_id === student_id)
+    .sort((a, b) => {
+      if ((b.year || 0) !== (a.year || 0)) return (b.year || 0) - (a.year || 0);
+      const bm = FEE_MONTH_INDEX[(b.month || "").trim().toLowerCase()] ?? -1;
+      const am = FEE_MONTH_INDEX[(a.month || "").trim().toLowerCase()] ?? -1;
+      return bm - am;
+    });
 }
 
 export function getPendingFeeVerifications(school_id: string): FeeRecord[] {
@@ -8184,7 +8273,9 @@ function mergeRowsForTenant<T extends { id: string }>(
   compositeKey?: (item: T) => string
 ): boolean {
   const existing = getStorage<T[]>(storageKey, fallbackSeed);
-  const remoteValid = remoteRows.filter((r) => r && r.id && !deletedSet.has(r.id));
+  const remoteValid = remoteRows.filter(
+    (r) => r && r.id && !deletedSet.has(r.id) && !LEGACY_QA_JUNK_IDS.has(r.id)
+  );
   if (remoteValid.length === 0) return false;
 
   const mergedOther = existing.filter((item) => getTenant(item) !== schoolId);

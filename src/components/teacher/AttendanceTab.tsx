@@ -674,8 +674,10 @@ export default function AttendanceTab({
                             )}
                           </div>
                           {leaveNote && (
-                            <p className="text-xs text-amber-800 mt-1">
-                              {isRtl ? `رخصت نوٹ: ${leaveNote.date}` : `Parent Leave Note: ${leaveNote.date}`}
+                            <p className="text-xs text-amber-800 mt-1 break-words">
+                              {isRtl
+                                ? `رخصت نوٹ (${leaveNote.date}): ${leaveNote.noteText}`
+                                : `Parent Leave Note (${leaveNote.date}): ${leaveNote.noteText}`}
                             </p>
                           )}
                         </button>
