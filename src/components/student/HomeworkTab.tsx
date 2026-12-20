@@ -158,8 +158,8 @@ export default function HomeworkTab({
         titleEn: "Due Tomorrow",
         titleUr: "کل جمع کرانا ہے",
         pillClass: "bg-[#ECFDF5] border-emerald-200 text-[#059669]",
-        pillEn: "Tomorrow",
-        pillUr: "کل",
+        pillEn: "Due tomorrow",
+        pillUr: "کل آخری تاریخ",
       },
       {
         key: "OVERDUE",

@@ -559,7 +559,11 @@ export default function TodayTab({
             <div className="space-y-2">
               {tonightHomework.map((hw) => {
                 const done = completedHwIds.includes(hw.id);
-                const bucket = classifyParentHomework(hw, completedHwIds, todayStr, tomorrowStr);
+                const due = (hw.due_date || hw.assigned_date || hw.created_at.slice(0, 10)).slice(
+                  0,
+                  10
+                );
+                const isDueToday = due <= todayStr;
                 return (
                   <button
                     key={hw.id}
@@ -590,7 +594,7 @@ export default function TodayTab({
                         {translateSubject(hw.subject, isRtl)} — {hw.title}
                       </p>
                       <p className="text-xs text-[#5B6B66]">
-                        {bucket === "DUE_TODAY"
+                        {isDueToday
                           ? isRtl
                             ? "آج آخری تاریخ"
                             : "Due today"

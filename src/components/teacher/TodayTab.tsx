@@ -209,7 +209,7 @@ export default function TodayTab({
 
   // Homework highlighted for Today: Due today/tomorrow + Overdue (capped cleanly at 4)
   const urgentHomeworkItems = useMemo(() => {
-    const combined = [...overdueHomework, ...dueSoonHomework];
+    const combined = [...dueSoonHomework, ...overdueHomework];
     return combined.slice(0, 4);
   }, [overdueHomework, dueSoonHomework]);
 
