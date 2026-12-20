@@ -180,14 +180,13 @@ export default function ChatTab({
       type: "INFO",
       category: "CHAT",
       target_role: "TEACHER",
+      target_user_id: user.id,
+      initialRead: true,
+      showToast: false,
     });
 
     setDraftText("");
-    setMessages(
-      getStudentMessages(user.school_id, selectedStudent.id).filter(
-        (m) => !m.content.includes("[LEAVE / ABSENCE NOTE]")
-      )
-    );
+    setMessages(getStudentMessages(user.school_id, selectedStudent.id));
     onMarkThreadRead(selectedStudent.id);
     onMessageSent();
     onShowToast(isRtl ? "پیغام بھیج دیا گیا ✓" : "Message sent ✓");
@@ -344,7 +343,7 @@ export default function ChatTab({
                           </div>
                           <p className="text-xs text-[#5B6B66] truncate mt-0.5">
                             {latest
-                              ? latest.content.replace("[LEAVE / ABSENCE NOTE]", "").trim()
+                              ? latest.content.trim()
                               : `Roll #${st.roll_no} • ${st.parent_whatsapp}`}
                           </p>
                         </div>
@@ -419,7 +418,6 @@ export default function ChatTab({
                     ) : (
                       messages.map((m) => {
                         const isTeacher = m.sender_role === "TEACHER";
-                        const isLeave = m.content.includes("[LEAVE / ABSENCE NOTE]");
                         return (
                           <div
                             key={m.id}
@@ -429,18 +427,11 @@ export default function ChatTab({
                               className={`max-w-[85%] sm:max-w-[75%] rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-2xs ${
                                 isTeacher
                                   ? "bg-[#059669] text-white rounded-ee-xs"
-                                  : isLeave
-                                  ? "bg-amber-50 border border-amber-200 text-amber-950 rounded-es-xs"
                                   : "bg-white border border-emerald-100 text-[#052E2B] rounded-es-xs"
                               }`}
                             >
-                              {isLeave && (
-                                <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-800 mb-1">
-                                  {isRtl ? "والدین کی طرف سے رخصت نوٹ" : "Parent Leave Note"}
-                                </p>
-                              )}
                               <p className="whitespace-pre-line break-words">
-                                {m.content.replace("[LEAVE / ABSENCE NOTE]", "").trim()}
+                                {m.content.trim()}
                               </p>
                               <p
                                 className={`text-[11px] mt-1 ${

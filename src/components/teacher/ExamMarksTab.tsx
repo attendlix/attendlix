@@ -319,6 +319,9 @@ export default function ExamMarksTab({
       type: "SUCCESS",
       category: "EXAM",
       target_role: "TEACHER",
+      target_user_id: user.id,
+      initialRead: true,
+      showToast: false,
     });
 
     const msg = isOnline

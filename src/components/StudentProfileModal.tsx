@@ -42,6 +42,7 @@ import {
   getStudentReports,
   addStudentReport,
   getCurrentUser,
+  getParentUserIdForStudent,
 } from "@/lib/store";
 import { normalizePakistaniPhone } from "@/lib/whatsapp";
 import { useNotifications } from "@/context/NotificationContext";
@@ -139,16 +140,24 @@ export default function StudentProfileModal({
     setReportSuccessNotice(isRtl ? "طالب علم کی رپورٹ کامیابی سے محفوظ ہو گئی۔" : "Student report saved successfully!");
     setTimeout(() => setReportSuccessNotice(null), 3000);
 
-    // Trigger notification & toast
-    notify({
-      title: "Student Report Recorded",
-      title_ur: "طالب علم کی رپورٹ درج کر دی گئی",
-      message: `${effectiveTeacherName} recorded remarks for ${student.name}: "${saved.remarks.substring(0, 50)}..."`,
-      message_ur: `${student.name} کے بارے میں رپورٹ درج کر دی گئی۔`,
-      type: "SUCCESS",
-      category: "REPORT",
-      target_role: "ALL",
-    });
+    // Trigger notification & toast strictly scoped to this child's parent account
+    const linkedParentId = getParentUserIdForStudent(
+      student.school_id,
+      student.id,
+      student.student_id
+    );
+    if (linkedParentId) {
+      notify({
+        title: "Teacher Remark Recorded",
+        title_ur: "استاد کی رائے درج کر دی گئی",
+        message: `${effectiveTeacherName} recorded a note for ${student.name}.`,
+        message_ur: `${student.name} کے بارے میں استاد کی نئی رائے درج کی گئی ہے۔`,
+        type: "SUCCESS",
+        category: "REPORT",
+        target_role: "STUDENT_PARENT",
+        target_user_id: linkedParentId,
+      });
+    }
   };
 
   // Helper for category presentation

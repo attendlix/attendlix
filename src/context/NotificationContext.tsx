@@ -29,6 +29,7 @@ interface NotificationContextType {
   notify: (
     data: Omit<AppNotification, "id" | "created_at" | "read"> & {
       showToast?: boolean;
+      initialRead?: boolean;
     }
   ) => AppNotification;
   markRead: (id: string) => void;
@@ -142,15 +143,19 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     (
       data: Omit<AppNotification, "id" | "created_at" | "read"> & {
         showToast?: boolean;
+        initialRead?: boolean;
       }
     ) => {
       const user = activeUser || getCurrentUser();
+      const targetRole = data.target_role || (user?.role === "SUPER_ADMIN" ? "SUPER_ADMIN" : "ALL");
       const notif = addNotification({
         school_id:
           data.school_id ||
           (user?.role === "SUPER_ADMIN" ? "GLOBAL" : user?.school_id || "school-beacon-001"),
-        target_role: data.target_role || (user?.role === "SUPER_ADMIN" ? "SUPER_ADMIN" : "ALL"),
-        target_user_id: data.target_user_id,
+        target_role: targetRole,
+        target_user_id:
+          data.target_user_id ||
+          (user && targetRole === user.role ? user.id : undefined),
         title: data.title,
         title_ur: data.title_ur,
         message: data.message,
@@ -158,18 +163,14 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
         type: data.type || "INFO",
         category: data.category || (user?.role === "SUPER_ADMIN" ? "TENANT" : "SYSTEM"),
         action_url: data.action_url,
+        initialRead: data.initialRead,
+        suppressToast: data.showToast === false,
       });
 
       refreshNotifications();
-
-      // Toast is already triggered automatically via handleNewNotif ("attendlix:notification") unless explicitly suppressed.
-      if (data.showToast === false) {
-        dismissToast(notif.id);
-      }
-
       return notif;
     },
-    [activeUser, refreshNotifications, dismissToast]
+    [activeUser, refreshNotifications]
   );
 
   const markRead = useCallback(
@@ -179,9 +180,10 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
         prev.map((n) => (n.id === id ? { ...n, read: true } : n))
       );
       // 2. Persist to storage & Supabase
-      markNotificationAsRead(id);
+      const user = activeUser || getCurrentUser();
+      markNotificationAsRead(id, user?.school_id, user?.role, user?.id);
     },
-    []
+    [activeUser]
   );
 
   const markAllRead = useCallback(() => {

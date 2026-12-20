@@ -19,11 +19,15 @@ import {
 } from "@/lib/types";
 import {
   DAYS_ORDER,
+  dedupeFeeRecords,
   getAllTeacherMessages,
   getPastSchoolDayStr,
+  getPrivateLeaveNotes as getPrivateLeaveNotesFromStore,
+  getStaff,
   getStudentMessages,
   getTodayDateStr,
   getTomorrowDateStr,
+  isLeaveMessageContent,
   resolvePeriodForSlot,
   timeToMinutes,
 } from "@/lib/store";
@@ -286,23 +290,7 @@ export function humanizePaymentMethod(
 }
 
 export function sortAndDedupeFees(fees: FeeRecord[]): FeeRecord[] {
-  const statusWeight: Record<FeeStatus, number> = {
-    PAID: 4,
-    PENDING_VERIFICATION: 3,
-    REJECTED: 2,
-    UNPAID: 1,
-  };
-
-  const byPeriod = new Map<string, FeeRecord>();
-  fees.forEach((f) => {
-    const key = `${f.year}-${String(getMonthNumber1To12(f.month)).padStart(2, "0")}`;
-    const existing = byPeriod.get(key);
-    if (!existing || statusWeight[f.status] > statusWeight[existing.status]) {
-      byPeriod.set(key, f);
-    }
-  });
-
-  return Array.from(byPeriod.values()).sort((a, b) => {
+  return dedupeFeeRecords(fees).sort((a, b) => {
     if (b.year !== a.year) return b.year - a.year;
     return getMonthNumber1To12(b.month) - getMonthNumber1To12(a.month);
   });
@@ -407,7 +395,7 @@ export interface PrivateLeaveItem {
 
 export function getParentChatMessages(schoolId: string, studentId: string): ChatMessage[] {
   return getStudentMessages(schoolId, studentId).filter(
-    (m) => !m.content.includes("[LEAVE / ABSENCE NOTE]")
+    (m) => !isLeaveMessageContent(m.content)
   );
 }
 
@@ -422,24 +410,17 @@ export function getPrivateLeaveNotes(
       .map((r) => r.date.slice(0, 10))
   );
 
-  return getStudentMessages(schoolId, studentId)
-    .filter((m) => m.content.includes("[LEAVE / ABSENCE NOTE]"))
-    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-    .map((m) => {
-      const dateMatch = m.content.match(/Date:\s*([^\n\r]+)/i);
-      const reasonMatch = m.content.match(/Reason:\s*([^\n\r]+)/i);
-      const detailsMatch = m.content.match(/Details:\s*"([^"]+)"/i);
-      const date = (dateMatch?.[1] || m.created_at.slice(0, 10)).trim();
-      const isMarked = leaveDatesInRegister.has(date.slice(0, 10));
-      return {
-        id: m.id,
-        date,
-        reason: (reasonMatch?.[1] || "Leave").trim(),
-        details: (detailsMatch?.[1] || "").trim(),
-        createdAt: m.created_at,
-        status: isMarked ? "MARKED_LEAVE" : "SENT_TO_TEACHER",
-      };
-    });
+  return getPrivateLeaveNotesFromStore(schoolId, studentId).map((note) => {
+    const isMarked = leaveDatesInRegister.has(note.date.slice(0, 10));
+    return {
+      id: note.id,
+      date: note.date,
+      reason: note.reason,
+      details: note.details,
+      createdAt: note.created_at,
+      status: isMarked ? "MARKED_LEAVE" : "SENT_TO_TEACHER",
+    };
+  });
 }
 
 // Local-only read state for Parent Messages unread count
@@ -509,8 +490,19 @@ export function getPackTonightBooks(
   return { targetDay, subjects };
 }
 
+export interface PublicTeacherSummary {
+  id: string;
+  name: string;
+}
+
+/** Strips all personal PII (phone, email, staff ID, tempPassword, status, attendance) before parent portals ever read teacher names. */
+export function getPublicTeachers(schoolId: string): PublicTeacherSummary[] {
+  return getStaff(schoolId)
+    .filter((u) => u.role === "TEACHER")
+    .map((u) => ({ id: u.id, name: u.name }));
+}
+
 export interface ClassTeacherResolution {
-  teacherUser: User | null;
   teacherName: string;
   subjectsTaught: string[];
   isClassTeacher: boolean;
@@ -519,7 +511,7 @@ export interface ClassTeacherResolution {
 export function resolveTeacherSummary(
   teacherId: string | undefined,
   teacherName: string | undefined,
-  staffList: User[],
+  staffList: PublicTeacherSummary[],
   classTimetable: TimetableSlot[],
   studentClass: SchoolClass | undefined
 ): ClassTeacherResolution {
@@ -555,7 +547,6 @@ export function resolveTeacherSummary(
   );
 
   return {
-    teacherUser: matched,
     teacherName: finalName,
     subjectsTaught,
     isClassTeacher,

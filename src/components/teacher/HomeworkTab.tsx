@@ -305,6 +305,9 @@ export default function HomeworkTab({
         type: "INFO",
         category: "HOMEWORK",
         target_role: "TEACHER",
+        target_user_id: user.id,
+        initialRead: true,
+        showToast: false,
       });
     }
 

@@ -162,6 +162,9 @@ export default function FeesTab({
       type: "INFO",
       category: "FEE",
       target_role: "STUDENT_PARENT",
+      target_user_id: user.id,
+      initialRead: true,
+      showToast: false,
     });
 
     setPayModalRecord(null);

@@ -279,6 +279,9 @@ export default function AttendanceTab({
       type: result.isOffline ? "WARNING" : "SUCCESS",
       category: "ATTENDANCE",
       target_role: "TEACHER",
+      target_user_id: user.id,
+      initialRead: true,
+      showToast: false,
     });
 
     // Compute remaining pending classes AFTER this save

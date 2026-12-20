@@ -13,8 +13,8 @@ import {
 } from "lucide-react";
 import { AttendanceRecord, AttendanceStatus, Student, User } from "@/lib/types";
 import {
+  addPrivateLeaveNote,
   getTodayDateStr,
-  sendTeacherMessage,
 } from "@/lib/store";
 import { useLanguage } from "@/context/LanguageContext";
 import { useNotifications } from "@/context/NotificationContext";
@@ -146,11 +146,16 @@ export default function AttendanceTab({
 
   const handleSubmitLeave = (e: React.FormEvent) => {
     e.preventDefault();
-    const formatted = `📋 [LEAVE / ABSENCE NOTE]\n📅 Date: ${leaveDate}\n📌 Reason: ${leaveReason}${
-      leaveNote.trim() ? `\n📝 Details: "${leaveNote.trim()}"` : ""
-    }\n👤 Student: ${student.name} (Roll #${student.roll_no})\n✉️ Submitted by: ${user.name} (Parent)`;
-
-    sendTeacherMessage(user.school_id, student.id, student.name, formatted, "PARENT");
+    addPrivateLeaveNote({
+      school_id: user.school_id,
+      student_id: student.id,
+      student_name: student.name,
+      roll_no: student.roll_no,
+      date: leaveDate,
+      reason: leaveReason,
+      details: leaveNote.trim(),
+      submitted_by: user.name,
+    });
 
     notify({
       title: "Leave Note Sent to Class Teacher",
@@ -160,6 +165,9 @@ export default function AttendanceTab({
       type: "SUCCESS",
       category: "ATTENDANCE",
       target_role: "STUDENT_PARENT",
+      target_user_id: user.id,
+      initialRead: true,
+      showToast: false,
     });
 
     setLeaveModalOpen(false);

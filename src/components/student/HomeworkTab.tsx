@@ -13,6 +13,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { Homework, Student, TimetableSlot, User } from "@/lib/types";
+import { PublicTeacherSummary } from "@/lib/studentData";
 import { getTodayDateStr, getTomorrowDateStr } from "@/lib/store";
 import { useLanguage } from "@/context/LanguageContext";
 import { EmptyState, Eyebrow, Reveal, SectionCard, SlidingTabs } from "@/components/principal/ui";
@@ -30,7 +31,7 @@ interface HomeworkTabProps {
   homeworkList: Homework[];
   completedHwIds: string[];
   classTimetable: TimetableSlot[];
-  staffList: User[];
+  staffList: PublicTeacherSummary[];
   classTeacherName: string;
   onToggleHomework: (hwId: string) => void;
   onOpenTeacherModal: (teacherId?: string, teacherName?: string) => void;

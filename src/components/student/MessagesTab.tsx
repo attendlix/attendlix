@@ -90,6 +90,9 @@ export default function MessagesTab({
       type: "INFO",
       category: "CHAT",
       target_role: "STUDENT_PARENT",
+      target_user_id: user.id,
+      initialRead: true,
+      showToast: false,
     });
 
     setDraft("");

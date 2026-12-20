@@ -11,7 +11,6 @@ import {
   getReadItemIds,
   getSchool,
   getSchoolPeriods,
-  getStaff,
   getStudentAttendanceRecords,
   getStudentExamMarks,
   getStudentFeeRecords,
@@ -21,6 +20,7 @@ import {
   getTomorrowDateStr,
   hydrateSchoolFromSupabase,
   logout,
+  markNotificationCategoryAsRead,
   syncReadItemIdsFromSupabase,
 } from "@/lib/store";
 import {
@@ -60,12 +60,14 @@ import StudentSettingsTab from "@/components/student/StudentSettingsTab";
 import ParentTeacherModal from "@/components/student/ParentTeacherModal";
 import {
   ParentTextSize,
+  PublicTeacherSummary,
   STUDENT_SLUG_TO_TAB,
   STUDENT_TAB_TO_SLUG,
   StudentTabKey,
   classifyParentHomework,
   getParentChatLastReadIso,
   getParentTextSizePref,
+  getPublicTeachers,
   getUnreadTeacherReplyCount,
   markParentChatRead,
   resolveTeacherSummary,
@@ -99,7 +101,7 @@ export default function StudentDashboardRoute() {
   const [currentStudent, setCurrentStudent] = useState<Student | null>(null);
   const [school, setSchool] = useState<School | null>(null);
   const [classesList, setClassesList] = useState<SchoolClass[]>([]);
-  const [staffList, setStaffList] = useState<User[]>([]);
+  const [staffList, setStaffList] = useState<PublicTeacherSummary[]>([]);
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
   const [homeworkList, setHomeworkList] = useState<Homework[]>([]);
   const [completedHwIds, setCompletedHwIds] = useState<string[]>([]);
@@ -182,7 +184,7 @@ export default function StudentDashboardRoute() {
       setCurrentStudent(student);
       setSchool(getSchool(sid));
       setClassesList(getClasses(sid));
-      setStaffList(getStaff(sid));
+      setStaffList(getPublicTeachers(sid));
       setSchoolPeriods(getSchoolPeriods(sid));
       setAnnouncements(getAnnouncementsForAudience(sid, "STUDENT_PARENT"));
 
@@ -404,7 +406,9 @@ export default function StudentDashboardRoute() {
     }).length;
 
     const dedupedFees = sortAndDedupeFees(feeRecords);
-    const feeDueCount = dedupedFees.filter((f) => f.status === "UNPAID").length;
+    const feeDueCount = dedupedFees.filter(
+      (f) => f.status === "UNPAID" || f.status === "REJECTED"
+    ).length;
 
     const readNoticeSet = new Set(readAnnouncementIds);
     const unreadNotices = announcements.filter((a) => !readNoticeSet.has(a.id)).length;
@@ -476,6 +480,9 @@ export default function StudentDashboardRoute() {
             type: isAlreadyDone ? "INFO" : "SUCCESS",
             category: "HOMEWORK",
             target_role: "STUDENT_PARENT",
+            target_user_id: u?.id,
+            initialRead: true,
+            showToast: false,
           });
         }
         showToast(
@@ -664,7 +671,18 @@ export default function StudentDashboardRoute() {
             student={currentStudent}
             announcements={announcements}
             readAnnouncementIds={readAnnouncementIds}
-            onReadStateChanged={(nextIds) => setReadAnnouncementIds(nextIds)}
+            onReadStateChanged={(nextIds) => {
+              setReadAnnouncementIds(nextIds);
+              const readSet = new Set(nextIds);
+              if (announcements.every((a) => readSet.has(a.id))) {
+                markNotificationCategoryAsRead(
+                  currentUser.school_id,
+                  currentUser.role,
+                  currentUser.id,
+                  "ANNOUNCEMENT"
+                );
+              }
+            }}
             onShowToast={showToast}
           />
         )}
@@ -676,7 +694,18 @@ export default function StudentDashboardRoute() {
             studentReports={studentReports}
             readRemarkIds={readRemarkIds}
             classTeacherName={classTeacherResolution.teacherName}
-            onReadStateChanged={(nextIds) => setReadRemarkIds(nextIds)}
+            onReadStateChanged={(nextIds) => {
+              setReadRemarkIds(nextIds);
+              const readSet = new Set(nextIds);
+              if (studentReports.every((r) => readSet.has(r.id))) {
+                markNotificationCategoryAsRead(
+                  currentUser.school_id,
+                  currentUser.role,
+                  currentUser.id,
+                  "REPORT"
+                );
+              }
+            }}
             onOpenTeacherModal={(teacherId, teacherName) =>
               setTeacherModalTarget({ teacherId, teacherName })
             }
@@ -741,17 +770,28 @@ export default function StudentDashboardRoute() {
             }}
             onOpenTeacherModal={() =>
               setTeacherModalTarget({
-                teacherId: classTeacherResolution.teacherUser?.id,
                 teacherName: classTeacherResolution.teacherName,
               })
             }
             onMessagesRead={() => {
               const iso = markParentChatRead(currentUser.school_id, currentStudent.id);
               setLastChatReadIso(iso);
+              markNotificationCategoryAsRead(
+                currentUser.school_id,
+                currentUser.role,
+                currentUser.id,
+                "CHAT"
+              );
             }}
             onMessageSent={() => {
               const iso = markParentChatRead(currentUser.school_id, currentStudent.id);
               setLastChatReadIso(iso);
+              markNotificationCategoryAsRead(
+                currentUser.school_id,
+                currentUser.role,
+                currentUser.id,
+                "CHAT"
+              );
               refreshData(currentUser);
             }}
             onShowToast={showToast}

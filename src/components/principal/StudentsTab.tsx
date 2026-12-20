@@ -10,6 +10,10 @@ import {
   Square,
   ArrowUpDown,
   Upload,
+  Eye,
+  EyeOff,
+  Copy,
+  Check,
 } from "lucide-react";
 import {
   AccountStatus,
@@ -134,6 +138,8 @@ export default function StudentsTab({
     student: Student;
     rawPassword: string;
   } | null>(null);
+  const [showAdmittedPassword, setShowAdmittedPassword] = useState(false);
+  const [copiedAdmitPass, setCopiedAdmitPass] = useState(false);
 
   const [bulkRemindConfirm, setBulkRemindConfirm] = useState(false);
   const [promoteModal, setPromoteModal] = useState(false);
@@ -758,10 +764,36 @@ export default function StudentsTab({
           <div className="space-y-4">
             <div className="p-4 rounded-2xl bg-[#ECFDF5] border border-emerald-200 space-y-1.5 text-sm text-[#052E2B]">
               <p className="font-bold">{admittedResult.student.name}</p>
-              <p className="text-xs tabular-nums">
-                Portal ID: <strong>{admittedResult.student.student_id}</strong> · Password:{" "}
-                <strong>{admittedResult.rawPassword}</strong>
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+                <span>
+                  Portal ID: <strong>{admittedResult.student.student_id}</strong> · Password:{" "}
+                  <strong dir="ltr">
+                    {showAdmittedPassword ? admittedResult.rawPassword : "••••••••••••"}
+                  </strong>
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowAdmittedPassword((prev) => !prev)}
+                    aria-label={showAdmittedPassword ? "Hide password" : "Show password"}
+                    className="min-h-[36px] min-w-[36px] px-2 rounded-lg border border-emerald-200 bg-white text-[#052E2B] flex items-center justify-center cursor-pointer"
+                  >
+                    {showAdmittedPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(admittedResult.rawPassword).catch(() => {});
+                      setCopiedAdmitPass(true);
+                      setTimeout(() => setCopiedAdmitPass(false), 1800);
+                    }}
+                    className="min-h-[36px] px-2.5 rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-[#052E2B] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    {copiedAdmitPass ? <Check className="w-3.5 h-3.5 text-[#059669]" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedAdmitPass ? (isRtl ? "کاپی" : "Copied") : (isRtl ? "کاپی" : "Copy")}</span>
+                  </button>
+                </div>
+              </div>
             </div>
             <div className="flex flex-wrap justify-end gap-2.5">
               {admittedResult.student.parent_whatsapp && (

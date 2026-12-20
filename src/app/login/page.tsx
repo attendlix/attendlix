@@ -15,15 +15,20 @@ import {
   Receipt,
   Smartphone,
   Shield,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { loginUser, logout } from "@/lib/store";
 import { LanguageToggle, useLanguage } from "@/context/LanguageContext";
+
+const IS_DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
 
 export default function LoginPage() {
   const router = useRouter();
   const { isRtl } = useLanguage();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -162,22 +167,27 @@ export default function LoginPage() {
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-1 gap-2">
-                <label className="block text-xs font-semibold text-slate-700">
-                  {isRtl ? "پاس ورڈ" : "Password"}
-                </label>
-                <span className="text-[11px] text-slate-400">
-                  {isRtl ? "ڈیمو: admin" : "Default: admin"}
-                </span>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                {isRtl ? "پاس ورڈ" : "Password"}
+              </label>
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  required
+                  placeholder={isRtl ? "اپنا پاس ورڈ درج کریں" : "Enter your password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full pe-12 ps-3.5 py-3 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 min-h-[44px]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? (isRtl ? "پاس ورڈ چھپائیں" : "Hide password") : (isRtl ? "پاس ورڈ دکھائیں" : "Show password")}
+                  className="absolute inset-y-0 end-0 px-3 flex items-center justify-center text-slate-500 hover:text-slate-800 min-h-[44px] min-w-[44px] cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
-              <input
-                type="password"
-                required
-                placeholder={isRtl ? "اپنا پاس ورڈ درج کریں" : "Enter your password"}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-3.5 py-3 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600 min-h-[44px]"
-              />
             </div>
 
             <button
@@ -196,8 +206,9 @@ export default function LoginPage() {
             </button>
           </form>
 
-          {/* Quick 1-Click Demo Accounts Selector */}
-          <div className="pt-4 border-t border-slate-200/80 space-y-2">
+          {/* Quick 1-Click Demo Accounts Selector (Explicit Demo Mode Only) */}
+          {IS_DEMO_MODE && (
+            <div className="pt-4 border-t border-slate-200/80 space-y-2">
             <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 text-center">
               {isRtl ? "فوری 1-کلک ڈیمو لاگ ان" : "Quick 1-Click Demo Logins"}
             </span>
@@ -265,6 +276,7 @@ export default function LoginPage() {
               </button>
             </div>
           </div>
+          )}
 
           <div className="pt-2 text-center text-xs text-slate-600">
             {isRtl ? "اسکول کے مالک ہیں؟" : "School owner?"}{" "}

@@ -3,11 +3,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
-  getAllTeacherMessages,
   getAnnouncementsForAudience,
   getClasses,
   getCurrentUser,
   getOfflineAttendanceQueue,
+  getPrivateLeaveNotes,
   getReadItemIds,
   getSchool,
   getSchoolPeriods,
@@ -18,6 +18,7 @@ import {
   getTeacherTimetable,
   hydrateSchoolFromSupabase,
   logout,
+  markNotificationCategoryAsRead,
   syncOfflineAttendanceQueue,
   syncReadItemIdsFromSupabase,
   teacherCheckIn,
@@ -346,23 +347,18 @@ export default function TeacherDashboardRoute() {
     }
   }, [summary, selectedClassId]);
 
-  // Leave Request Map for Attendance & Chat badges
+  // Leave Request Map for Attendance badge (reads ONLY private leave notes, never chat)
   const studentLeaveMap = useMemo(() => {
     if (!currentUser) return {};
-    const allMsgs = getAllTeacherMessages(currentUser.school_id).sort(
+    const notes = getPrivateLeaveNotes(currentUser.school_id).sort(
       (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
     );
     const map: Record<string, { date: string; noteText: string }> = {};
-    allMsgs.forEach((m) => {
-      if (
-        m.sender_role === "PARENT" &&
-        m.content.includes("[LEAVE / ABSENCE NOTE]") &&
-        !map[m.student_id]
-      ) {
-        const match = m.content.match(/Date:\s*([^\n\r]+)/i);
-        map[m.student_id] = {
-          date: match ? match[1].trim() : "Recent",
-          noteText: m.content,
+    notes.forEach((n) => {
+      if (!map[n.student_id]) {
+        map[n.student_id] = {
+          date: n.date,
+          noteText: n.details ? `${n.reason} — ${n.details}` : n.reason,
         };
       }
     });
@@ -394,6 +390,9 @@ export default function TeacherDashboardRoute() {
         type: "SUCCESS",
         category: "ATTENDANCE",
         target_role: "TEACHER",
+        target_user_id: currentUser.id,
+        initialRead: true,
+        showToast: false,
       });
       showToast(
         isRtl
@@ -417,6 +416,9 @@ export default function TeacherDashboardRoute() {
         type: "SUCCESS",
         category: "ATTENDANCE",
         target_role: "TEACHER",
+        target_user_id: currentUser.id,
+        initialRead: true,
+        showToast: false,
       });
       showToast(
         isRtl
@@ -659,6 +661,15 @@ export default function TeacherDashboardRoute() {
             readAnnouncementIds={readAnnouncementIds}
             onReadStateChanged={(nextIds) => {
               setReadAnnouncementIds(nextIds);
+              const readSet = new Set(nextIds);
+              if (announcements.every((a) => readSet.has(a.id))) {
+                markNotificationCategoryAsRead(
+                  currentUser.school_id,
+                  currentUser.role,
+                  currentUser.id,
+                  "ANNOUNCEMENT"
+                );
+              }
               setDataVersion((v) => v + 1);
             }}
             onShowToast={showToast}

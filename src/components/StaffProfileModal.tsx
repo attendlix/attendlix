@@ -35,6 +35,7 @@ import {
   getStaffTodayRecord,
   getStaffMonthlyAttendanceSummary,
   getTodayDateStr,
+  getCurrentUser,
 } from "@/lib/store";
 import { normalizePakistaniPhone } from "@/lib/whatsapp";
 import { getInitials } from "@/components/principal/ui";
@@ -134,7 +135,7 @@ export default function StaffProfileModal({
   }, [teacherSlots]);
 
   const todayAtt = useMemo(() => {
-    if (!staff) return null;
+    if (!staff || getCurrentUser()?.role === "STUDENT_PARENT") return null;
     return (
       getStaffTodayRecord(staff.school_id, staff.id, getTodayDateStr()) ||
       staffAttendanceList.find((r) => r.user_id === staff.id) ||
@@ -149,7 +150,7 @@ export default function StaffProfileModal({
     return getStaffMonthlyAttendanceSummary(staff.school_id, staff.id, selectedYear, selectedMonth);
   }, [staff, selectedYear, selectedMonth]);
 
-  if (!staff) return null;
+  if (!staff || getCurrentUser()?.role === "STUDENT_PARENT") return null;
 
   const statusVal: AccountStatus = (staff.status as AccountStatus) || "ACTIVE";
   const statusBadgeClass =

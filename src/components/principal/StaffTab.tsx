@@ -7,6 +7,9 @@ import {
   MoreHorizontal,
   Trash2,
   Eye,
+  EyeOff,
+  Copy,
+  Check,
   MessageCircle,
   Users,
   ArrowUpDown,
@@ -82,6 +85,8 @@ export default function StaffTab({
     staff: User;
     rawPassword: string;
   } | null>(null);
+  const [showCreatedPassword, setShowCreatedPassword] = useState(false);
+  const [copiedPass, setCopiedPass] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
 
   const now = new Date();
@@ -577,10 +582,36 @@ export default function StaffTab({
           <div className="space-y-4">
             <div className="p-4 rounded-2xl bg-[#ECFDF5] border border-emerald-200 space-y-2 text-sm text-[#052E2B]">
               <p className="font-bold">{createdCredentials.staff.name}</p>
-              <p className="text-xs tabular-nums">
-                ID: <strong>{createdCredentials.staff.identifier}</strong> · Password:{" "}
-                <strong>{createdCredentials.rawPassword}</strong>
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+                <span>
+                  ID: <strong>{createdCredentials.staff.identifier}</strong> · Password:{" "}
+                  <strong dir="ltr">
+                    {showCreatedPassword ? createdCredentials.rawPassword : "••••••••••••"}
+                  </strong>
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowCreatedPassword((prev) => !prev)}
+                    aria-label={showCreatedPassword ? "Hide password" : "Show password"}
+                    className="min-h-[36px] min-w-[36px] px-2 rounded-lg border border-emerald-200 bg-white text-[#052E2B] flex items-center justify-center cursor-pointer"
+                  >
+                    {showCreatedPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(createdCredentials.rawPassword).catch(() => {});
+                      setCopiedPass(true);
+                      setTimeout(() => setCopiedPass(false), 1800);
+                    }}
+                    className="min-h-[36px] px-2.5 rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-[#052E2B] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    {copiedPass ? <Check className="w-3.5 h-3.5 text-[#059669]" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedPass ? (isRtl ? "کاپی" : "Copied") : (isRtl ? "کاپی" : "Copy")}</span>
+                  </button>
+                </div>
+              </div>
             </div>
             <div className="flex flex-wrap justify-end gap-2.5">
               {createdCredentials.staff.phone && (

@@ -177,7 +177,6 @@ export default function StudentShell({
           icon: CreditCard,
           badge: navCounts.feeDueCount,
           badgeTone: "amber",
-          dotOnly: true,
         },
         {
           id: "chat",

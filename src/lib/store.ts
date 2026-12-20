@@ -1629,6 +1629,7 @@ const SEED_NOTIFICATIONS: AppNotification[] = [
     id: "notif-prn-1",
     school_id: SEED_SCHOOL_ID,
     target_role: "PRINCIPAL",
+    target_user_id: "usr-principal-01",
     title: "Daily Attendance Completed",
     title_ur: "روزانہ حاضری مکمل ہو گئی",
     message: "Sir Kamran marked Grade 8-B attendance (4 Present, 1 Absent).",
@@ -1642,10 +1643,11 @@ const SEED_NOTIFICATIONS: AppNotification[] = [
     id: "notif-prn-2",
     school_id: SEED_SCHOOL_ID,
     target_role: "PRINCIPAL",
+    target_user_id: "usr-principal-01",
     title: "Tuition Fee Received",
     title_ur: "ٹیوشن فیس موصول ہوئی",
-    message: "PKR 4,500 received for Hamza Naveed (Roll #01) via Easypaisa.",
-    message_ur: "حمزہ نوید (رول #01) کی 4,500 روپے فیس ایزی پیسہ کے ذریعے وصول ہوئی۔",
+    message: "PKR 3,800 received for Ayesha Noor (Roll #02) via JazzCash.",
+    message_ur: "عائشہ نور (رول #02) کی 3,800 روپے فیس جاز کیش کے ذریعے وصول ہوئی۔",
     type: "SUCCESS",
     category: "FEE",
     read: false,
@@ -1655,24 +1657,26 @@ const SEED_NOTIFICATIONS: AppNotification[] = [
     id: "notif-prn-3",
     school_id: SEED_SCHOOL_ID,
     target_role: "PRINCIPAL",
-    title: "Winter Timings Broadcast Sent",
-    title_ur: "موسم سرما کے اوقات کا نوٹیفکیشن جاری",
-    message: "Automated WhatsApp notifications delivered to 148 parents successfully.",
-    message_ur: "148 والدین کو واٹس ایپ الرٹ کامیابی سے بھیج دیا گیا ہے۔",
+    target_user_id: "usr-principal-01",
+    title: "School Timings Broadcast Sent",
+    title_ur: "اسکول کے اوقات کا نوٹیفکیشن جاری",
+    message: "Campus timings notice delivered to registered families.",
+    message_ur: "اسکول کے اوقات کی اطلاع رجسٹرڈ والدین کو بھیج دی گئی ہے۔",
     type: "INFO",
     category: "ANNOUNCEMENT",
     read: true,
     created_at: new Date(Date.now() - 1000 * 60 * 180).toISOString(),
   },
-  // Teacher Notifications
+  // Teacher Notifications (strictly scoped to usr-teacher-01)
   {
     id: "notif-tch-1",
     school_id: SEED_SCHOOL_ID,
     target_role: "TEACHER",
+    target_user_id: "usr-teacher-01",
     title: "Morning Check-In Recorded",
     title_ur: "صبح کی حاضری درج ہو گئی",
-    message: "Your attendance check-in logged at 07:55 AM (Status: PRESENT).",
-    message_ur: "آپ کی حاضری صبح 07:55 بجے درج ہو گئی۔",
+    message: "Your attendance check-in logged at 07:55 AM (Present).",
+    message_ur: "آپ کی حاضری صبح 07:55 بجے حاضر درج ہو گئی۔",
     type: "SUCCESS",
     category: "ATTENDANCE",
     read: false,
@@ -1682,6 +1686,7 @@ const SEED_NOTIFICATIONS: AppNotification[] = [
     id: "notif-tch-2",
     school_id: SEED_SCHOOL_ID,
     target_role: "TEACHER",
+    target_user_id: "usr-teacher-01",
     title: "Homework Diary Acknowledged",
     title_ur: "ہوم ورک ڈائری دیکھی گئی",
     message: "5 parents viewed today's Mathematics Homework for Grade 8-A.",
@@ -1695,6 +1700,7 @@ const SEED_NOTIFICATIONS: AppNotification[] = [
     id: "notif-tch-3",
     school_id: SEED_SCHOOL_ID,
     target_role: "TEACHER",
+    target_user_id: "usr-teacher-01",
     title: "Parent Inquiry in Teacher Chat",
     title_ur: "والدین کا نیا میسج",
     message: "Parent of Bilal Zubair sent an inquiry regarding upcoming Midterm Exams.",
@@ -1704,14 +1710,15 @@ const SEED_NOTIFICATIONS: AppNotification[] = [
     read: false,
     created_at: new Date(Date.now() - 1000 * 60 * 240).toISOString(),
   },
-  // Student / Parent Notifications
+  // Student / Parent Notifications (strictly scoped per parent account)
   {
     id: "notif-std-1",
     school_id: SEED_SCHOOL_ID,
     target_role: "STUDENT_PARENT",
+    target_user_id: "usr-parent-01",
     title: "Today's Attendance Marked",
     title_ur: "آج کی حاضری درج",
-    message: "Hamza Naveed was marked PRESENT at 08:05 AM with on-time arrival.",
+    message: "Hamza Naveed was marked Present at 08:05 AM with on-time arrival.",
     message_ur: "حمزہ نوید کی آج کی حاضری صبح 08:05 بجے حاضر درج کر دی گئی ہے۔",
     type: "SUCCESS",
     category: "ATTENDANCE",
@@ -1722,6 +1729,7 @@ const SEED_NOTIFICATIONS: AppNotification[] = [
     id: "notif-std-2",
     school_id: SEED_SCHOOL_ID,
     target_role: "STUDENT_PARENT",
+    target_user_id: "usr-parent-01",
     title: "New Homework Assigned",
     title_ur: "نیا ہوم ورک دیا گیا",
     message: "Mathematics: Complete Exercise 4.2 Questions 1–6 (due today).",
@@ -1735,14 +1743,29 @@ const SEED_NOTIFICATIONS: AppNotification[] = [
     id: "notif-std-3",
     school_id: SEED_SCHOOL_ID,
     target_role: "STUDENT_PARENT",
-    title: "November Fee Receipt Generated",
+    target_user_id: "usr-parent-01",
+    title: "November Fee Receipt Ready",
     title_ur: "نومبر فیس رسید تیار ہے",
-    message: "Hamza Naveed's November Tuition Fee of PKR 4,500 has been verified as PAID.",
-    message_ur: "حمزہ نوید کی نومبر کی 4,500 روپے فیس ادا شدہ تصدیق ہو چکی ہے۔",
+    message: "Hamza Naveed's November Tuition Fee (PKR 4,500) receipt is available in Fees.",
+    message_ur: "حمزہ نوید کی نومبر کی 4,500 روپے فیس کی رسید فیس ٹیب میں دستیاب ہے۔",
     type: "SUCCESS",
     category: "FEE",
     read: true,
     created_at: new Date(Date.now() - 1000 * 60 * 360).toISOString(),
+  },
+  {
+    id: "notif-std-4",
+    school_id: SEED_SCHOOL_ID,
+    target_role: "STUDENT_PARENT",
+    target_user_id: "usr-parent-01",
+    title: "Smog Alert & Campus Closure",
+    title_ur: "اسموگ الرٹ اور اسکول بندش",
+    message: "Due to hazardous AQI in Lahore, the campus will remain closed on Friday (classes online).",
+    message_ur: "لاہور میں فضائی آلودگی کے باعث جمعہ کو کیمپس بند رہے گا اور آن لائن کلاسز ہوں گی۔",
+    type: "WARNING",
+    category: "ANNOUNCEMENT",
+    read: false,
+    created_at: new Date(Date.now() - 1000 * 60 * 45).toISOString(),
   },
   // Super Admin Notifications
   {
@@ -1952,12 +1975,18 @@ export function initializeStore() {
     }
   }
 
-  // Smart Sync: Attendance Records
+  // Smart Sync: Attendance Records (dedupe by student + date + school so Supabase merge never creates duplicates)
   if (!window.localStorage.getItem(KEY_ATTENDANCE)) {
     setStorage(KEY_ATTENDANCE, SEED_ATTENDANCE.filter((sa) => !deletedIds.includes(sa.id)));
   } else {
     const cur = getStorage<AttendanceRecord[]>(KEY_ATTENDANCE, []);
-    const missing = SEED_ATTENDANCE.filter((sa) => !deletedIds.includes(sa.id) && !cur.some((a) => a.id === sa.id));
+    const existingKeys = new Set(cur.map((a) => `${a.school_id}::${a.student_id}::${a.date}`));
+    const missing = SEED_ATTENDANCE.filter(
+      (sa) =>
+        !deletedIds.includes(sa.id) &&
+        !cur.some((a) => a.id === sa.id) &&
+        !existingKeys.has(`${sa.school_id}::${sa.student_id}::${sa.date}`)
+    );
     if (missing.length > 0) {
       setStorage(KEY_ATTENDANCE, [...cur, ...missing]);
     }
@@ -1974,25 +2003,35 @@ export function initializeStore() {
     }
   }
 
-  // Smart Sync: Messages
+  // Smart Sync: Messages (exclude legacy [LEAVE / ABSENCE NOTE] from chat)
   if (!window.localStorage.getItem(KEY_MESSAGES)) {
     setStorage(KEY_MESSAGES, SEED_MESSAGES.filter((sm) => !deletedIds.includes(sm.id)));
   } else {
     const cur = getStorage<ChatMessage[]>(KEY_MESSAGES, []);
-    const missing = SEED_MESSAGES.filter((sm) => !deletedIds.includes(sm.id) && !cur.some((m) => m.id === sm.id));
-    if (missing.length > 0) {
-      setStorage(KEY_MESSAGES, [...cur, ...missing]);
+    const cleanCur = cur.filter((m) => !isLeaveMessageContent(m.content));
+    const missing = SEED_MESSAGES.filter((sm) => !deletedIds.includes(sm.id) && !cleanCur.some((m) => m.id === sm.id));
+    if (missing.length > 0 || cleanCur.length !== cur.length) {
+      setStorage(KEY_MESSAGES, [...cleanCur, ...missing]);
     }
   }
 
-  // Smart Sync: Fee Records
+  // Smart Sync: Fee Records (strict unique key: school_id + student_id + month + year)
   if (!window.localStorage.getItem(KEY_FEE_RECORDS)) {
-    setStorage(KEY_FEE_RECORDS, SEED_FEE_RECORDS.filter((sf) => !deletedIds.includes(sf.id)));
+    setStorage(KEY_FEE_RECORDS, dedupeFeeRecords(SEED_FEE_RECORDS.filter((sf) => !deletedIds.includes(sf.id))));
   } else {
-    const cur = getStorage<FeeRecord[]>(KEY_FEE_RECORDS, []);
-    const missing = SEED_FEE_RECORDS.filter((sf) => !deletedIds.includes(sf.id) && !cur.some((f) => f.id === sf.id));
-    if (missing.length > 0) {
-      setStorage(KEY_FEE_RECORDS, [...cur, ...missing]);
+    const cur = dedupeFeeRecords(getStorage<FeeRecord[]>(KEY_FEE_RECORDS, []));
+    const existingKeys = new Set(
+      cur.map((f) => `${f.school_id}::${f.student_id}::${(f.month || "").trim().toLowerCase()}::${f.year}`)
+    );
+    const missing = SEED_FEE_RECORDS.filter(
+      (sf) =>
+        !deletedIds.includes(sf.id) &&
+        !cur.some((f) => f.id === sf.id) &&
+        !existingKeys.has(`${sf.school_id}::${sf.student_id}::${(sf.month || "").trim().toLowerCase()}::${sf.year}`)
+    );
+    const merged = dedupeFeeRecords([...cur, ...missing]);
+    if (missing.length > 0 || merged.length !== cur.length) {
+      setStorage(KEY_FEE_RECORDS, merged);
     }
   }
 
@@ -4453,22 +4492,12 @@ const SEED_MESSAGES: ChatMessage[] = [
     created_at: new Date(Date.now() - 3600000 * 2).toISOString(),
   },
   {
-    id: "msg-03",
-    school_id: SEED_SCHOOL_ID,
-    student_id: "std-01",
-    student_name: "Hamza Naveed",
-    sender_role: "PARENT",
-    content: `📋 [LEAVE / ABSENCE NOTE]\n📅 Date: ${getTodayDateStr()}\n📌 Reason: Sick / Medical\n📝 Details: "Doctor advised 1 day bed rest due to seasonal viral flu. Prescription slip attached."\n👤 Student: Hamza Naveed (Roll #01)\n✉️ Submitted by: Mohammad Naveed (Parent)`,
-    is_quiet_hours_delayed: false,
-    created_at: new Date(Date.now() - 3600000 * 1).toISOString(),
-  },
-  {
     id: "msg-04",
     school_id: SEED_SCHOOL_ID,
     student_id: "std-01",
     student_name: "Hamza Naveed",
     sender_role: "TEACHER",
-    content: "Walaikum Assalam. Leave noted and approved in register. Praying for Hamza's swift recovery!",
+    content: "Thank you for sharing the homework update. Hamza participated well in English reading today.",
     is_quiet_hours_delayed: false,
     created_at: new Date(Date.now() - 1800000).toISOString(),
   },
@@ -4918,16 +4947,83 @@ export function isQuietHoursActive(school_id?: string): { isActive: boolean; hou
   };
 }
 
+export interface PrivateLeaveNote {
+  id: string;
+  school_id: string;
+  student_id: string;
+  student_name: string;
+  roll_no?: string;
+  date: string;
+  reason: string;
+  details: string;
+  submitted_by?: string;
+  created_at: string;
+}
+
+const KEY_PRIVATE_LEAVES = "attendlix_private_leave_notes";
+
+export function isLeaveMessageContent(content?: string | null): boolean {
+  return (content || "").includes("[LEAVE / ABSENCE NOTE]");
+}
+
+const SEED_PRIVATE_LEAVES: PrivateLeaveNote[] = [
+  {
+    id: "leave-seed-01",
+    school_id: SEED_SCHOOL_ID,
+    student_id: "std-01",
+    student_name: "Hamza Naveed",
+    roll_no: "01",
+    date: getTodayDateStr(),
+    reason: "Sick / Medical",
+    details: "Seasonal viral flu — 1 day rest advised.",
+    submitted_by: "Mohammad Naveed (Parent)",
+    created_at: new Date(Date.now() - 3600000).toISOString(),
+  },
+];
+
+export function getPrivateLeaveNotes(
+  school_id: string,
+  student_id?: string
+): PrivateLeaveNote[] {
+  if (typeof window === "undefined") return [];
+  if (!window.localStorage.getItem(KEY_PRIVATE_LEAVES)) {
+    setStorage(KEY_PRIVATE_LEAVES, SEED_PRIVATE_LEAVES);
+  }
+  const all = getStorage<PrivateLeaveNote[]>(KEY_PRIVATE_LEAVES, SEED_PRIVATE_LEAVES);
+  return all
+    .filter((l) => l.school_id === school_id && (!student_id || l.student_id === student_id))
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+}
+
+export function addPrivateLeaveNote(
+  data: Omit<PrivateLeaveNote, "id" | "created_at">
+): PrivateLeaveNote {
+  const existing = getStorage<PrivateLeaveNote[]>(KEY_PRIVATE_LEAVES, SEED_PRIVATE_LEAVES);
+  const note: PrivateLeaveNote = {
+    ...data,
+    id: "leave-" + Math.random().toString(36).substring(2, 9),
+    created_at: new Date().toISOString(),
+  };
+  setStorage(KEY_PRIVATE_LEAVES, [note, ...existing]);
+  dispatchStoreEvent("attendlix:messages-updated");
+  return note;
+}
+
 export function getStudentMessages(school_id: string, student_id: string): ChatMessage[] {
   initializeStore();
   const all = getStorage<ChatMessage[]>(KEY_MESSAGES, SEED_MESSAGES);
-  return all.filter((m) => m.school_id === school_id && m.student_id === student_id);
+  return all.filter(
+    (m) =>
+      m.school_id === school_id &&
+      m.student_id === student_id &&
+      !isLeaveMessageContent(m.content)
+  );
 }
 
 export function getAllTeacherMessages(school_id: string): ChatMessage[] {
   initializeStore();
   const all = getStorage<ChatMessage[]>(KEY_MESSAGES, SEED_MESSAGES);
-  return all.filter((m) => m.school_id === school_id);
+  return all.filter((m) => m.school_id === school_id && !isLeaveMessageContent(m.content));
 }
 
 export function sendTeacherMessage(
@@ -5032,7 +5128,9 @@ const SEED_FEE_RECORDS: FeeRecord[] = [
     month: "November",
     year: 2026,
     amount: 5000,
-    status: "UNPAID",
+    status: "PAID",
+    payment_method: "CASH",
+    paid_at: getPastDateStr(32),
     created_at: new Date().toISOString(),
   },
   {
@@ -5050,7 +5148,7 @@ const SEED_FEE_RECORDS: FeeRecord[] = [
     amount: 4500,
     status: "PAID",
     payment_method: "CASH",
-    paid_at: getPastDateStr(2),
+    paid_at: getPastDateStr(34),
     created_at: new Date().toISOString(),
   },
   {
@@ -5066,11 +5164,10 @@ const SEED_FEE_RECORDS: FeeRecord[] = [
     month: "November",
     year: 2026,
     amount: 4500,
-    status: "PENDING_VERIFICATION",
-    submitted_method: "JAZZCASH",
-    submitted_reference: "JC-8841920",
-    submitted_note: "Paid via JazzCash mobile app by father",
-    submitted_at: new Date().toISOString(),
+    status: "PAID",
+    payment_method: "JAZZCASH",
+    transaction_id: "JC-8841920",
+    paid_at: getPastDateStr(33),
     created_at: new Date().toISOString(),
   },
   {
@@ -5089,7 +5186,7 @@ const SEED_FEE_RECORDS: FeeRecord[] = [
     status: "PAID",
     payment_method: "BANK_TRANSFER",
     transaction_id: "MEZN-7711223",
-    paid_at: getPastDateStr(3),
+    paid_at: getPastDateStr(33),
     created_at: new Date().toISOString(),
   },
   {
@@ -5108,7 +5205,7 @@ const SEED_FEE_RECORDS: FeeRecord[] = [
     status: "PAID",
     payment_method: "EASYPAISA",
     transaction_id: "EP-1122334",
-    paid_at: new Date().toISOString(),
+    paid_at: getPastDateStr(31),
     created_at: new Date().toISOString(),
   },
   {
@@ -5124,7 +5221,9 @@ const SEED_FEE_RECORDS: FeeRecord[] = [
     month: "November",
     year: 2026,
     amount: 4500,
-    status: "UNPAID",
+    status: "PAID",
+    payment_method: "CASH",
+    paid_at: getPastDateStr(31),
     created_at: new Date().toISOString(),
   },
   {
@@ -5140,7 +5239,9 @@ const SEED_FEE_RECORDS: FeeRecord[] = [
     month: "November",
     year: 2026,
     amount: 3200,
-    status: "UNPAID",
+    status: "PAID",
+    payment_method: "CASH",
+    paid_at: getPastDateStr(32),
     created_at: new Date().toISOString(),
   },
   {
@@ -5159,7 +5260,7 @@ const SEED_FEE_RECORDS: FeeRecord[] = [
     status: "PAID",
     payment_method: "JAZZCASH",
     transaction_id: "JC-8822331",
-    paid_at: getPastDateStr(4),
+    paid_at: getPastDateStr(34),
     created_at: new Date().toISOString(),
   },
   {
@@ -5175,7 +5276,9 @@ const SEED_FEE_RECORDS: FeeRecord[] = [
     month: "November",
     year: 2026,
     amount: 3500,
-    status: "UNPAID",
+    status: "PAID",
+    payment_method: "CASH",
+    paid_at: getPastDateStr(32),
     created_at: new Date().toISOString(),
   },
   {
@@ -5262,7 +5365,9 @@ const SEED_FEE_RECORDS: FeeRecord[] = [
     month: "October",
     year: new Date().getFullYear(),
     amount: 5000,
-    status: "UNPAID",
+    status: "PAID",
+    payment_method: "CASH",
+    paid_at: getPastDateStr(60),
     created_at: getPastDateStr(62),
   },
   // Coherent Current-Month Fee Vouchers across all remaining 27 active SEED_STUDENTS so Today & Fees reconcile 100%
@@ -5391,17 +5496,60 @@ function syncFeeRecordToSupabase(record: FeeRecord) {
   }
 }
 
+const FEE_STATUS_WEIGHT: Record<FeeStatus, number> = {
+  PAID: 4,
+  PENDING_VERIFICATION: 3,
+  REJECTED: 2,
+  UNPAID: 1,
+};
+
+/** Enforces strictly one invoice per student per month per school_id. */
+export function dedupeFeeRecords(records: FeeRecord[]): FeeRecord[] {
+  const byKey = new Map<string, FeeRecord>();
+  for (const r of records) {
+    if (!r || !r.student_id) continue;
+    const key = `${r.school_id}::${r.student_id}::${(r.month || "").trim().toLowerCase()}::${r.year}`;
+    const existing = byKey.get(key);
+    if (!existing) {
+      byKey.set(key, r);
+      continue;
+    }
+    const curW = FEE_STATUS_WEIGHT[r.status] ?? 0;
+    const prevW = FEE_STATUS_WEIGHT[existing.status] ?? 0;
+    const curTs = new Date(r.paid_at || r.submitted_at || r.created_at).getTime();
+    const prevTs = new Date(existing.paid_at || existing.submitted_at || existing.created_at).getTime();
+    if (curW > prevW || (curW === prevW && curTs > prevTs)) {
+      byKey.set(key, r);
+    }
+  }
+  return Array.from(byKey.values());
+}
+
 export function getFeeRecords(
   school_id: string,
   filters?: { month?: string; year?: number; class_id?: string; status?: FeeStatus | "ALL" }
 ): FeeRecord[] {
   initializeStore();
-  const all = getStorage<FeeRecord[]>(KEY_FEE_RECORDS, SEED_FEE_RECORDS);
+  const all = dedupeFeeRecords(getStorage<FeeRecord[]>(KEY_FEE_RECORDS, SEED_FEE_RECORDS));
   const students = getStudents(school_id);
   const classes = getClasses(school_id);
 
-  // Auto ensure fee records exist for current students if missing
-  let records = all.filter((r) => r.school_id === school_id);
+  // Backfill canonical student & class identity before filtering
+  let records = all
+    .filter((r) => r.school_id === school_id)
+    .map((r) => {
+      const st = students.find((s) => s.id === r.student_id);
+      const cls = classes.find((c) => c.id === r.class_id || c.id === st?.class_id);
+      return {
+        ...r,
+        class_id: cls?.id || r.class_id || st?.class_id || "",
+        student_name: st?.name || r.student_name,
+        roll_no: st?.roll_no || r.roll_no,
+        class_name: cls?.name || r.class_name,
+        section: cls?.section || r.section,
+        parent_whatsapp: st?.parent_whatsapp || r.parent_whatsapp,
+      };
+    });
 
   if (filters?.month) {
     records = records.filter((r) => r.month.toLowerCase() === filters.month?.toLowerCase());
@@ -5416,19 +5564,7 @@ export function getFeeRecords(
     records = records.filter((r) => r.status === filters.status);
   }
 
-  // Enrich with latest student data
-  return records.map((r) => {
-    const st = students.find((s) => s.id === r.student_id);
-    const cls = classes.find((c) => c.id === r.class_id || c.id === st?.class_id);
-    return {
-      ...r,
-      student_name: st?.name || r.student_name,
-      roll_no: st?.roll_no || r.roll_no,
-      class_name: cls?.name || r.class_name,
-      section: cls?.section || r.section,
-      parent_whatsapp: st?.parent_whatsapp || r.parent_whatsapp,
-    };
-  });
+  return records;
 }
 
 export function getStudentFeeRecords(school_id: string, student_id: string): FeeRecord[] {
@@ -5791,7 +5927,7 @@ export function getFeeSummary(
   const totalStudents = students.length || records.length;
   const paidList = records.filter((r) => r.status === "PAID");
   const pendingVerificationList = records.filter((r) => r.status === "PENDING_VERIFICATION");
-  const unpaidList = records.filter((r) => r.status !== "PAID");
+  const unpaidList = records.filter((r) => r.status === "UNPAID" || r.status === "REJECTED");
 
   const totalCollectedPKR = paidList.reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
   const totalPendingPKR = unpaidList.reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
@@ -7423,30 +7559,57 @@ export function teacherCheckOut(
 // ----------------------------------------------------
 // NOTIFICATIONS SYSTEM
 // ----------------------------------------------------
+const PERSONAL_NOTIFICATION_CATEGORIES = new Set([
+  "ATTENDANCE",
+  "FEE",
+  "CHAT",
+  "HOMEWORK",
+  "REPORT",
+  "ACCOUNT",
+]);
+
+export function getParentUserIdForStudent(
+  school_id: string,
+  student_id: string,
+  studentCode?: string
+): string | undefined {
+  const users = getStorage<User[]>(KEY_USERS, SEED_USERS);
+  const match = users.find(
+    (u) =>
+      u.school_id === school_id &&
+      u.role === "STUDENT_PARENT" &&
+      (u.id === student_id || (studentCode && u.identifier === studentCode))
+  );
+  return match?.id;
+}
+
 export function getNotifications(
   school_id?: string,
   role?: UserRole,
   user_id?: string
 ): AppNotification[] {
   initializeStore();
+  if (!role) return [];
   const allNotifs = getStorage<AppNotification[]>(KEY_NOTIFICATIONS, SEED_NOTIFICATIONS);
 
   return allNotifs
     .filter((n) => {
+      // Fail closed if notification has no explicit target_role
+      if (!n.target_role) return false;
+
       // 1. SUPER_ADMIN: Platform-level notifications ONLY
       if (role === "SUPER_ADMIN") {
         return (
           n.target_role === "SUPER_ADMIN" ||
           n.school_id === "GLOBAL" ||
-          n.category === "TENANT" ||
-          n.category === "ACCOUNT"
+          n.category === "TENANT"
         );
       }
 
-      // If not SUPER_ADMIN, strictly HIDE platform-level Super Admin notifications
+      // Strictly hide platform-level Super Admin notifications from school roles
       if (
         n.target_role === "SUPER_ADMIN" ||
-        (n.school_id === "GLOBAL" && (n.category === "TENANT" || n.category === "ACCOUNT"))
+        n.category === "TENANT"
       ) {
         return false;
       }
@@ -7454,43 +7617,37 @@ export function getNotifications(
       // 2. Strict Tenant Separation:
       const effectiveSchoolId = school_id || SEED_SCHOOL_ID;
       const notifSchoolId = n.school_id || SEED_SCHOOL_ID;
-      if (notifSchoolId !== "GLOBAL" && notifSchoolId !== effectiveSchoolId) {
+      if (notifSchoolId !== effectiveSchoolId) {
         return false;
       }
 
-      // 3. STUDENT_PARENT: Strict privacy!
+      // 3. STUDENT_PARENT: Fail-closed cross-child privacy
       if (role === "STUDENT_PARENT") {
-        // Can only see notifications targeted to STUDENT_PARENT or ALL
-        if (n.target_role && n.target_role !== "STUDENT_PARENT" && n.target_role !== "ALL") {
+        if (n.target_role !== "STUDENT_PARENT" && n.target_role !== "ALL") {
           return false;
         }
-        // Exclude staff or platform categories
-        if (n.category === "STAFF" || n.category === "TENANT" || n.category === "ACCOUNT") {
+        if (n.category === "STAFF" || n.category === "ADMISSION") {
           return false;
         }
-        // If targeted to a specific user or student, MUST match user_id
-        if (n.target_user_id) {
-          if (!user_id || n.target_user_id !== user_id) {
-            return false;
-          }
+        if (PERSONAL_NOTIFICATION_CATEGORIES.has(n.category)) {
+          return Boolean(user_id && n.target_user_id && n.target_user_id === user_id);
+        }
+        if (n.target_user_id && (!user_id || n.target_user_id !== user_id)) {
+          return false;
         }
         return true;
       }
 
-      // 4. TEACHER:
+      // 4. TEACHER: Fail-closed personal teacher scoping
       if (role === "TEACHER") {
-        if (n.target_role && n.target_role !== "TEACHER" && n.target_role !== "ALL") {
+        if (n.target_role !== "TEACHER" && n.target_role !== "ALL") {
           return false;
         }
-        // Exclude platform tenant/MRR
-        if (n.category === "TENANT" || n.category === "ACCOUNT") {
-          return false;
+        if (PERSONAL_NOTIFICATION_CATEGORIES.has(n.category)) {
+          return Boolean(user_id && n.target_user_id && n.target_user_id === user_id);
         }
-        // If targeted to a specific teacher user, MUST match user_id
-        if (n.target_user_id) {
-          if (!user_id || n.target_user_id !== user_id) {
-            return false;
-          }
+        if (n.target_user_id && (!user_id || n.target_user_id !== user_id)) {
+          return false;
         }
         return true;
       }
@@ -7498,7 +7655,6 @@ export function getNotifications(
       // 5. PRINCIPAL & ACCOUNTANT:
       if (role === "PRINCIPAL" || role === "ACCOUNTANT") {
         if (
-          n.target_role &&
           n.target_role !== "PRINCIPAL" &&
           n.target_role !== "ACCOUNTANT" &&
           n.target_role !== "ALL"
@@ -7511,17 +7667,37 @@ export function getNotifications(
         return true;
       }
 
-      // Fallback
-      return !n.target_role || n.target_role === "ALL" || n.target_role === role;
+      return false;
     })
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 }
 
 export function addNotification(
-  data: Omit<AppNotification, "id" | "created_at" | "read">
+  data: Omit<AppNotification, "id" | "created_at" | "read"> & {
+    initialRead?: boolean;
+    suppressToast?: boolean;
+  }
 ): AppNotification {
   initializeStore();
   const targetSchoolId = data.school_id || SEED_SCHOOL_ID;
+  const notifications = getStorage<AppNotification[]>(KEY_NOTIFICATIONS, SEED_NOTIFICATIONS);
+
+  // Fail closed check: warn/avoid un-targeted personal notifications; dedupe within 60s
+  const nowMs = Date.now();
+  const existingDuplicate = notifications.find(
+    (n) =>
+      n.school_id === targetSchoolId &&
+      n.target_role === (data.target_role || "ALL") &&
+      (n.target_user_id || "") === (data.target_user_id || "") &&
+      n.category === (data.category || "SYSTEM") &&
+      n.title === data.title &&
+      n.message === data.message &&
+      Math.abs(nowMs - new Date(n.created_at).getTime()) < 60000
+  );
+  if (existingDuplicate) {
+    return existingDuplicate;
+  }
+
   const notif: AppNotification = {
     id: "notif-" + Date.now().toString(36) + "-" + Math.random().toString(36).substring(2, 6),
     school_id: targetSchoolId,
@@ -7533,18 +7709,21 @@ export function addNotification(
     message_ur: data.message_ur,
     type: data.type || "INFO",
     category: data.category || "SYSTEM",
-    read: false,
+    read: Boolean(data.initialRead),
     created_at: new Date().toISOString(),
     action_url: data.action_url,
   };
 
-  const notifications = getStorage<AppNotification[]>(KEY_NOTIFICATIONS, SEED_NOTIFICATIONS);
   const sameSchool = [notif, ...notifications.filter((n) => n.school_id === targetSchoolId)].slice(0, 50);
   const otherSchools = notifications.filter((n) => n.school_id !== targetSchoolId);
   setStorage(KEY_NOTIFICATIONS, [...sameSchool, ...otherSchools]);
 
   if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("attendlix:notification", { detail: notif }));
+    window.dispatchEvent(
+      new CustomEvent("attendlix:notification", {
+        detail: { ...notif, _suppressToast: Boolean(data.suppressToast) },
+      })
+    );
   }
 
   runSupabaseBg(() =>
@@ -7553,14 +7732,15 @@ export function addNotification(
         id: notif.id,
         school_id: notif.school_id,
         target_role: notif.target_role,
-        target_user_id: notif.target_user_id,
+        target_user_id: notif.target_user_id || null,
         title: notif.title,
         title_ur: notif.title_ur,
         message: notif.message,
         message_ur: notif.message_ur,
         type: notif.type,
         category: notif.category,
-        read: false,
+        read: notif.read,
+        is_read: notif.read,
         created_at: notif.created_at,
       },
     ])
@@ -7569,14 +7749,113 @@ export function addNotification(
   return notif;
 }
 
-export function markNotificationAsRead(id: string, school_id?: string): void {
+export function markNotificationCategoryAsRead(
+  school_id: string,
+  role: UserRole,
+  user_id: string,
+  category: AppNotification["category"]
+): void {
+  initializeStore();
+  const visible = getNotifications(school_id, role, user_id);
+  const matchingIds = new Set(
+    visible.filter((n) => !n.read && n.category === category).map((n) => n.id)
+  );
+  if (matchingIds.size === 0) return;
+
+  const allNotifs = getStorage<AppNotification[]>(KEY_NOTIFICATIONS, SEED_NOTIFICATIONS);
+  setStorage(
+    KEY_NOTIFICATIONS,
+    allNotifs.map((n) => (matchingIds.has(n.id) ? { ...n, read: true } : n))
+  );
+  dispatchStoreEvent("attendlix:notification-updated");
+}
+
+function syncReadReceiptsFromBellCategories(
+  school_id?: string,
+  role?: UserRole,
+  user_id?: string,
+  categories?: Set<AppNotification["category"]>
+): void {
+  if (!school_id || !role || !user_id || !categories || categories.size === 0) return;
+
+  let readerId = user_id;
+  let matchedStudentId: string | undefined;
+  if (role === "STUDENT_PARENT") {
+    const users = getStorage<User[]>(KEY_USERS, SEED_USERS);
+    const u = users.find((x) => x.id === user_id);
+    const students = getStudents(school_id, true);
+    const st = students.find(
+      (s) =>
+        s.id === user_id ||
+        (u?.identifier && s.student_id === u.identifier) ||
+        (u?.phone && s.parent_whatsapp === u.phone)
+    );
+    if (st) {
+      readerId = st.id;
+      matchedStudentId = st.id;
+    }
+  }
+
+  if (categories.has("ANNOUNCEMENT") && (role === "TEACHER" || role === "STUDENT_PARENT")) {
+    const anns = getAnnouncementsForAudience(school_id, role);
+    if (anns.length > 0) {
+      markAllItemsAsRead(
+        school_id,
+        readerId,
+        "ANNOUNCEMENT",
+        anns.map((a) => a.id)
+      );
+    }
+  }
+
+  if (categories.has("REPORT") && role === "STUDENT_PARENT" && matchedStudentId) {
+    const reps = getStudentReports(school_id, matchedStudentId);
+    if (reps.length > 0) {
+      markAllItemsAsRead(
+        school_id,
+        readerId,
+        "REMARK",
+        reps.map((r) => r.id)
+      );
+    }
+  }
+
+  if (categories.has("CHAT") && role === "STUDENT_PARENT" && matchedStudentId && typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(
+        `attendlix_parent_chat_read_${school_id}_${matchedStudentId}`,
+        new Date().toISOString()
+      );
+      window.dispatchEvent(new Event("attendlix:parent-chat-read-updated"));
+    } catch {
+      // Ignore
+    }
+  }
+}
+
+export function markNotificationAsRead(
+  id: string,
+  school_id?: string,
+  role?: UserRole,
+  user_id?: string
+): void {
   initializeStore();
   const allNotifs = getStorage<AppNotification[]>(KEY_NOTIFICATIONS, SEED_NOTIFICATIONS);
+  const target = allNotifs.find((n) => n.id === id);
   const updated = allNotifs.map((n) =>
     n.id === id && (!school_id || n.school_id === school_id) ? { ...n, read: true } : n
   );
   setStorage(KEY_NOTIFICATIONS, updated);
   dispatchStoreEvent("attendlix:notification-updated");
+
+  if (target && school_id && role && user_id) {
+    const remainingSameCategory = getNotifications(school_id, role, user_id).some(
+      (n) => !n.read && n.category === target.category
+    );
+    if (!remainingSameCategory) {
+      syncReadReceiptsFromBellCategories(school_id, role, user_id, new Set([target.category]));
+    }
+  }
 
   runSupabaseBg(() => {
     let q = supabase.from("notifications").update({ read: true, is_read: true }).eq("id", id);
@@ -7594,10 +7873,15 @@ export function markAllNotificationsAsRead(
   const allNotifs = getStorage<AppNotification[]>(KEY_NOTIFICATIONS, SEED_NOTIFICATIONS);
   const visible = getNotifications(school_id, role, user_id);
   const visibleIds = new Set(visible.map((v) => v.id));
+  const unreadCats = new Set(visible.filter((v) => !v.read).map((v) => v.category));
 
   const updated = allNotifs.map((n) => (visibleIds.has(n.id) ? { ...n, read: true } : n));
   setStorage(KEY_NOTIFICATIONS, updated);
   dispatchStoreEvent("attendlix:notification-updated");
+
+  if (unreadCats.size > 0) {
+    syncReadReceiptsFromBellCategories(school_id, role, user_id, unreadCats);
+  }
 
   if (visibleIds.size > 0) {
     runSupabaseBg(() =>
@@ -7920,7 +8204,10 @@ function mergeRowsForTenant<T extends { id: string }>(
       byKey.set(key, remoteItem);
       changed = true;
     } else {
-      const mergedItem = { ...localItem, ...remoteItem };
+      // Preserve localItem.id when merging by compositeKey so seed IDs don't appear missing later
+      const mergedItem = compositeKey
+        ? { ...localItem, ...remoteItem, id: localItem.id }
+        : { ...localItem, ...remoteItem };
       if (JSON.stringify(localItem) !== JSON.stringify(mergedItem)) {
         byKey.set(key, mergedItem);
         changed = true;
@@ -8123,7 +8410,11 @@ export async function hydrateSchoolFromSupabase(
     }
 
     if (ttRes.status === "fulfilled" && Array.isArray(ttRes.value.data)) {
-      if (mergeRowsForTenant(KEY_TIMETABLES, SEED_TIMETABLES, school_id, ttRes.value.data as TimetableSlot[], deletedSet, (t) => t.school_id)) {
+      const validClassIds = new Set(getClasses(school_id).map((c) => c.id));
+      const validSlots = (ttRes.value.data as TimetableSlot[]).filter(
+        (slot) => slot.class_id && validClassIds.has(slot.class_id)
+      );
+      if (mergeRowsForTenant(KEY_TIMETABLES, SEED_TIMETABLES, school_id, validSlots, deletedSet, (t) => t.school_id)) {
         anyChanged = true;
       }
     }
@@ -8154,7 +8445,10 @@ export async function hydrateSchoolFromSupabase(
     }
 
     if (msgRes.status === "fulfilled" && Array.isArray(msgRes.value.data)) {
-      if (mergeRowsForTenant(KEY_MESSAGES, SEED_MESSAGES, school_id, msgRes.value.data as ChatMessage[], deletedSet, (m) => m.school_id)) {
+      const chatOnly = (msgRes.value.data as ChatMessage[]).filter(
+        (m) => !isLeaveMessageContent(m.content)
+      );
+      if (mergeRowsForTenant(KEY_MESSAGES, SEED_MESSAGES, school_id, chatOnly, deletedSet, (m) => m.school_id)) {
         anyChanged = true;
       }
     }
