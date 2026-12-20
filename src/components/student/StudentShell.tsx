@@ -29,6 +29,7 @@ import { useNotifications } from "@/context/NotificationContext";
 import NotificationDropdown from "@/components/NotificationDropdown";
 import { AppNotification, School, Student, User } from "@/lib/types";
 import { EMERALD_EASE, ModalShell, getInitials } from "@/components/principal/ui";
+import { useSidebarAutoScroll } from "@/components/shared/useSidebarNavigation";
 import {
   ParentTextSize,
   StudentTabKey,
@@ -98,6 +99,9 @@ export default function StudentShell({
 
   const bellContainerRef = useRef<HTMLDivElement>(null);
   const avatarMenuRef = useRef<HTMLDivElement>(null);
+  const desktopNavRef = useRef<HTMLElement>(null);
+
+  useSidebarAutoScroll(desktopNavRef, "student-desktop", activeTab, true);
 
   useEffect(() => {
     setUserContext(user);
@@ -237,7 +241,7 @@ export default function StudentShell({
       {/* Desktop Deep Emerald Sidebar */}
       <aside className="hidden md:flex fixed inset-y-0 start-0 w-[264px] bg-[#052E2B] text-white flex-col justify-between z-30 border-e border-emerald-900/60 shadow-[8px_0_32px_rgba(5,46,43,0.12)]">
         {/* Clean School & Child Header — NO raw student_id, NO ambiguous STUDENT/PARENT label */}
-        <div className="px-4 pt-5 pb-4 border-b border-emerald-800/60 space-y-3">
+        <div className="px-4 pt-5 pb-4 border-b border-emerald-800/60 space-y-3 flex-shrink-0">
           <Link
             href="/"
             className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em] text-emerald-300/90 hover:text-white transition-colors"
@@ -274,7 +278,8 @@ export default function StudentShell({
 
         {/* Grouped Navigation */}
         <nav
-          className="flex-1 overflow-y-auto sidebar-scroll px-3 py-4 space-y-5"
+          ref={desktopNavRef}
+          className="flex-1 min-h-0 overflow-y-auto sidebar-scroll px-3 py-4 pb-6 space-y-5"
           aria-label="Parent portal navigation"
         >
           {navGroups.map((group) => (
@@ -293,8 +298,9 @@ export default function StudentShell({
                     <li key={item.id}>
                       <button
                         type="button"
+                        data-active-nav={isActive ? "true" : "false"}
                         onClick={() => onTabChange(item.id)}
-                        className={`relative w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 min-h-[48px] rounded-full text-sm font-medium transition-colors cursor-pointer ${
+                        className={`relative scroll-my-3 w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 min-h-[48px] rounded-full text-sm font-medium transition-colors cursor-pointer ${
                           isActive
                             ? "text-white font-semibold"
                             : "text-emerald-100/80 hover:text-white hover:bg-white/6"
@@ -347,9 +353,9 @@ export default function StudentShell({
           ))}
         </nav>
 
-        {/* Bottom Footer — Single Sign Out via Avatar Dropdown or Footer? Prompt: "no duplicated sign-out" -> Keep Settings shortcut in footer or rely on Avatar Dropdown so Sign Out only appears once on desktop! */}
-        <div className="p-3 border-t border-emerald-800/60">
-          <div className="px-3.5 py-2.5 rounded-2xl bg-white/5 border border-emerald-700/40 flex items-center gap-2.5">
+        {/* Pinned Footer: Parent Account Summary + Sign Out (never overlapped by nav scroll) */}
+        <div className="p-3 border-t border-emerald-800/60 space-y-2 flex-shrink-0 bg-[#052E2B]">
+          <div className="px-3.5 py-2 rounded-2xl bg-white/5 border border-emerald-700/40 flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-full bg-[#10B981]/20 text-emerald-200 text-xs font-bold flex items-center justify-center flex-shrink-0">
               {userInitials}
             </div>
@@ -360,6 +366,15 @@ export default function StudentShell({
               </p>
             </div>
           </div>
+          <button
+            type="button"
+            onClick={onLogout}
+            data-testid="student-sidebar-signout"
+            className="w-full flex items-center gap-3 px-4 py-2.5 min-h-[48px] rounded-full text-sm font-medium text-emerald-100/90 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+          >
+            <LogOut className="w-4 h-4 text-emerald-300 flex-shrink-0" />
+            <span>{isRtl ? "سائن آؤٹ" : "Sign Out"}</span>
+          </button>
         </div>
       </aside>
 
@@ -712,17 +727,20 @@ export default function StudentShell({
                     );
                   })}
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMoreSheetOpen(false);
-                    onLogout();
-                  }}
-                  className="w-full flex items-center gap-3 px-4 py-3 min-h-[48px] rounded-2xl text-sm font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 transition-colors cursor-pointer"
-                >
-                  <LogOut className="w-4 h-4" />
-                  <span>{isRtl ? "سائن آؤٹ" : "Sign Out"}</span>
-                </button>
+                <div className="pt-2 border-t border-emerald-100">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreSheetOpen(false);
+                      onLogout();
+                    }}
+                    data-testid="student-more-signout"
+                    className="w-full flex items-center gap-3 px-4 py-3 min-h-[48px] rounded-2xl text-sm font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 transition-colors cursor-pointer"
+                  >
+                    <LogOut className="w-4 h-4" />
+                    <span>{isRtl ? "سائن آؤٹ" : "Sign Out"}</span>
+                  </button>
+                </div>
               </div>
             </motion.div>
           </div>

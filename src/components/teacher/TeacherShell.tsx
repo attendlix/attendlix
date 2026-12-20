@@ -28,6 +28,7 @@ import { useNotifications } from "@/context/NotificationContext";
 import NotificationDropdown from "@/components/NotificationDropdown";
 import { AppNotification, School, User } from "@/lib/types";
 import { EMERALD_EASE, ModalShell, getInitials } from "@/components/principal/ui";
+import { useSidebarAutoScroll } from "@/components/shared/useSidebarNavigation";
 import {
   TeacherTabKey,
   TeacherTextSize,
@@ -101,6 +102,9 @@ export default function TeacherShell({
 
   const bellContainerRef = useRef<HTMLDivElement>(null);
   const avatarMenuRef = useRef<HTMLDivElement>(null);
+  const desktopNavRef = useRef<HTMLElement>(null);
+
+  useSidebarAutoScroll(desktopNavRef, "teacher-desktop", activeTab, true);
 
   const isDemoMode = isDemoTeacherAccount(user);
 
@@ -251,7 +255,7 @@ export default function TeacherShell({
       {/* Desktop Deep Emerald Sidebar */}
       <aside className="hidden md:flex fixed inset-y-0 start-0 w-[264px] bg-[#052E2B] text-white flex-col justify-between z-30 border-e border-emerald-900/60 shadow-[8px_0_32px_rgba(5,46,43,0.12)]">
         {/* Clean School Crest Header — NO raw database ID */}
-        <div className="px-4 pt-5 pb-4 border-b border-emerald-800/60">
+        <div className="px-4 pt-5 pb-4 border-b border-emerald-800/60 flex-shrink-0">
           <Link
             href="/"
             className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em] text-emerald-300/90 hover:text-white mb-4 transition-colors"
@@ -277,7 +281,8 @@ export default function TeacherShell({
 
         {/* Grouped Navigation */}
         <nav
-          className="flex-1 overflow-y-auto sidebar-scroll px-3 py-4 space-y-5"
+          ref={desktopNavRef}
+          className="flex-1 min-h-0 overflow-y-auto sidebar-scroll px-3 py-4 pb-6 space-y-5"
           aria-label="Teacher navigation"
         >
           {navGroups.map((group) => (
@@ -294,8 +299,9 @@ export default function TeacherShell({
                     <li key={item.id}>
                       <button
                         type="button"
+                        data-active-nav={isActive ? "true" : "false"}
                         onClick={() => onTabChange(item.id)}
-                        className={`relative w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 min-h-[48px] rounded-full text-sm font-medium transition-colors cursor-pointer ${
+                        className={`relative scroll-my-3 w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 min-h-[48px] rounded-full text-sm font-medium transition-colors cursor-pointer ${
                           isActive
                             ? "text-white font-semibold"
                             : "text-emerald-100/80 hover:text-white hover:bg-white/6"
@@ -343,7 +349,7 @@ export default function TeacherShell({
         </nav>
 
         {/* Bottom Sign Out */}
-        <div className="p-3 border-t border-emerald-800/60">
+        <div className="p-3 border-t border-emerald-800/60 flex-shrink-0">
           <button
             type="button"
             onClick={onLogout}

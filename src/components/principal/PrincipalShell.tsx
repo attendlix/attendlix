@@ -36,6 +36,7 @@ import {
   PrincipalTabKey,
   getInitials,
 } from "./ui";
+import { useSidebarAutoScroll } from "@/components/shared/useSidebarNavigation";
 
 export interface NavCounts {
   unmarkedStaff: number;
@@ -108,6 +109,11 @@ export default function PrincipalShell({
 
   const avatarMenuRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const desktopNavRef = useRef<HTMLElement>(null);
+  const mobileNavRef = useRef<HTMLElement>(null);
+
+  useSidebarAutoScroll(desktopNavRef, "principal-desktop", activeTab, true);
+  useSidebarAutoScroll(mobileNavRef, "principal-mobile", activeTab, drawerOpen);
 
   // Minute ticker for live date + active period chip
   useEffect(() => {
@@ -349,10 +355,10 @@ export default function PrincipalShell({
   const userInitials = getInitials(user?.name || "Principal");
   const displayNameClean = (user?.name || "Principal").replace(/\s*\([^)]*\)\s*/g, "").trim();
 
-  const renderNavContent = (onSelectClose?: () => void) => (
-    <div className="flex flex-col h-full text-white">
+  const renderNavContent = (onSelectClose?: () => void, navScope: "desktop" | "mobile" = "desktop") => (
+    <div className="flex flex-col h-full min-h-0 text-white">
       {/* Clean School Crest Header — NO raw database ID */}
-      <div className="px-4 pt-5 pb-4 border-b border-emerald-800/60">
+      <div className="px-4 pt-5 pb-4 border-b border-emerald-800/60 flex-shrink-0">
         <Link
           href="/"
           className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em] text-emerald-300/90 hover:text-white mb-4 transition-colors"
@@ -378,7 +384,8 @@ export default function PrincipalShell({
 
       {/* Grouped Navigation */}
       <nav
-        className="flex-1 overflow-y-auto sidebar-scroll px-3 py-4 space-y-5"
+        ref={navScope === "desktop" ? desktopNavRef : mobileNavRef}
+        className="flex-1 min-h-0 overflow-y-auto sidebar-scroll px-3 py-4 pb-6 space-y-5"
         aria-label="Principal navigation"
       >
         {navGroups.map((group) => (
@@ -395,11 +402,12 @@ export default function PrincipalShell({
                   <li key={item.id}>
                     <button
                       type="button"
+                      data-active-nav={isActive ? "true" : "false"}
                       onClick={() => {
                         onTabChange(item.id);
                         onSelectClose?.();
                       }}
-                      className={`relative w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 min-h-[44px] rounded-full text-sm font-medium transition-colors cursor-pointer ${
+                      className={`relative scroll-my-3 w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 min-h-[44px] rounded-full text-sm font-medium transition-colors cursor-pointer ${
                         isActive
                           ? "text-white font-semibold"
                           : "text-emerald-100/80 hover:text-white hover:bg-white/6"
@@ -407,7 +415,7 @@ export default function PrincipalShell({
                     >
                       {isActive && (
                         <motion.span
-                          layoutId="principalSidebarActivePill"
+                          layoutId={`principalSidebarActivePill-${navScope}`}
                           transition={
                             prefersReduced
                               ? { duration: 0 }
@@ -447,7 +455,7 @@ export default function PrincipalShell({
       </nav>
 
       {/* Bottom Sign Out */}
-      <div className="p-3 border-t border-emerald-800/60">
+      <div className="p-3 border-t border-emerald-800/60 flex-shrink-0">
         <button
           type="button"
           onClick={onLogout}
@@ -464,7 +472,7 @@ export default function PrincipalShell({
     <div className="min-h-screen bg-[#F6FAF8] text-[#052E2B] flex overflow-x-clip">
       {/* Desktop Fixed Sidebar */}
       <aside className="hidden lg:flex lg:flex-col lg:w-72 lg:fixed lg:inset-y-0 start-0 z-30 bg-gradient-to-b from-[#052E2B] via-[#063834] to-[#042421] shadow-xl">
-        {renderNavContent()}
+        {renderNavContent(undefined, "desktop")}
       </aside>
 
       {/* Mobile Drawer */}
@@ -484,17 +492,17 @@ export default function PrincipalShell({
               animate={{ x: 0 }}
               exit={prefersReduced ? { opacity: 0 } : { x: isRtl ? 280 : -280 }}
               transition={{ duration: 0.24, ease: EMERALD_EASE }}
-              className="relative z-10 w-72 max-w-[85vw] h-full bg-gradient-to-b from-[#052E2B] to-[#042421] shadow-2xl flex flex-col"
+              className="relative z-10 w-72 max-w-[85vw] h-full min-h-0 bg-gradient-to-b from-[#052E2B] to-[#042421] shadow-2xl flex flex-col"
             >
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
                 aria-label="Close navigation menu"
-                className="absolute top-3 end-3 min-h-[44px] min-w-[44px] rounded-full bg-white/10 text-white flex items-center justify-center cursor-pointer"
+                className="absolute top-3 end-3 z-20 min-h-[44px] min-w-[44px] rounded-full bg-white/10 text-white flex items-center justify-center cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
-              {renderNavContent(() => setDrawerOpen(false))}
+              {renderNavContent(() => setDrawerOpen(false), "mobile")}
             </motion.aside>
           </div>
         )}
