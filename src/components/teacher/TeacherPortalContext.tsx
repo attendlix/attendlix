@@ -298,6 +298,21 @@ export default function TeacherPortalProvider({
     refreshDataRef.current(user);
     setIsHydrating(false);
 
+    if (typeof window !== "undefined" && navigator.onLine && user.tempPassword) {
+      fetch("/api/auth/session")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!data?.authenticated) {
+            return fetch("/api/auth/session", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ identifier: user.identifier, password: user.tempPassword }),
+            });
+          }
+        })
+        .catch(() => {});
+    }
+
     const safeHydrate = () => {
       if (demoOfflineRef.current || hydrateInFlightRef.current) return;
       const now = Date.now();

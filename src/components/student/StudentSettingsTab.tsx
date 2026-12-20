@@ -70,7 +70,24 @@ export default function StudentSettingsTab({
   const [newPassword, setNewPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [pwError, setPwError] = useState<string | null>(null);
+  const [contactError, setContactError] = useState<string | null>(null);
+  const [contactSuccess, setContactSuccess] = useState<string | null>(null);
   const [correctionModalOpen, setCorrectionModalOpen] = useState(false);
+  const [correctionRequests, setCorrectionRequests] = useState<
+    Array<{
+      id: string;
+      requested_name: string | null;
+      requested_roll_no: string | null;
+      reason: string;
+      status: string;
+      created_at: string;
+    }>
+  >([]);
+  const [reqName, setReqName] = useState(student.name || "");
+  const [reqRoll, setReqRoll] = useState(student.roll_no || "");
+  const [reqReason, setReqReason] = useState("");
+  const [reqSubmitting, setReqSubmitting] = useState(false);
+  const [reqError, setReqError] = useState<string | null>(null);
 
   const [prefsLoading, setPrefsLoading] = useState(true);
   const [prefsSaving, setPrefsSaving] = useState(false);
@@ -131,6 +148,16 @@ export default function StudentSettingsTab({
         });
         if (data.channelStatus) {
           setChannelStatus(data.channelStatus);
+        }
+        const icrRes = await fetch(
+          `/api/parent/identity-correction?childId=${encodeURIComponent(student.id)}`,
+          { cache: "no-store" }
+        );
+        if (icrRes.ok) {
+          const icrData = await icrRes.json();
+          if (active && Array.isArray(icrData.requests)) {
+            setCorrectionRequests(icrData.requests);
+          }
         }
       } catch (err) {
         if (!active) return;
@@ -232,19 +259,107 @@ export default function StudentSettingsTab({
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!guardianName.trim()) return;
+    setContactError(null);
+    setContactSuccess(null);
+    const cleanName = guardianName.trim();
+    const normalizedPhone = phone.trim().replace(/\s+/g, "");
+    if (!cleanName || cleanName.length < 2) {
+      setContactError(isRtl ? "سرپرست کا نام درج کریں" : "Guardian name is required.");
+      return;
+    }
+    if (!/^(?:\+?92|0)3\d{2}-?\d{7}$/.test(normalizedPhone)) {
+      const msg = isRtl
+        ? "درست پاکستانی موبائل نمبر درج کریں (مثلاً 0300-1234567 یا +923001234567)"
+        : "Enter a valid Pakistani mobile number (03XX-XXXXXXX or +923XXXXXXXXX).";
+      setContactError(msg);
+      onShowToast(msg);
+      return;
+    }
+
     setSaving(true);
-    const res = await updateUserProfile(user.id, {
-      name: guardianName.trim(),
-      phone: phone.trim(),
-      email: email.trim(),
-    });
-    setSaving(false);
-    if (res.success && res.user) {
-      onUserUpdated(res.user);
-      onShowToast(isRtl ? "ترتیبات محفوظ ہو گئیں ✓" : "Profile saved ✓");
-    } else {
-      onShowToast(res.error || "Could not update profile");
+    try {
+      const apiRes = await fetch("/api/parent/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: cleanName,
+          phone: normalizedPhone,
+          email: email.trim(),
+        }),
+      });
+      const apiData = await apiRes.json();
+      if (!apiRes.ok) {
+        const errMsg = apiData?.error || "Could not update guardian contact";
+        setContactError(errMsg);
+        onShowToast(errMsg);
+        return;
+      }
+
+      const res = await updateUserProfile(user.id, {
+        name: cleanName,
+        phone: normalizedPhone,
+        email: email.trim(),
+      });
+      if (res.success && res.user) {
+        onUserUpdated(res.user);
+      }
+      const okMsg = isRtl ? "سرپرست کا نمبر سرور پر محفوظ ہو گیا ✓" : "Guardian contact saved ✓";
+      setContactSuccess(okMsg);
+      onShowToast(okMsg);
+    } catch {
+      const msg = isRtl ? "سرور سے رابطہ نہ ہو سکا" : "Failed to save contact on server";
+      setContactError(msg);
+      onShowToast(msg);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSubmitIdentityCorrection = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setReqError(null);
+    const cleanName = reqName.trim();
+    const cleanRoll = reqRoll.trim();
+    const cleanReason = reqReason.trim();
+    if (!cleanName && !cleanRoll) {
+      setReqError(isRtl ? "نیا نام یا رول نمبر درج کریں" : "Provide corrected name or roll number.");
+      return;
+    }
+    if (cleanReason.length < 3) {
+      setReqError(isRtl ? "تصحیح کی وجہ مختصراً بیان کریں" : "Please provide a brief reason.");
+      return;
+    }
+    setReqSubmitting(true);
+    try {
+      const res = await fetch("/api/parent/identity-correction", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          childId: student.id,
+          requested_name: cleanName !== student.name ? cleanName : null,
+          requested_roll_no: cleanRoll !== student.roll_no ? cleanRoll : null,
+          reason: cleanReason,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setReqError(data?.error || "Could not submit correction request.");
+        return;
+      }
+      if (data.request) {
+        setCorrectionRequests((prev) => [data.request, ...prev]);
+      }
+      setReqReason("");
+      setCorrectionModalOpen(false);
+      onShowToast(
+        isRtl
+          ? "شناختی تصحیح کی درخواست پرنسپل کو بھیج دی گئی ✓"
+          : "Identity correction request sent to Principal ✓"
+      );
+    } catch {
+      setReqError(isRtl ? "درخواست بھیجنے میں خرابی پیش آئی" : "Network error submitting request.");
+    } finally {
+      setReqSubmitting(false);
     }
   };
 
@@ -334,8 +449,8 @@ export default function StudentSettingsTab({
                   </p>
                   <p className="text-xs text-[#5B6B66] mt-0.5">
                     {isRtl
-                      ? "غیر حاضری پر ان ایپ اطلاع (خودکار ٹرگر اگلے مرحلے میں)"
-                      : "Server preference saved (automated absent/homework/fee triggers arrive next)"}
+                      ? "غیر حاضری پر فوری ان ایپ اطلاع اور تصحیح کا پیغام"
+                      : "Immediate in-app alert when marked absent (plus correction notice if updated)"}
                   </p>
                 </div>
                 <input
@@ -410,7 +525,7 @@ export default function StudentSettingsTab({
                     {isRtl ? "روزانہ ہوم ورک یاد دہانی" : "Daily Homework Reminder"}
                   </p>
                   <p className="text-xs text-[#5B6B66]">
-                    {isRtl ? "شام 5:00 بجے روزانہ خلاصہ" : "Daily digest when homework is due/overdue (server preference)"}
+                    {isRtl ? "شام 5:00 بجے روزانہ خلاصہ جب کام باقی ہو" : "Daily 5:00 PM PKT digest when homework is due tomorrow or overdue"}
                   </p>
                 </div>
                 <input
@@ -429,7 +544,7 @@ export default function StudentSettingsTab({
                     {isRtl ? "فیس آخری تاریخ یاد دہانی" : "Fee Due Date Reminder"}
                   </p>
                   <p className="text-xs text-[#5B6B66]">
-                    {isRtl ? "واجب الادا فیس کی یاد دہانی" : "Reminders while voucher remains unpaid (server preference)"}
+                    {isRtl ? "غیر ادا شدہ واؤچر پر (-3، 0، +3 دن) یاد دہانی" : "Reminders at -3d, due date & +3d while unpaid (stops when paid)"}
                   </p>
                 </div>
                 <input
@@ -529,7 +644,12 @@ export default function StudentSettingsTab({
 
             <button
               type="button"
-              onClick={() => setCorrectionModalOpen(true)}
+              onClick={() => {
+                setReqName(student.name || "");
+                setReqRoll(student.roll_no || "");
+                setReqError(null);
+                setCorrectionModalOpen(true);
+              }}
               className="self-start sm:self-auto px-4 py-2 min-h-[44px] rounded-full bg-[#F6FAF8] hover:bg-[#ECFDF5] border border-emerald-200 text-xs font-bold text-[#059669] cursor-pointer"
             >
               {isRtl ? "نام / کلاس میں تصحیح کی درخواست" : "Request Identity Correction"}
@@ -547,6 +667,53 @@ export default function StudentSettingsTab({
               </p>
             </div>
           </div>
+
+          {correctionRequests.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-[#052E2B]">
+                {isRtl ? "تصحیح کی درخواستوں کا اسٹیٹس" : "Recent Identity Correction Requests"}
+              </p>
+              <div className="space-y-1.5">
+                {correctionRequests.slice(0, 3).map((reqItem) => {
+                  const statusColor =
+                    reqItem.status === "APPROVED"
+                      ? "bg-[#ECFDF5] text-[#059669] border-emerald-200"
+                      : reqItem.status === "REJECTED"
+                      ? "bg-rose-50 text-rose-700 border-rose-200"
+                      : "bg-amber-50 text-amber-800 border-amber-200";
+                  return (
+                    <div
+                      key={reqItem.id}
+                      className="p-2.5 rounded-xl bg-white border border-emerald-100 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-bold text-[#052E2B] truncate">
+                          {[reqItem.requested_name, reqItem.requested_roll_no ? `Roll #${reqItem.requested_roll_no}` : null]
+                            .filter(Boolean)
+                            .join(" • ")}
+                        </p>
+                        <p className="text-[#5B6B66] truncate">{reqItem.reason}</p>
+                      </div>
+                      <span className={`px-2.5 py-0.5 rounded-full border text-[11px] font-bold flex-shrink-0 ${statusColor}`}>
+                        {reqItem.status}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {contactError && (
+            <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">
+              {contactError}
+            </div>
+          )}
+          {contactSuccess && (
+            <div className="p-3 rounded-2xl bg-[#ECFDF5] border border-emerald-200 text-xs font-bold text-[#059669]">
+              {contactSuccess}
+            </div>
+          )}
 
           <form onSubmit={handleSaveProfile} className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
             <div>
@@ -732,33 +899,79 @@ export default function StudentSettingsTab({
         </SectionCard>
       </Reveal>
 
-      {/* Request Identity Correction Modal (Honest Coming Soon) */}
+      {/* Request Identity Correction Modal */}
       <ModalShell
         open={correctionModalOpen}
         onClose={() => setCorrectionModalOpen(false)}
-        eyebrow={isRtl ? "جلد دستیاب" : "COMING SOON"}
+        eyebrow={isRtl ? "شناختی تصحیح" : "IDENTITY CORRECTION"}
         title={isRtl ? "نام یا رول نمبر میں تصحیح" : "Request Identity Correction"}
         maxWidth="max-w-md"
       >
-        <div className="space-y-4">
-          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-start gap-2 leading-relaxed">
-            <Info className="w-4 h-4 text-amber-700 mt-0.5 flex-shrink-0" />
-            <span>
-              {isRtl
-                ? "آن لائن شناختی تبدیلی کی درخواست جلد آرہی ہے۔ طالب علم کے نام، سیکشن یا رول نمبر کی تصحیح کے لیے اسکول آفس سے رابطہ کریں — یہاں سے کوئی درخواست محفوظ نہیں ہوگی۔"
-                : "Online identity correction requests are coming soon. Nothing is submitted from this dialog — please contact the school office directly to update student name, class, or roll number."}
-            </span>
+        <form onSubmit={handleSubmitIdentityCorrection} className="space-y-4">
+          {reqError && (
+            <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">
+              {reqError}
+            </div>
+          )}
+          <div>
+            <label className="block text-xs font-bold text-[#052E2B] mb-1">
+              {isRtl ? "درست طالب علم کا نام" : "Corrected Student Name"}
+            </label>
+            <input
+              type="text"
+              value={reqName}
+              onChange={(e) => setReqName(e.target.value)}
+              className="w-full px-4 py-2.5 min-h-[48px] rounded-2xl bg-[#F6FAF8] border border-emerald-200 text-sm"
+            />
           </div>
-          <div className="flex justify-end">
+          <div>
+            <label className="block text-xs font-bold text-[#052E2B] mb-1">
+              {isRtl ? "درست رول نمبر" : "Corrected Roll Number"}
+            </label>
+            <input
+              type="text"
+              dir="ltr"
+              value={reqRoll}
+              onChange={(e) => setReqRoll(e.target.value)}
+              className="w-full px-4 py-2.5 min-h-[48px] rounded-2xl bg-[#F6FAF8] border border-emerald-200 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-[#052E2B] mb-1">
+              {isRtl ? "وجہ" : "Reason for Correction"}
+            </label>
+            <textarea
+              rows={2}
+              required
+              value={reqReason}
+              onChange={(e) => setReqReason(e.target.value)}
+              placeholder={isRtl ? "مختصر وجہ لکھیں..." : "Briefly explain the spelling or roll correction..."}
+              className="w-full px-4 py-2.5 rounded-2xl bg-[#F6FAF8] border border-emerald-200 text-sm"
+            />
+          </div>
+          <div className="flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={() => setCorrectionModalOpen(false)}
-              className="px-5 py-2.5 min-h-[48px] rounded-full bg-[#059669] text-white text-sm font-bold cursor-pointer"
+              className="px-4 py-2.5 min-h-[48px] rounded-full bg-white border border-emerald-200 text-[#052E2B] text-sm font-bold cursor-pointer"
             >
-              {isRtl ? "سمجھ گیا" : "Got it"}
+              {isRtl ? "منسوخ" : "Cancel"}
+            </button>
+            <button
+              type="submit"
+              disabled={reqSubmitting}
+              className="px-5 py-2.5 min-h-[48px] rounded-full bg-[#059669] hover:bg-[#047857] disabled:opacity-60 text-white text-sm font-bold cursor-pointer"
+            >
+              {reqSubmitting
+                ? isRtl
+                  ? "بھیجا جا رہا ہے..."
+                  : "Submitting..."
+                : isRtl
+                ? "پرنسپل کو بھیجیں"
+                : "Submit to Principal"}
             </button>
           </div>
-        </div>
+        </form>
       </ModalShell>
     </div>
   );

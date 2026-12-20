@@ -138,6 +138,53 @@ export default function StudentsTab({
     student: Student;
     rawPassword: string;
   } | null>(null);
+  const [correctionRequests, setCorrectionRequests] = useState<
+    Array<{
+      id: string;
+      student_id: string;
+      requested_name: string | null;
+      requested_roll_no: string | null;
+      reason: string;
+      status: string;
+      created_at: string;
+      student?: {
+        id: string;
+        name: string;
+        roll_no: string;
+        class_name?: string;
+        section?: string;
+      } | null;
+    }>
+  >([]);
+  const [reviewingReqId, setReviewingReqId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const loadCorrections = async (retryOn401: boolean) => {
+      try {
+        const res = await fetch("/api/principal/identity-correction?status=PENDING", {
+          cache: "no-store",
+        });
+        if (res.status === 401 && retryOn401) {
+          setTimeout(() => {
+            if (active) loadCorrections(false);
+          }, 800);
+          return;
+        }
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active && Array.isArray(data.requests)) {
+          setCorrectionRequests(data.requests);
+        }
+      } catch {
+        // Offline or non-principal user: silently keep empty
+      }
+    };
+    loadCorrections(true);
+    return () => {
+      active = false;
+    };
+  }, [schoolId]);
   const [showAdmittedPassword, setShowAdmittedPassword] = useState(false);
   const [copiedAdmitPass, setCopiedAdmitPass] = useState(false);
 
@@ -347,7 +394,52 @@ export default function StudentsTab({
       }
     );
   };
-  void updateStudentDetails;
+
+  const handleReviewCorrection = async (
+    reqItem: {
+      id: string;
+      student_id: string;
+      requested_name: string | null;
+      requested_roll_no: string | null;
+    },
+    action: "APPROVE" | "REJECT"
+  ) => {
+    setReviewingReqId(reqItem.id);
+    try {
+      const res = await fetch(`/api/principal/identity-correction/${reqItem.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onToast(data?.error || "Could not review request");
+        return;
+      }
+      if (action === "APPROVE" && data.student) {
+        updateStudentDetails(schoolId, reqItem.student_id, {
+          name: data.student.name,
+          roll_no: data.student.roll_no,
+          parent_whatsapp: data.student.parent_whatsapp || "",
+        });
+      }
+      setCorrectionRequests((prev) => prev.filter((r) => r.id !== reqItem.id));
+      onRefresh();
+      onToast(
+        action === "APPROVE"
+          ? isRtl
+            ? "تصحیح کی درخواست منظور ہو گئی ✓"
+            : "Identity correction approved & updated ✓"
+          : isRtl
+          ? "درخواست مسترد کر دی گئی"
+          : "Identity correction request rejected"
+      );
+    } catch {
+      onToast(isRtl ? "سرور سے رابطہ نہ ہو سکا" : "Failed to reach server");
+    } finally {
+      setReviewingReqId(null);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -380,6 +472,71 @@ export default function StudentsTab({
           </button>
         </div>
       </Reveal>
+
+      {/* Pending Identity Correction Requests (Principal-only) */}
+      {correctionRequests.length > 0 && (
+        <Reveal index={1}>
+          <SectionCard padding="p-4 space-y-3 border border-amber-200 bg-amber-50/40">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <Eyebrow>{isRtl ? "شناختی تصحیح" : "IDENTITY CORRECTIONS"}</Eyebrow>
+                <h2 className="text-sm font-extrabold text-[#052E2B] mt-0.5">
+                  {isRtl
+                    ? `زیر التواء درخواستیں (${correctionRequests.length})`
+                    : `Pending Correction Requests (${correctionRequests.length})`}
+                </h2>
+              </div>
+            </div>
+            <div className="space-y-2">
+              {correctionRequests.map((reqItem) => {
+                const st = reqItem.student;
+                const busy = reviewingReqId === reqItem.id;
+                return (
+                  <div
+                    key={reqItem.id}
+                    className="p-3 rounded-2xl bg-white border border-emerald-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[#052E2B]">
+                        {st ? `${st.name} (Roll #${st.roll_no})` : reqItem.student_id}
+                        {st?.class_name ? ` • ${st.class_name} ${st.section || ""}` : ""}
+                      </p>
+                      <p className="text-xs text-[#059669] font-semibold mt-0.5">
+                        {isRtl ? "درخواست:" : "Requested:"}{" "}
+                        {[
+                          reqItem.requested_name ? `Name → "${reqItem.requested_name}"` : null,
+                          reqItem.requested_roll_no ? `Roll → #${reqItem.requested_roll_no}` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                      <p className="text-xs text-[#5B6B66] mt-0.5">{reqItem.reason}</p>
+                    </div>
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleReviewCorrection(reqItem, "APPROVE")}
+                        className="px-4 py-2 min-h-[44px] rounded-full bg-[#059669] hover:bg-[#047857] disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
+                      >
+                        {isRtl ? "منظور کریں" : "Approve"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleReviewCorrection(reqItem, "REJECT")}
+                        className="px-4 py-2 min-h-[44px] rounded-full bg-rose-50 hover:bg-rose-100 border border-rose-200 disabled:opacity-60 text-rose-700 text-xs font-bold cursor-pointer"
+                      >
+                        {isRtl ? "مسترد" : "Reject"}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </SectionCard>
+        </Reveal>
+      )}
 
       {/* Filters & Bulk Actions Bar */}
       <Reveal index={1}>

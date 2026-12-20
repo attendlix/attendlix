@@ -48,7 +48,7 @@ const KEY_STUDENT_REPORTS = "attendlix_student_reports";
 const KEY_DELETED_SEED_IDS = "attendlix_deleted_seed_ids";
 const KEY_READ_RECEIPTS = "attendlix_item_read_receipts";
 const KEY_P0_STORE_VERSION = "attendlix_p0_store_v1";
-const CURRENT_P0_STORE_VERSION = "2026-12-20-p1-1";
+const CURRENT_P0_STORE_VERSION = "2026-12-20-p1-2";
 const LEGACY_QA_JUNK_IDS = new Set([
   "ann-i4hi6b6",
   "msg-yfufzvm",
@@ -1942,9 +1942,7 @@ export function initializeStore() {
     }
 
     const hwDoneKey = `attendlix_student_hw_done_${SEED_SCHOOL_ID}_std-01`;
-    if (window.localStorage.getItem(hwDoneKey) === null) {
-      window.localStorage.setItem(hwDoneKey, JSON.stringify(["hw-06"]));
-    }
+    window.localStorage.setItem(hwDoneKey, JSON.stringify(["hw-06"]));
 
     if (window.localStorage.getItem(KEY_FEE_RECORDS)) {
       const seedFeeMap = new Map(SEED_FEE_RECORDS.map((sf) => [sf.id, sf]));
@@ -4772,6 +4770,19 @@ export function saveClassAttendance(
           )
         );
         dispatchStoreEvent("attendlix:attendance-updated");
+      } else if (typeof window !== "undefined") {
+        fetch("/api/alerts/attendance", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            date,
+            records: records.map((r) => ({
+              student_id: r.student_id,
+              student_name: r.student_name,
+              status: r.status,
+            })),
+          }),
+        }).catch(() => {});
       }
     });
   }
@@ -4838,6 +4849,25 @@ export async function syncOfflineAttendanceQueue(
         syncedBatchIds.add(batch.batch_id);
         totalRecordsSynced += batchRecords.length;
         batchRecords.forEach((r) => syncedKeySet.add(`${r.school_id}::${r.student_id}::${r.date}`));
+        if (typeof window !== "undefined") {
+          const byDate = new Map<string, Array<{ student_id: string; student_name?: string; status: string }>>();
+          for (const rec of batchRecords) {
+            const list = byDate.get(rec.date) || [];
+            list.push({
+              student_id: rec.student_id,
+              student_name: rec.student_name,
+              status: rec.status,
+            });
+            byDate.set(rec.date, list);
+          }
+          byDate.forEach((dateRecs, recDate) => {
+            fetch("/api/alerts/attendance", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ date: recDate, records: dateRecs }),
+            }).catch(() => {});
+          });
+        }
       }
     } catch {
       failedBatchesList.push(batch);

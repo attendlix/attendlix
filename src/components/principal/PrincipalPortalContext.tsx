@@ -230,6 +230,21 @@ export default function PrincipalPortalProvider({
     refreshData(user.school_id, staffAttDateRef.current);
     setIsHydrating(false);
 
+    if (typeof window !== "undefined" && navigator.onLine && user.tempPassword) {
+      fetch("/api/auth/session")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!data?.authenticated) {
+            return fetch("/api/auth/session", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ identifier: user.identifier, password: user.tempPassword }),
+            });
+          }
+        })
+        .catch(() => {});
+    }
+
     hydrateSchoolFromSupabase(user.school_id).then(() => {
       refreshData(user.school_id, staffAttDateRef.current);
     });
