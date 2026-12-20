@@ -74,17 +74,15 @@ export function Reveal({
     <motion.div
       initial={{
         opacity: 0,
-        y: isLowSpecOrMobile ? 8 : 16,
-        filter: isLowSpecOrMobile ? "none" : "blur(6px)",
+        y: isLowSpecOrMobile ? 6 : 12,
       }}
       animate={{
         opacity: 1,
         y: 0,
-        filter: "blur(0px)",
       }}
       transition={{
-        duration: 0.28,
-        delay: Math.min(index * 0.04, 0.24),
+        duration: 0.22,
+        delay: Math.min(index * 0.03, 0.16),
         ease: EMERALD_EASE,
       }}
       className={className}
@@ -155,17 +153,14 @@ export function SlidingTabs<T extends string>({
   options,
   value,
   onChange,
-  layoutId,
   className = "",
 }: {
   options: SlidingTabOption<T>[];
   value: T;
   onChange: (val: T) => void;
-  layoutId: string;
+  layoutId?: string;
   className?: string;
 }) {
-  const prefersReduced = useReducedMotion();
-
   return (
     <div
       className={`inline-flex flex-wrap items-center gap-1 p-1 rounded-full bg-emerald-50/90 border border-emerald-100 ${className}`}
@@ -180,27 +175,16 @@ export function SlidingTabs<T extends string>({
             role="tab"
             aria-selected={isActive}
             onClick={() => onChange(opt.value)}
-            className={`relative z-10 inline-flex items-center justify-center gap-1.5 px-4 py-2 min-h-[44px] rounded-full text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+            className={`relative z-10 inline-flex items-center justify-center gap-1.5 px-4 py-2 min-h-[44px] rounded-full text-xs font-semibold transition-colors duration-150 cursor-pointer whitespace-nowrap ${
               isActive
-                ? "text-white"
-                : "text-[#052E2B]/75 hover:text-[#052E2B]"
+                ? "bg-[#059669] text-white shadow-sm"
+                : "text-[#052E2B]/75 hover:text-[#052E2B] hover:bg-white/70"
             }`}
           >
-            {isActive && (
-              <motion.span
-                layoutId={layoutId}
-                transition={
-                  prefersReduced
-                    ? { duration: 0 }
-                    : { type: "spring", stiffness: 450, damping: 36 }
-                }
-                className="absolute inset-0 rounded-full bg-[#059669] shadow-sm -z-10"
-              />
-            )}
             <span>{opt.label}</span>
             {typeof opt.count === "number" && (
               <span
-                className={`px-2 py-0.5 rounded-full text-xs font-bold tabular-nums ${
+                className={`px-2 py-0.5 rounded-full text-xs font-bold tabular-nums pointer-events-none ${
                   isActive
                     ? "bg-white/20 text-white"
                     : "bg-white text-[#052E2B] border border-emerald-100"
@@ -279,7 +263,11 @@ export function ModalShell({
   return (
     <AnimatePresence>
       {open && (
-        <div
+        <motion.div
+          initial={prefersReduced ? { opacity: 1 } : { opacity: 0 }}
+          animate={{ opacity: 1, pointerEvents: "auto" }}
+          exit={{ opacity: 0, pointerEvents: "none" }}
+          transition={{ duration: 0.16, ease: EMERALD_EASE }}
           className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-[#052E2B]/45 backdrop-blur-xs"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) onClose();
@@ -292,7 +280,7 @@ export function ModalShell({
             initial={prefersReduced ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 6 }}
-            transition={{ duration: 0.22, ease: EMERALD_EASE }}
+            transition={{ duration: 0.16, ease: EMERALD_EASE }}
             className={`w-full ${maxWidth} max-h-[90vh] overflow-y-auto rounded-3xl bg-white border border-emerald-100 shadow-2xl p-5 sm:p-7 text-[#052E2B]`}
           >
             <div className="flex items-start justify-between gap-3 mb-5 pb-4 border-b border-emerald-100/80">
@@ -313,7 +301,7 @@ export function ModalShell({
             </div>
             {children}
           </motion.div>
-        </div>
+        </motion.div>
       )}
     </AnimatePresence>
   );

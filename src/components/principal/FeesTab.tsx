@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Wallet,
   CheckCircle2,
@@ -100,6 +100,10 @@ export default function FeesTab({
   const { isRtl } = useLanguage();
 
   const [statusFilter, setStatusFilter] = useState<"ALL" | FeeStatus>(initialStatusFilter);
+  useEffect(() => {
+    setStatusFilter(initialStatusFilter);
+    setPage(1);
+  }, [initialStatusFilter]);
   const [classFilter, setClassFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<"name" | "amount" | "status">("name");
@@ -725,7 +729,7 @@ export default function FeesTab({
                 </select>
 
                 <div className="relative flex-1 sm:w-56">
-                  <Search className="w-4 h-4 text-[#059669] absolute start-3.5 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-[#059669] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     value={searchQuery}

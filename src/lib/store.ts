@@ -48,7 +48,7 @@ const KEY_STUDENT_REPORTS = "attendlix_student_reports";
 const KEY_DELETED_SEED_IDS = "attendlix_deleted_seed_ids";
 const KEY_READ_RECEIPTS = "attendlix_item_read_receipts";
 const KEY_P0_STORE_VERSION = "attendlix_p0_store_v1";
-const CURRENT_P0_STORE_VERSION = "2026-12-20-p0-2";
+const CURRENT_P0_STORE_VERSION = "2026-12-20-p1-1";
 const LEGACY_QA_JUNK_IDS = new Set([
   "ann-i4hi6b6",
   "msg-yfufzvm",
@@ -70,7 +70,7 @@ const SEED_SCHOOLS: School[] = [
     address: "Plot 42-B, Main Boulevard, Gulberg III, Lahore, Pakistan",
     status: "ACTIVE",
     plan: "STANDARD",
-    student_count: 148,
+    student_count: 28,
     mrr_pkr: 35000,
     trial_days_left: 0,
     start_time: "08:00 AM",
@@ -789,7 +789,7 @@ const SEED_ANNOUNCEMENTS: Announcement[] = [
     audience: "ALL",
     priority: "NORMAL",
     whatsapp_fallback_sent: true,
-    recipients_count: 148,
+    recipients_count: 35,
     created_at: new Date(Date.now() - 86400000 * 5).toISOString(),
   },
   {
@@ -800,7 +800,7 @@ const SEED_ANNOUNCEMENTS: Announcement[] = [
     audience: "PARENTS",
     priority: "IMPORTANT",
     whatsapp_fallback_sent: true,
-    recipients_count: 148,
+    recipients_count: 28,
     created_at: new Date(Date.now() - 86400000 * 2).toISOString(),
   },
   {
@@ -811,7 +811,7 @@ const SEED_ANNOUNCEMENTS: Announcement[] = [
     audience: "ALL",
     priority: "URGENT",
     whatsapp_fallback_sent: true,
-    recipients_count: 160,
+    recipients_count: 35,
     created_at: new Date().toISOString(),
   },
   {
@@ -822,7 +822,7 @@ const SEED_ANNOUNCEMENTS: Announcement[] = [
     audience: "STAFF",
     priority: "IMPORTANT",
     whatsapp_fallback_sent: true,
-    recipients_count: 12,
+    recipients_count: 7,
     created_at: new Date(Date.now() - 86400000 * 1).toISOString(),
   },
 ];
@@ -1901,17 +1901,49 @@ export function initializeStore() {
   if (window.localStorage.getItem(KEY_P0_STORE_VERSION) !== CURRENT_P0_STORE_VERSION) {
     markSeedIdsDeleted(Array.from(LEGACY_QA_JUNK_IDS));
 
+    if (window.localStorage.getItem(KEY_SCHOOLS)) {
+      const curSchools = getStorage<School[]>(KEY_SCHOOLS, []);
+      setStorage(
+        KEY_SCHOOLS,
+        curSchools.map((s) => (s.id === SEED_SCHOOL_ID ? { ...s, student_count: 28 } : s))
+      );
+    }
+
     if (window.localStorage.getItem(KEY_ANNOUNCEMENTS)) {
+      const seedAnnMap = new Map(SEED_ANNOUNCEMENTS.map((sa) => [sa.id, sa]));
       const curAnns = getStorage<Announcement[]>(KEY_ANNOUNCEMENTS, []);
       setStorage(
         KEY_ANNOUNCEMENTS,
-        curAnns.filter(
-          (a) =>
-            !LEGACY_QA_JUNK_IDS.has(a.id) &&
-            a.title?.trim().toLowerCase() !== "effe" &&
-            a.content?.trim().toLowerCase() !== "efefe"
-        )
+        curAnns
+          .filter(
+            (a) =>
+              !LEGACY_QA_JUNK_IDS.has(a.id) &&
+              a.title?.trim().toLowerCase() !== "effe" &&
+              a.content?.trim().toLowerCase() !== "efefe"
+          )
+          .map((a) => {
+            const seed = seedAnnMap.get(a.id);
+            return seed ? { ...a, recipients_count: seed.recipients_count } : a;
+          })
       );
+    }
+
+    if (window.localStorage.getItem(KEY_HOMEWORK)) {
+      const seedHwMap = new Map(SEED_HOMEWORK.map((sh) => [sh.id, sh]));
+      const curHw = getStorage<Homework[]>(KEY_HOMEWORK, []);
+      const refreshedHw = curHw.map((h) => {
+        const seed = seedHwMap.get(h.id);
+        return seed ? { ...h, assigned_date: seed.assigned_date, due_date: seed.due_date } : h;
+      });
+      seedHwMap.forEach((sh, id) => {
+        if (!refreshedHw.some((h) => h.id === id)) refreshedHw.push(sh);
+      });
+      setStorage(KEY_HOMEWORK, refreshedHw);
+    }
+
+    const hwDoneKey = `attendlix_student_hw_done_${SEED_SCHOOL_ID}_std-01`;
+    if (window.localStorage.getItem(hwDoneKey) === null) {
+      window.localStorage.setItem(hwDoneKey, JSON.stringify(["hw-06"]));
     }
 
     if (window.localStorage.getItem(KEY_FEE_RECORDS)) {
@@ -2163,6 +2195,7 @@ export function logout(): void {
   if (typeof window !== "undefined") {
     window.localStorage.removeItem(KEY_CURRENT_USER);
     dispatchStoreEvent("attendlix:auth-changed", null);
+    fetch("/api/auth/session", { method: "DELETE" }).catch(() => {});
   }
 }
 
@@ -2470,8 +2503,19 @@ export async function loginUser(
     }
   }
 
-  // 6. Set Authenticated Session
+  // 6. Set Authenticated Session & HTTP-only signed session cookie
   setCurrentUser(found);
+  if (typeof window !== "undefined") {
+    try {
+      await fetch("/api/auth/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier: found.identifier, password: cleanPass }),
+      });
+    } catch {
+      // Non-blocking fallback when offline
+    }
+  }
   return { success: true, user: found };
 }
 
@@ -6041,7 +6085,14 @@ export function getFeeSummary(
 // ----------------------------------------------------
 export function getAllSchools(): School[] {
   initializeStore();
-  return getStorage<School[]>(KEY_SCHOOLS, SEED_SCHOOLS);
+  const schools = getStorage<School[]>(KEY_SCHOOLS, SEED_SCHOOLS);
+  const allStudents = getStorage<Student[]>(KEY_STUDENTS, SEED_STUDENTS);
+  return schools.map((s) => {
+    const activeCount = allStudents.filter(
+      (st) => st.school_id === s.id && (st.status || "ACTIVE") === "ACTIVE"
+    ).length;
+    return activeCount > 0 ? { ...s, student_count: activeCount } : s;
+  });
 }
 
 export function getPlatformStats() {
@@ -7835,6 +7886,39 @@ export function addNotification(
     ])
   );
 
+  return notif;
+}
+
+export function ingestServerNotification(
+  raw: Partial<AppNotification> & { id: string; title: string; message: string; is_read?: boolean }
+): AppNotification {
+  initializeStore();
+  const targetSchoolId = raw.school_id || SEED_SCHOOL_ID;
+  const notif: AppNotification = {
+    id: raw.id,
+    school_id: targetSchoolId,
+    target_role: raw.target_role || "STUDENT_PARENT",
+    target_user_id: raw.target_user_id,
+    title: raw.title,
+    title_ur: raw.title_ur,
+    message: raw.message,
+    message_ur: raw.message_ur,
+    type: raw.type || "INFO",
+    category: raw.category || "SYSTEM",
+    read: Boolean(raw.read ?? raw.is_read),
+    created_at: raw.created_at || new Date().toISOString(),
+    action_url: raw.action_url,
+  };
+
+  const notifications = getStorage<AppNotification[]>(KEY_NOTIFICATIONS, SEED_NOTIFICATIONS);
+  if (!notifications.some((n) => n.id === notif.id)) {
+    const sameSchool = [notif, ...notifications.filter((n) => n.school_id === notif.school_id)].slice(0, 50);
+    const otherSchools = notifications.filter((n) => n.school_id !== notif.school_id);
+    setStorage(KEY_NOTIFICATIONS, [...sameSchool, ...otherSchools]);
+  }
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("attendlix:notification", { detail: notif }));
+  }
   return notif;
 }
 

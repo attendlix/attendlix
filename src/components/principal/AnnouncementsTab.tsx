@@ -8,7 +8,6 @@ import {
   Trash2,
   MessageCircle,
   CalendarClock,
-  CheckCheck,
 } from "lucide-react";
 import {
   Announcement,
@@ -416,11 +415,11 @@ export default function AnnouncementsTab({
                       ? "آپ کا تحریر کردہ پیغام یہاں واٹس ایپ ببل کی صورت میں نظر آئے گا۔"
                       : "Your notice text will appear inside this parent WhatsApp bubble as you type.")}
                 </p>
-                <div className="flex items-center justify-end gap-1 text-xs text-[#5B6B66] pt-1">
+                <div className="flex items-center justify-end gap-1.5 text-xs text-[#5B6B66] pt-1">
                   <span className="tabular-nums">
                     {new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                   </span>
-                  <CheckCheck className="w-3.5 h-3.5 text-[#059669]" />
+                  <span>· {isRtl ? "پیش نظارہ" : "Preview"}</span>
                 </div>
               </div>
             </div>
@@ -456,7 +455,7 @@ export default function AnnouncementsTab({
               />
 
               <div className="relative w-full sm:w-56">
-                <Search className="w-4 h-4 text-[#059669] absolute start-3.5 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-[#059669] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={searchQuery}

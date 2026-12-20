@@ -19,7 +19,7 @@ export default function LandingStatsMarquee({ isEn }: LandingStatsMarqueeProps) 
         {/* Consistent Section Header */}
         <Reveal className="text-center max-w-3xl mx-auto space-y-4">
           <div className="text-xs font-bold uppercase tracking-[0.2em] text-[#059669]">
-            {isEn ? "REAL CAMPUS OPERATIONS" : "حقیقی اسکول کارکردگی"}
+            {isEn ? "SAMPLE CAMPUS ILLUSTRATION • MULTI-CAMPUS METRICS" : "نمونہ کیمپس اعدادوشمار"}
           </div>
           <h2 className="landing-h2 font-extrabold text-[#052E2B]">
             {isEn

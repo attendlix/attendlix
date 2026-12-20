@@ -237,7 +237,7 @@ export default function StaffTab({
             />
 
             <div className="relative w-full md:w-64">
-              <Search className="w-4 h-4 text-[#059669] absolute start-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-[#059669] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}

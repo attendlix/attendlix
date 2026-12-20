@@ -481,9 +481,9 @@ export default function PrincipalShell({
           <div className="fixed inset-0 z-50 lg:hidden flex">
             <motion.div
               initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
+              animate={{ opacity: 1, pointerEvents: "auto" }}
+              exit={{ opacity: 0, pointerEvents: "none" }}
+              transition={{ duration: 0.16 }}
               className="fixed inset-0 bg-[#052E2B]/55 backdrop-blur-xs"
               onClick={() => setDrawerOpen(false)}
             />
@@ -776,7 +776,7 @@ export default function PrincipalShell({
       >
         <div className="space-y-4">
           <div className="relative">
-            <Search className="w-4 h-4 text-[#059669] absolute start-4 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#059669] absolute start-4 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               ref={searchInputRef}
               type="text"

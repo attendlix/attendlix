@@ -280,7 +280,10 @@ export default function LandingHero({
                     transition={{ duration: 0.4, ease: LANDING_EASE }}
                     className="space-y-4 text-start"
                   >
-                    {/* 3 Mini Stat Tiles */}
+                    {/* Sample Illustration Caption + 3 Mini Stat Tiles */}
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5B6B66]">
+                      {isEn ? "Sample Campus Illustration" : "نمونہ اسکول ڈیش بورڈ"}
+                    </p>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div className="p-4 rounded-2xl bg-[#F6FAF8] border border-emerald-100 space-y-1">
                         <span className="text-xs font-bold uppercase tracking-wider text-[#5B6B66] block">
@@ -497,7 +500,7 @@ export default function LandingHero({
                         {isEn ? "Homework Diary" : "آج کا ہوم ورک"}
                       </span>
                       <span className="text-sm font-extrabold text-[#052E2B]">
-                        {isEn ? "Math Ex 4.2 • Due Tomorrow" : "ریاضی مشق 4.2"}
+                        {isEn ? "Math Ex 4.2 • Due Today" : "ریاضی مشق 4.2 • آج"}
                       </span>
                     </div>
 

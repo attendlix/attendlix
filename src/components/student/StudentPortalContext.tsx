@@ -301,6 +301,22 @@ export default function StudentPortalProvider({
     setLastSyncedLabel(formatClockTime());
     setIsHydrating(false);
 
+    // Ensure signed HTTP-only session cookie is present for API-backed settings
+    if (typeof window !== "undefined" && navigator.onLine && user.tempPassword) {
+      fetch("/api/auth/session")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!data?.authenticated) {
+            return fetch("/api/auth/session", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ identifier: user.identifier, password: user.tempPassword }),
+            });
+          }
+        })
+        .catch(() => {});
+    }
+
     const student = resolveStudentForUser(user);
     const readerId = student?.id || user.id;
 

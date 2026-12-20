@@ -522,7 +522,7 @@ export default function StaffAttendanceTab({
 
             <div className="flex flex-wrap items-center gap-2.5">
               <div className="relative flex-1 sm:w-56">
-                <Search className="w-4 h-4 text-[#059669] absolute start-3.5 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-[#059669] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={searchQuery}
